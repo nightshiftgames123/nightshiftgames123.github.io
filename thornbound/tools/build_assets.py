@@ -262,7 +262,6 @@ def main():
     for s in (32, 64, 160):
         crystal.convert('RGBa').resize((s, s), Image.LANCZOS).convert('RGBA').save(f'{OUT}/crystal{s}.webp', quality=90, method=6)
     Image.open(f'{SRC}/floor.jpg').save(f'{OUT}/floor.jpg', quality=80)
-    cutout(Image.open(f'{SRC}/levelup-frame.jpg'), bg='white').save(f'{OUT}/levelup.webp', quality=88, method=6)
     print(json.dumps(meta))
 
 

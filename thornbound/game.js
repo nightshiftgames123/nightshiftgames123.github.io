@@ -108,9 +108,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ===================================================================== persistent progression
 const SAVE_KEY = 'thornbound_save_v1';
-const defaultSave = () => ({ bank: 0, up: {}, feats: {}, stats: { runs: 0, kills: 0, wins: 0, best: 0, bought: 0, bestTime: 0 }, ascMax: 0, asc: 0, hero: { level: 1, xp: 0 } });
+const defaultSave = () => ({ bank: 0, up: {}, feats: {}, stats: { runs: 0, kills: 0, wins: 0, best: 0, bought: 0, bestTime: 0 }, ascMax: 0, asc: 0, hero: { level: 1, xp: 0 }, story: {} });
 function loadSave() {
-  try { const s = JSON.parse(store(SAVE_KEY) || 'null'); if (s) { const d = defaultSave(); return { ...d, ...s, stats: { ...d.stats, ...(s.stats || {}) }, hero: { ...d.hero, ...(s.hero || {}) } }; } } catch (e) {}
+  try { const s = JSON.parse(store(SAVE_KEY) || 'null'); if (s) { const d = defaultSave(); return { ...d, ...s, stats: { ...d.stats, ...(s.stats || {}) }, hero: { ...d.hero, ...(s.hero || {}) }, story: { ...(s.story || {}) } }; } } catch (e) {}
   return defaultSave();
 }
 const SAVE = loadSave();
@@ -761,9 +761,83 @@ const LV_CAP = 50;
 const heroHearts = (lv) => (lv >= 10 ? 2 : 0) + (lv >= 25 ? 2 : 0) + (lv >= 50 ? 2 : 0); // extra max hp from level
 const heroDmg = (lv) => 0.06 * (lv - 1); // extra base damage from level
 
+// ===================================================================== the tale
+// Told in chapters: the prologue before your first run, one chapter the first time you reach each
+// floor, and the epilogue the first time you win. Read them again from the title (TALE).
+const STORY = {
+  prologue: { tag: 'PROLOGUE', title: 'The Oath', text: [
+    'Vael died screaming. The abbey bells rang for three days while the thorns came up through the crypts, through the cloister, through the faithful kneeling at prayer.',
+    'You are Ser Aldren, last of the Thorn Order: knights sworn to guard what sleeps beneath the abbey. You failed. When the root woke, your brothers went down into the dark and did not come back.',
+    'Now you go down after them. Not for glory. There is no one left to sing of it.',
+    'The thorns will not let you die. Each time you fall they drag you back to the abbey gate, strip you of your steel, and wait for you to try again. They are patient. They are hungry. And they have learned your name.'] },
+  floor1: { tag: 'CHAPTER I', title: 'The Overgrown Ruins', text: [
+    'The cloister where you took your oath is a garden of bones now. Goblins came up from the low tunnels when the bells stopped, to pick the abbey clean.',
+    'Their chieftain, Gutrot, struck a bargain with the thorns: the children of Vael, given to the roots, in return for his life. He wears the abbot\'s ring on a cord around his neck.'] },
+  floor2: { tag: 'CHAPTER II', title: 'The Sunken Crypt', text: [
+    'Below the cloister lie the drowned dead of Vael, buried in black water when the river broke through the crypt walls. They do not rest.',
+    'Your sister Maren tended them. She stayed behind when the others fled, singing the old hymns to keep the dead asleep. You can hear her singing still, somewhere in the dark.',
+    'It is not her voice anymore.'] },
+  floor3: { tag: 'CHAPTER III', title: 'The Hollow Depths', text: [
+    'Here the earth is hollow, carved out by roots as thick as towers. Your brothers\' banners hang from the thorns. Some of your brothers still hang with them.',
+    'The thorns have stitched Gutrot and the thing that was Maren back together. Dying once was not enough. It never is, down here.'] },
+  floor4: { tag: 'CHAPTER IV', title: 'The Thorn Heart', text: [
+    'At the bottom of the world, it beats.',
+    'The Thornheart: the heart of a god your Order chained here a thousand years ago, and fed, and lied about. Every thorn in Vael grows from it. Every death feeds it.',
+    'Yours included. All of them.'] },
+  epilogue: { tag: 'EPILOGUE', title: 'Unbound', text: [
+    'The heart splits. The thorns go grey and brittle and fall from the walls like dead hair. For one breath, Vael is silent.',
+    'Then something tightens in your chest.',
+    'A god\'s heart cannot simply stop. It needs somewhere to beat. You climb toward the light with thorns growing under your armour, and at last you understand why your Order chained it here instead of killing it.',
+    'The abbey gate is waiting. So is the next knight.'] },
+};
+const STORY_ORDER = ['prologue', 'floor1', 'floor2', 'floor3', 'floor4', 'epilogue'];
+const GUARDIAN_LINES = {
+  warlord: 'Gutrot, who fed the children of Vael to the thorns',
+  banshee: 'What is left of Sister Maren',
+  twins: 'Stitched back together by the thorns',
+  thornheart: 'The god your Order chained, and fed',
+};
+const EPITAPHS = [
+  'The thorns drag you back to the abbey gate. They are not finished with you.',
+  'You wake at the gate, stripped of your steel. Somewhere below, something laughs.',
+  'Another death. The thorns grow fat on it.',
+  'Your brothers died once. You are not so lucky.',
+  'The gate, again. Your scars remember what your mind cannot.',
+  'The dark keeps your sword. It always keeps your sword.',
+  'Maren\'s hymn follows you up out of the dark. You do not remember the words anymore.',
+];
+const storySeen = (id) => !!SAVE.story[id];
+let storyDone = null, storyFrom = 'title';
+function openStory(id, then) {
+  const ch = STORY[id];
+  SAVE.story[id] = true; persist();
+  storyFrom = mode; storyDone = then; mode = 'story'; clearSticks(); keys.clear(); input.mouseDown = false;
+  $('storyTag').textContent = ch.tag; $('storyTitle').textContent = ch.title;
+  $('storyText').innerHTML = ch.text.map((t) => `<p>${esc(t)}</p>`).join('');
+  $('btnStory').textContent = 'CONTINUE';
+  show('story'); $('storyBox').scrollTop = 0; $('btnStory').focus();
+}
+function closeStory() {
+  const then = storyDone; storyDone = null;
+  if (mode === 'story') mode = storyFrom;
+  show(null);
+  if (then) then(); else if (mode === 'title') showTitle();
+  last = performance.now();
+}
+// the whole tale so far, from the title screen
+function openTale() {
+  storyFrom = 'title'; storyDone = null; mode = 'story';
+  const got = STORY_ORDER.filter(storySeen);
+  $('storyTag').textContent = 'THE TALE SO FAR'; $('storyTitle').textContent = 'Ser Aldren';
+  $('storyText').innerHTML = got.length ? got.map((id) => `<h4>${esc(STORY[id].tag)} · ${esc(STORY[id].title)}</h4>` + STORY[id].text.map((t) => `<p>${esc(t)}</p>`).join('')).join('')
+    + (got.length < STORY_ORDER.length ? '<p class="more">Go deeper to learn the rest.</p>' : '') : '<p>Begin a run to hear the tale.</p>';
+  $('btnStory').textContent = 'BACK';
+  show('story'); $('storyBox').scrollTop = 0;
+}
+
 // ===================================================================== game state
 let G = null;
-let mode = 'title'; // title | play | pause | levelup | dead | menu
+let mode = 'title'; // title | play | pause | levelup | dead | menu | story
 
 function makePlayer() {
   const lv = SAVE.hero.level, hp = HERO.hp + upRank('vitality') * 2 + heroHearts(lv);
@@ -1079,17 +1153,17 @@ function spawnBoss() {
   if (f === FINAL_FLOOR) {
     const e = spawnEnemy('thornheart', MCX, WALL + 80); e.t = 2; e.atkCd = 1.5; e.ph = 1;
     G.bosses = [e]; G.bossName = 'The Thornheart';
-    showBanner('The Thornheart', 'Root of every thorn', true);
+    showBanner('The Thornheart', GUARDIAN_LINES.thornheart, true);
   } else if (f === 3) {
     const a = spawnEnemy('warlord', MCX - 70, MCY - 70), b = spawnEnemy('banshee', MCX + 70, MCY - 70);
     for (const e of [a, b]) { e.hp *= 0.7; e.maxHp *= 0.7; e.t = 1.4; e.atkCd = rand(1.2, 2.2); }
     G.bosses = [a, b]; G.bossName = 'Twin Guardians';
-    showBanner('Twin Guardians', 'Warlord and Banshee, together', true);
+    showBanner('Twin Guardians', GUARDIAN_LINES.twins, true);
   } else {
     const type = f === 1 ? 'warlord' : 'banshee';
     const e = spawnEnemy(type, MCX, MCY - 70); e.t = 1.4; e.atkCd = 1.2;
     G.bosses = [e]; G.bossName = ETYPES[type].name;
-    showBanner(ETYPES[type].name, `Guardian of floor ${f}`, true);
+    showBanner(ETYPES[type].name, GUARDIAN_LINES[type], true);
   }
   SFX.play('roar'); G.shake = 6;
 }
@@ -1452,6 +1526,7 @@ window.addEventListener('keydown', (ev) => {
   else if (mode === 'dead' && k === 'enter') startGame();
   else if (mode === 'menu' && k === 'escape') closeMenus();
   else if (mode === 'levelup') lvKey(k);
+  else if (mode === 'story' && (k === 'enter' || k === 'escape')) closeStory();
   if (k === 'm') toggleSound();
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
@@ -1759,7 +1834,7 @@ function updateFade(dt) {
     showBanner(G.floor === FINAL_FLOOR ? 'Final Floor' : `Floor ${G.floor}`, theme().name);
     if (G.floor >= 3) unlockFeat('depths');
   }
-  if (f.t >= f.dur) G.fade = null;
+  if (f.t >= f.dur) { G.fade = null; if (!storySeen('floor' + G.floor)) openStory('floor' + G.floor); }
 }
 function showBanner(title, sub, boss) { G.banner = { title, sub, t: 0, dur: boss ? 2.6 : 2.4, boss }; }
 
@@ -2089,11 +2164,14 @@ function drawToast(t) {
 }
 
 // ===================================================================== screens
-const OVERLAYS = ['title', 'dead', 'pause', 'levelup', 'shrine', 'feats', 'gear'];
+const OVERLAYS = ['title', 'dead', 'pause', 'levelup', 'shrine', 'feats', 'gear', 'story'];
 function show(id) { for (const o of OVERLAYS) $(o).classList.toggle('hidden', o !== id); }
 function startGame() {
-  SFX.init(); newRun(); mode = 'play'; clearSticks();
+  SFX.init();
+  if (!storySeen('prologue')) { openStory('prologue', startGame); return; }
+  newRun(); mode = 'play'; clearSticks();
   show(null);
+  if (!storySeen('floor1')) openStory('floor1');
 }
 function pauseGame() {
   if (mode !== 'play') return;
@@ -2134,7 +2212,7 @@ function endRun(won) {
   persist();
   $('endTitle').textContent = won ? 'UNBOUND' : 'YOU HAVE FALLEN';
   $('endTitle').style.color = won ? 'var(--rune)' : '';
-  $('endSub').textContent = won ? `The Thornheart is destroyed.${G.asc ? ' Ascension ' + G.asc + ' cleared.' : ''}${SAVE.ascMax > G.asc ? ' A harder Ascension is now open.' : ''}` : `Floor ${G.floor} · ${theme().name}. Your gear is lost; your level stays.`;
+  $('endSub').textContent = won ? `The Thornheart is destroyed.${G.asc ? ' Ascension ' + G.asc + ' cleared.' : ''}${SAVE.ascMax > G.asc ? ' A harder Ascension is now open.' : ''}` : `${pick(EPITAPHS)} Floor ${G.floor} · ${theme().name}. Your gear is lost; your level stays.`;
   $('endStats').innerHTML = [['Hero level', p.level], ['Floor', `${G.floor} / ${FINAL_FLOOR}`], ['Foes slain', G.kills], ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`]]
     .map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join('');
   $('endBank').innerHTML = parts.map(([k, v]) => `<span>${esc(k)}</span><span>+${v}</span>`).join('')
@@ -2142,6 +2220,7 @@ function endRun(won) {
     + `<span class="total">Banked at the Shrine</span><span class="total">+${total}</span>`;
   $('endFeats').innerHTML = G.newFeats.map((id) => `<div>★ ${esc(FEATS[id].name)}<small>${esc(FEATS[id].reward)}</small></div>`).join('');
   show('dead'); $('btnRetry').focus();
+  if (won && !storySeen('epilogue')) openStory('epilogue', () => { mode = 'dead'; show('dead'); });
 }
 function showTitle() {
   mode = 'title';
@@ -2259,9 +2338,9 @@ function renderLevelUp() {
     box.appendChild(b);
   });
   $('lvPreview').innerHTML = `<b>${u.name}</b><span>${u.desc}</span>${u.diff.map(([k, a, b]) => `<span class="diff">${k} ${a} → ${b}</span>`).join('')}`;
-  $('lvXp').textContent = `${p.xp}/${xpNeed(p.level)}`;
-  const rr = $('lvReroll'); rr.textContent = p.crystals; rr.disabled = p.crystals < LV.rerollCost;
-  $('lvRerollLabel').textContent = `tap to reroll (${LV.rerollCost})`;
+  $('lvXp').innerHTML = `XP ${p.xp} / ${xpNeed(p.level)}<div class="xpbar"><i style="width:${p.xp / xpNeed(p.level) * 100}%"></i></div>`;
+  const rr = $('lvReroll'); rr.innerHTML = `<img src="assets/crystal32.webp" alt=""> REROLL ${LV.rerollCost}`; rr.disabled = p.crystals < LV.rerollCost;
+  $('lvRerollLabel').textContent = `You carry ${p.crystals} crystal${p.crystals === 1 ? '' : 's'}`;
   drawPortrait($('lvPortrait'), G.sheet, true);
 }
 // a character's front-facing frame, filling a portrait canvas
@@ -2302,6 +2381,8 @@ $('btnSound').onclick = toggleSound;
 $('btnSound').textContent = `SOUND: ${SFX.on ? 'ON' : 'OFF'}`;
 $('btnQuit').onclick = () => { G.dying = 0; endRun(false); };
 $('btnGear').onclick = openGear;
+$('btnStory').onclick = closeStory;
+$('btnTale').onclick = openTale;
 $('btnGearBack').onclick = closeGear;
 $('ascPrev').onclick = () => { SAVE.asc = Math.max(0, SAVE.asc - 1); persist(); SFX.play('select'); renderTitle(); };
 $('ascNext').onclick = () => { SAVE.asc = Math.min(SAVE.ascMax, SAVE.asc + 1); persist(); SFX.play('select'); renderTitle(); };

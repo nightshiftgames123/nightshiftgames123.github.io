@@ -37,13 +37,14 @@ const ATLAS = { cols: 8, cell: { 0.44: 104, 0.8: 189 }, foot: 8 }; // foot: sour
 const POSES = {
   sorceress: { down: ['A1', 'A1'], side: ['B1', 'B1'] },
   queen: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
+  knight: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
   ninja: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
   skeleton: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
   goblin: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
   ghost: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
 };
 const WORLD_SCALE = 0.245; // world units per source pixel for normal-size characters
-const HERO_SCALE = { queen: 0.8, ninja: 0.8, sorceress: 0.8 }; // pixel heroes use the sharper atlas
+const HERO_SCALE = { knight: 0.8, queen: 0.8, ninja: 0.8, sorceress: 0.8 }; // heroes use the sharper atlas
 const CASTERS = new Set(['sorceress']); // heroes with a casting pose when they shoot standing still
 
 const THEMES = [
@@ -152,7 +153,7 @@ const SKILL_LOCK = { vamp: 'banshee', bounce: 'twins', orbit: 'slayer', rear: 'h
 const CHARS = {
   wanderer: { name: 'Wanderer', desc: 'A travelling sorceress. 3 hearts, balanced crystal shards.', lock: null, sheet: 'sorceress',
     hp: 6, dmg: 3.5, fd: 0.42, speed: 118, range: 200, shot: 230, skills: {} },
-  thornknight: { name: 'Thornknight', desc: '4 hearts, heavy slow shards, slower feet. Starts with Thorn Mantle.', lock: 'warlord', sheet: 'queen',
+  thornknight: { name: 'Thornknight', desc: '4 hearts, heavy slow shards, slower feet. Starts with Thorn Mantle.', lock: 'warlord', sheet: 'knight',
     hp: 8, dmg: 4.6, fd: 0.56, speed: 106, range: 175, shot: 215, skills: { mantle: 1 } },
   seer: { name: 'Shade', desc: 'A ninja. 2 hearts, rapid long-range shards. Starts with Seeking Runes.', lock: 'depths', sheet: 'ninja',
     hp: 4, dmg: 3.0, fd: 0.32, speed: 124, range: 240, shot: 250, skills: { homing: 1 } },
@@ -245,6 +246,7 @@ function drawFrame(S, name, x, y, mirror, flash, tilt = 0) {
 // counts come from build_assets.py, which picks and orders the usable frames.
 const WALK = {
   queen: { down: 4, up: 5, right: 4, left: 4 },
+  knight: { down: 6, up: 6, right: 6, left: 6 }, // the vector knight (drawn in code)
   ninja: { down: 5, up: 5, right: 4, left: 4 },
   sorceress: { down: 4, up: 3, right: 5, left: 5 },
 };
@@ -270,6 +272,173 @@ function glowSprite(r, color) {
 }
 const GLOW = {};
 const LIGHT = glowSprite(64, 'rgba(255,255,255,1)');
+
+// ---- vector heroes: flat-shaded characters drawn in code as paper puppets. Head, body, arms and
+// legs are separate pieces that swing at the shoulder, hip and knee, so every walk frame has real
+// leg movement and the body never drifts. Each one is drawn once at start-up into an atlas with the
+// same frames as the sprite sheets (6 walk frames per direction, then A1-A3 / B1-B3).
+const PUP = {
+  steel: ['#8e9aa3', '#6c7780'], steelHi: '#c3ccd2', visor: '#23262c', gamb: ['#5f7686', '#4a5e6c'],
+  leather: ['#8b5a33', '#6a4224'], leatherHi: '#b07a46', cloth: ['#3f6a4a', '#2f5038'], boot: ['#5a3a24', '#43291a'],
+  shield: ['#7a2a26', '#5e1f1c'], wood: ['#7a5232', '#5f3f26'], gold: ['#e0aa45', '#b8862e'],
+};
+function darken(hex, f) { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) * f | 0},${(n >> 8 & 255) * f | 0},${(n & 255) * f | 0})`; }
+const dk = (pair, f) => (f === 1 ? pair : pair.map((c) => darken(c, f)));
+function pPoly(x, pts) { x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (const [a, b] of pts.slice(1)) x.lineTo(a, b); x.closePath(); }
+// fill a shape, then shade everything right of `split` (light comes from the upper left)
+function pShape(x, path, [base, shade], split = Infinity) {
+  path(); x.fillStyle = base; x.fill();
+  if (split === Infinity) return;
+  x.save(); path(); x.clip(); x.fillStyle = shade; x.fillRect(split, -400, 400, 800); x.restore();
+}
+// a tapered limb with round ends from joint a to joint b, shaded along its right-hand side
+function pLimb(x, a, b, w1, w2, [base, shade]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  const path = () => {
+    x.beginPath(); x.moveTo(a[0] + nx * w1 / 2, a[1] + ny * w1 / 2); x.lineTo(b[0] + nx * w2 / 2, b[1] + ny * w2 / 2);
+    x.arc(b[0], b[1], w2 / 2, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true);
+    x.lineTo(a[0] - nx * w1 / 2, a[1] - ny * w1 / 2);
+    x.arc(a[0], a[1], w1 / 2, Math.atan2(-ny, -nx), Math.atan2(ny, nx), true); x.closePath();
+  };
+  path(); x.fillStyle = base; x.fill();
+  const s = nx > 0 || (nx === 0 && ny > 0) ? 1 : -1; // shade the side facing right
+  x.save(); path(); x.clip(); x.translate(nx * s * w1 * 0.5, ny * s * w1 * 0.5); path(); x.fillStyle = shade; x.fill(); x.restore();
+}
+const pDot = (x, cx, cy, r, c) => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = c; x.fill(); };
+const pRect = (x, a, b, w, h, c) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
+const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len]; // angle 0 = straight down, + = towards +x
+
+// The Thornknight: steel helm, leather pauldrons, green tabard, sword and crimson kite shield.
+// Drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1.
+function drawKnight(x, view, t) {
+  const L1 = 30, L2 = 28, BOOT = 10, HIP = -(L1 + L2 + BOOT), ph = t * TAU;
+  // legs first, to find how far the body sits above the planted foot
+  let legs;
+  if (view === 'right') {
+    legs = [0, 1].map((k) => { // near leg, far leg half a cycle apart
+      const p = ph + k * Math.PI, a = 0.46 * Math.sin(p), bend = 0.12 + 0.8 * Math.max(0, Math.cos(p));
+      const hip = [k ? -3 : 3, HIP], knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
+      return { k, hip, knee, ankle, bottom: ankle[1] + BOOT };
+    });
+  } else {
+    legs = [0, 1].map((k) => { // walking towards / away from you: a lifted knee rises and foreshortens
+      const p = ph + k * Math.PI, lift = Math.max(0, Math.sin(p)), stride = Math.cos(p) * (view === 'down' ? 1 : -1);
+      const hip = [k ? 13 : -13, HIP], knee = [hip[0], hip[1] + L1 * (1 - 0.3 * lift) + stride * 1.2];
+      const ankle = [hip[0], knee[1] + L2 * (1 - 0.55 * lift) + stride * 1.3];
+      return { k, hip, knee, ankle, lift, bottom: ankle[1] + BOOT };
+    });
+  }
+  const drop = -Math.max(...legs.map((l) => l.bottom)); // the planted foot rests on the ground
+  x.save(); x.translate(0, drop);
+  const H = HIP, S = HIP - 58; // hip and shoulder heights
+  const swing = Math.sin(ph); // arms swing against the legs
+
+  const leg = (l, f = 1) => {
+    pLimb(x, l.hip, l.knee, 20, 17, dk(PUP.gamb, f));
+    pLimb(x, l.knee, l.ankle, 16, 14, dk(PUP.leather, f));
+    if (view === 'right') {
+      const [ax, ay] = l.ankle;
+      pShape(x, () => pPoly(x, [[ax - 9, ay - 7], [ax + 7, ay - 7], [ax + 19, ay + 4], [ax + 19, ay + BOOT], [ax - 10, ay + BOOT]]), dk(PUP.boot, f), ax + 5);
+      pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + 3, l.knee[1], 6, 7.5, 0, 0, TAU); }, dk(PUP.steel, f), l.knee[0] + 4);
+    } else {
+      const [ax, ay] = l.ankle;
+      pShape(x, () => pPoly(x, [[ax - 10, ay - 8], [ax + 10, ay - 8], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(PUP.boot, f), ax + 3);
+      if (view === 'down') pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0], l.knee[1], 8, 7 + 2 * l.lift, 0, 0, TAU); }, PUP.steel, l.knee[0] + 2);
+    }
+  };
+  const helm = (side) => { x.save(); x.translate(0, S - 22); x.scale(1.15, 1.15); x.translate(0, -(S - 22)); helmParts(side); x.restore(); };
+  const helmParts = (side) => {
+    if (side === 'right') {
+      pShape(x, () => { x.beginPath(); x.arc(1, S - 22, 21, Math.PI, 0); x.lineTo(21, S - 4); x.lineTo(8, S - 2); x.lineTo(-17, S - 6); x.lineTo(-21, S - 22); x.closePath(); }, PUP.steel, 6);
+      pRect(x, 6, S - 25, 16, 4, PUP.visor);
+      pShape(x, () => pPoly(x, [[18, S - 31], [23, S - 29], [24, S - 13], [19, S - 13]]), PUP.steel, 21);
+      pShape(x, () => pPoly(x, [[-6, S - 45], [6, S - 45], [4, S - 30], [-4, S - 30]]), PUP.gold, 1);
+    } else {
+      pShape(x, () => { x.beginPath(); x.arc(0, S - 22, 21, Math.PI, 0); x.lineTo(19, S - 3); x.lineTo(-19, S - 3); x.closePath(); }, PUP.steel, 4);
+      if (side === 'down') {
+        pRect(x, -14, S - 25, 28, 4.5, PUP.visor);
+        pShape(x, () => pPoly(x, [[-3, S - 33], [3, S - 33], [3, S - 9], [-3, S - 9]]), PUP.steel, 0.5);
+        pDot(x, -8, S - 34, 2.2, PUP.steelHi);
+      } else pRect(x, -15, S - 9, 30, 3, PUP.steel[1]);
+      pShape(x, () => pPoly(x, [[-3, S - 46], [3, S - 46], [3, S - 30], [-3, S - 30]]), PUP.gold, 0.5);
+    }
+  };
+  const sword = (hand, ang, f = 1) => {
+    const tip = at(hand, 50, ang), back = at(hand, -9, ang), g1 = at(hand, 5, ang);
+    pLimb(x, back, hand, 4, 4, dk(PUP.leather, f));
+    pLimb(x, g1, tip, 6.5, 3, dk(PUP.steel, f));
+    const gx = Math.cos(ang) * 9, gy = -Math.sin(ang) * 9; // crossguard across the blade
+    pLimb(x, [g1[0] - gx, g1[1] - gy], [g1[0] + gx, g1[1] + gy], 4, 4, dk(PUP.gold, f));
+  };
+  const kite = (cx, cy, w, h, face) => { // a kite shield, rim then face
+    const pts = (k) => [[cx - w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k * 1.05, cy], [cx, cy + h * 0.58 * k], [cx - w / 2 * k * 1.05, cy]];
+    pShape(x, () => pPoly(x, pts(1)), PUP.steel, cx + w * 0.15);
+    pShape(x, () => pPoly(x, pts(0.84)), face, cx + w * 0.15);
+    if (face === PUP.shield) { // a gold thorn on the face
+      pShape(x, () => pPoly(x, [[cx, cy - h * 0.24], [cx + 4, cy - 3], [cx + w * 0.22, cy], [cx + 4, cy + 3], [cx, cy + h * 0.3], [cx - 4, cy + 3], [cx - w * 0.22, cy], [cx - 4, cy - 3]]), PUP.gold, cx);
+    } else { pRect(x, cx - w * 0.4, cy - h * 0.15, w * 0.8, 3, PUP.leather[1]); pRect(x, cx - w * 0.4, cy + h * 0.1, w * 0.8, 3, PUP.leather[1]); }
+  };
+  const torso = (side) => {
+    if (side === 'right') pShape(x, () => pPoly(x, [[-16, S + 2], [14, S + 2], [21, S + 22], [16, H - 8], [-15, H - 8]]), PUP.gamb, 7);
+    else pShape(x, () => pPoly(x, [[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]]), PUP.gamb, 7);
+  };
+
+  if (view === 'right') {
+    const fs = [-2, S + 9], fe = at(fs, 21, 0.45 * swing), fh = at(fe, 19, 0.45 * swing + 0.6);
+    pLimb(x, fs, fe, 15, 13, dk(PUP.gamb, 0.72)); pLimb(x, fe, fh, 13, 12, dk(PUP.leather, 0.72));
+    sword(fh, 1.15 + 0.2 * swing, 0.92); pDot(x, fh[0], fh[1], 7, darken(PUP.steel[0], 0.75));
+    leg(legs[1], 0.72); leg(legs[0]);
+    torso('right');
+    pShape(x, () => pPoly(x, [[-4, S + 14], [18, S + 14], [20, H + 15], [-2, H + 15]]), PUP.cloth, 10);
+    pRect(x, -15, H - 16, 33, 7, PUP.leather[0]); pRect(x, 11, H - 17, 7, 9, PUP.gold[0]);
+    pShape(x, () => { x.beginPath(); x.ellipse(0, S + 6, 17, 13, 0, 0, TAU); }, PUP.leather, 4); pRect(x, -13, S - 4, 24, 3, PUP.leatherHi);
+    helm('right');
+    const ns = [3, S + 9], ne = at(ns, 21, -0.2 * swing), nh = at(ne, 18, -0.2 * swing + 1.2);
+    pLimb(x, ns, ne, 15, 13, PUP.gamb); pLimb(x, ne, nh, 13, 12, PUP.leather);
+    kite(nh[0] + 6, nh[1] + 2, 38, 62, PUP.shield);
+  } else if (view === 'down') {
+    leg(legs[0]); leg(legs[1]);
+    torso('down');
+    pShape(x, () => pPoly(x, [[-15, S + 14], [15, S + 14], [17, H + 16], [-17, H + 16]]), PUP.cloth, 3);
+    pShape(x, () => pPoly(x, [[0, S + 24], [6, S + 32], [0, S + 44], [-6, S + 32]]), PUP.gold, 0.5);
+    pRect(x, -25, H - 16, 50, 7, PUP.leather[0]); pRect(x, -5, H - 17, 10, 9, PUP.gold[0]);
+    const ss = [-32, S + 9], se = [-37, S + 32 + swing], sh = [-35, S + 52 + swing * 2.5];
+    pLimb(x, ss, se, 16, 14, PUP.gamb); pLimb(x, se, sh, 14, 13, PUP.leather);
+    sword([sh[0] - 1, sh[1] + 2], 0.2); pDot(x, sh[0], sh[1], 7.5, PUP.steel[0]);
+    pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, PUP.leather, 31);
+    pRect(x, -41, S - 4, 22, 3, PUP.leatherHi); pRect(x, 19, S - 4, 22, 3, PUP.leatherHi);
+    pRect(x, -6, S - 6, 12, 8, PUP.visor);
+    helm('down');
+    pLimb(x, [32, S + 9], [36, S + 28], 16, 14, PUP.gamb);
+    kite(28, S + 44 - swing * 1.5, 48, 70, PUP.shield);
+  } else { // up: seen from behind
+    kite(-31, S + 42 - swing * 1.5, 46, 66, PUP.wood);
+    leg(legs[0]); leg(legs[1]);
+    torso('up');
+    pShape(x, () => pPoly(x, [[-28, S + 2], [28, S + 2], [32 + swing, H + 10], [-32 + swing, H + 10]]), PUP.cloth, 4);
+    for (const fx of [-12, 11]) pRect(x, fx + swing * 0.5, S + 18, 2.5, H - S - 12, PUP.cloth[1]);
+    const ss = [32, S + 9], se = [37, S + 32 + swing], sh = [35, S + 52 + swing * 2.5];
+    sword([sh[0] + 1, sh[1] + 2], -0.2);
+    pLimb(x, ss, se, 16, 14, PUP.gamb); pLimb(x, se, sh, 14, 13, PUP.leather); pDot(x, sh[0], sh[1], 7.5, PUP.steel[0]);
+    pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, PUP.leather, 31);
+    helm('up');
+  }
+  x.restore();
+}
+// draw a vector hero into an atlas laid out like the sprite sheets (cells of 236 source px at scale 0.8)
+function vectorAtlas(draw) {
+  const s = 0.8, c = ATLAS.cell[s], cell = c / s, out = mk(c * ATLAS.cols, c * Math.ceil(FRAME_NAMES.length / ATLAS.cols)), x = out.getContext('2d');
+  FRAME_NAMES.forEach((n, i) => {
+    const m = /^(down|up|right|left)(\d)$/.exec(n), view = m ? m[1] : n[0] === 'A' ? 'down' : 'right';
+    x.save(); x.translate((i % ATLAS.cols) * c, Math.floor(i / ATLAS.cols) * c);
+    x.beginPath(); x.rect(0, 0, c, c); x.clip();
+    x.scale(s, s); x.translate(cell / 2, cell - ATLAS.foot);
+    if (view === 'left') x.scale(-1, 1);
+    draw(x, view === 'left' ? 'right' : view, m ? +m[2] / 6 : 0);
+    x.restore();
+  });
+  return out;
+}
 
 // ---- hero sprite sheets, one per character
 const CHAR_SHEETS = {};
@@ -1908,7 +2077,7 @@ async function boot() {
   await Promise.all([
     loadImg('goblin', 'assets/goblin@0.44.webp'), loadImg('goblinBig', 'assets/goblin@0.8.webp'),
     loadImg('ghost', 'assets/ghost@0.44.webp'), loadImg('ghostBig', 'assets/ghost@0.8.webp'),
-    loadImg('sorceress', 'assets/sorceress@0.8.webp'), loadImg('queen', 'assets/queen@0.8.webp'), loadImg('ninja', 'assets/ninja@0.8.webp'),
+    loadImg('sorceress', 'assets/sorceress@0.8.webp'), loadImg('ninja', 'assets/ninja@0.8.webp'),
     loadImg('skeleton', 'assets/skeleton@0.44.webp'),
     loadImg('c16', 'assets/crystal32.webp'), loadImg('c32', 'assets/crystal64.webp'), loadImg('floor', 'assets/floor.jpg'),
   ]);
@@ -1923,6 +2092,7 @@ async function boot() {
   SHEETS.ghostB = makeSheet('ghost', 0.8, variant(IMG.ghostBig, 140, 1.4, 1), BOSS);
   GLOW.cyan = glowSprite(16, 'rgba(90,200,255,0.9)'); GLOW.teal = glowSprite(16, 'rgba(110,240,210,0.8)'); GLOW.violet = glowSprite(16, 'rgba(200,110,255,0.85)');
   GLOW.green = glowSprite(16, 'rgba(140,220,90,0.7)'); GLOW.red = glowSprite(16, 'rgba(255,80,90,0.8)'); GLOW.gold = glowSprite(16, 'rgba(255,200,100,0.8)');
+  IMG.knight = vectorAtlas(drawKnight);
   for (const id in CHARS) { const c = CHARS[id], img = IMG[c.sheet]; CHAR_SHEETS[id] = makeSheet(c.sheet, HERO_SCALE[c.sheet] || 0.44, c.tint ? variant(img, ...c.tint) : img); }
   buildHearts();
   demoRoom(); showTitle();

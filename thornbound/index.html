@@ -91,18 +91,41 @@
   @keyframes bob { 50% { transform: translateY(-8px); } }
   @media (prefers-reduced-motion: reduce) { .title-crystal { animation: none; } }
 
-  /* Character select */
-  .charsel { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 8px; width: 100%; }
-  .arrow { font-family: var(--font); font-size: 20px; color: var(--gold); background: var(--panel); border: 2px solid var(--line);
-           border-radius: 6px; height: 64px; cursor: pointer; }
-  .arrow:hover, .arrow:focus-visible { border-color: var(--gold-dim); outline: none; }
+  /* Hero card */
+  .charsel { width: 100%; }
   .charcard { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--panel); border: 2px solid var(--line);
               border-radius: 8px; padding: 8px 12px; min-width: 0; min-height: 84px; }
   .charcard canvas { width: 72px; height: 72px; flex: none; background: #0c0d13; border-radius: 4px; }
   .charcard .cname { font-family: var(--display); font-size: 18px; font-weight: 700; color: var(--gold); }
   .charcard .cdesc { font-size: 13px; color: var(--dim); line-height: 1.35; }
-  .charcard.locked canvas { filter: brightness(0); }
-  .charcard.locked .cname { color: var(--dim); }
+  .xpbar { height: 6px; background: #0c0d13; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .xpbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2b8fd0, var(--rune)); }
+
+  /* Gear screen */
+  .gearcard { gap: 8px; }
+  .gearstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; width: 100%; font-size: 11px; color: var(--dim); }
+  .gearstats b { display: block; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .gearbody { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 8px; width: 100%; }
+  .gcol { display: flex; flex-direction: column; gap: 10px; }
+  .slot, .bagitem { position: relative; width: 72px; height: 72px; border-radius: 10px; border: 3px solid var(--line);
+                    background: radial-gradient(#262733, #121319); cursor: pointer; padding: 0; }
+  .slot canvas, .bagitem canvas { width: 100%; height: 100%; display: block; }
+  .slot.empty { opacity: .5; cursor: default; }
+  .slot .lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--dim); letter-spacing: .06em; }
+  .slot.sel, .bagitem.sel { box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+  #gearHero { width: 100%; max-width: 190px; aspect-ratio: 172 / 236; justify-self: center;
+              background: radial-gradient(ellipse at 50% 75%, #2c2d38, transparent 70%); }
+  .gearinfo { width: 100%; min-height: 92px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 8px 12px;
+              text-align: left; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  .gearinfo .iname { font-weight: 700; font-size: 16px; }
+  .gearinfo .st { color: var(--text); }
+  .gearinfo .up { color: var(--ok); } .gearinfo .down { color: var(--bad); }
+  .gearinfo .acts { display: flex; gap: 8px; margin-top: 8px; }
+  .bag { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; justify-content: center; width: 100%; }
+  .bagitem { width: 64px; height: 64px; }
+  .bagitem.none { cursor: default; opacity: .3; }
+  .card h3 { font-family: var(--display); color: var(--gold); margin: 4px 0 0; font-size: 16px; }
+  .card h3 span { color: var(--dim); font-family: var(--font); font-size: 13px; }
   .ascsel { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #ff9a7a; }
   .ascsel button { font-family: var(--font); background: var(--panel); color: var(--gold); border: 2px solid var(--line); border-radius: 5px;
                    width: 32px; height: 30px; cursor: pointer; }
@@ -189,12 +212,10 @@
     <h1>THORNBOUND</h1>
     <div class="tag">A ROGUELITE CRAWL</div>
     <div class="charsel">
-      <button class="arrow" id="charPrev" aria-label="Previous character">◄</button>
       <div class="charcard" id="charCard">
         <canvas id="charPortrait" width="144" height="144"></canvas>
-        <div><div class="cname" id="charName"></div><div class="cdesc" id="charDesc"></div></div>
+        <div style="flex:1;min-width:0"><div class="cname" id="charName"></div><div class="cdesc" id="charDesc"></div><div class="xpbar"><i id="charXp"></i></div></div>
       </div>
-      <button class="arrow" id="charNext" aria-label="Next character">►</button>
     </div>
     <div class="ascsel" id="ascRow" hidden>
       <span>Ascension</span><button id="ascPrev" aria-label="Lower ascension">◄</button><b id="ascVal">0</b><button id="ascNext" aria-label="Raise ascension">►</button>
@@ -238,9 +259,26 @@
     <p id="pauseSkills" style="color:var(--rune)"></p>
     <button class="btn" id="btnResume">RESUME</button>
     <div class="btnrow">
+      <button class="btn small" id="btnGear">GEAR</button>
       <button class="btn small" id="btnSound">SOUND: ON</button>
       <button class="btn small" id="btnQuit">END RUN</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="gear">
+  <div class="card gearcard">
+    <h2>GEAR</h2>
+    <div class="gearstats" id="gearStats"></div>
+    <div class="gearbody">
+      <div class="gcol" id="gearLeft"></div>
+      <canvas id="gearHero" width="172" height="236"></canvas>
+      <div class="gcol" id="gearRight"></div>
+    </div>
+    <div class="gearinfo" id="gearInfo"></div>
+    <h3>BAG <span id="bagCount"></span></h3>
+    <div class="bag" id="gearBag"></div>
+    <button class="btn small" id="btnGearBack">BACK</button>
   </div>
 </div>
 

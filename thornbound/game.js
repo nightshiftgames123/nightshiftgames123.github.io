@@ -35,17 +35,13 @@ const FRAME = Object.fromEntries(FRAME_NAMES.map((n, i) => [n, i]));
 const ATLAS = { cols: 8, cell: { 0.44: 104, 0.8: 189 }, foot: 8 }; // foot: source px between feet and cell bottom
 // which attack poses each sheet uses: [windup, strike] when facing you, and when facing sideways
 const POSES = {
-  sorceress: { down: ['A1', 'A1'], side: ['B1', 'B1'] },
-  queen: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
   knight: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
-  ninja: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
   skeleton: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
   goblin: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
   ghost: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
 };
 const WORLD_SCALE = 0.245; // world units per source pixel for normal-size characters
-const HERO_SCALE = { knight: 0.8, queen: 0.8, ninja: 0.8, sorceress: 0.8 }; // heroes use the sharper atlas
-const CASTERS = new Set(['sorceress']); // heroes with a casting pose when they shoot standing still
+const HERO_SCALE = { knight: 0.8 }; // the hero uses the sharper atlas
 
 const THEMES = [
   { name: 'Overgrown Ruins', tint: '#c9d3c1', dark: 0.30, wall: [60, 68, 72], moss: '#3f6234', rune: '#4fc3ff' },
@@ -112,9 +108,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ===================================================================== persistent progression
 const SAVE_KEY = 'thornbound_save_v1';
-const defaultSave = () => ({ bank: 0, up: {}, feats: {}, stats: { runs: 0, kills: 0, wins: 0, best: 0, bought: 0, bestTime: 0 }, ascMax: 0, asc: 0, char: 'wanderer' });
+const defaultSave = () => ({ bank: 0, up: {}, feats: {}, stats: { runs: 0, kills: 0, wins: 0, best: 0, bought: 0, bestTime: 0 }, ascMax: 0, asc: 0, hero: { level: 1, xp: 0 } });
 function loadSave() {
-  try { const s = JSON.parse(store(SAVE_KEY) || 'null'); if (s) { const d = defaultSave(); return { ...d, ...s, stats: { ...d.stats, ...(s.stats || {}) } }; } } catch (e) {}
+  try { const s = JSON.parse(store(SAVE_KEY) || 'null'); if (s) { const d = defaultSave(); return { ...d, ...s, stats: { ...d.stats, ...(s.stats || {}) }, hero: { ...d.hero, ...(s.hero || {}) } }; } } catch (e) {}
   return defaultSave();
 }
 const SAVE = loadSave();
@@ -136,31 +132,22 @@ const META = [
 
 // Feats: lifetime achievements; most unlock something
 const FEATS = {
-  warlord: { name: "Warlord's Bane", desc: 'Slay the Goblin Warlord', reward: 'Unlocks the Thornknight' },
+  warlord: { name: "Warlord's Bane", desc: 'Slay the Goblin Warlord', reward: 'Unlocks Epic gear' },
   banshee: { name: 'Silence', desc: 'Slay the Banshee', reward: 'Unlocks the Blood Rune skill' },
-  depths: { name: 'Into the Depths', desc: 'Reach floor 3', reward: 'Unlocks the Shade' },
+  depths: { name: 'Into the Depths', desc: 'Reach floor 3', reward: '+40 banked crystals', bank: 40 },
   twins: { name: 'Twin Fall', desc: 'Defeat the Twin Guardians', reward: 'Unlocks the Ricochet skill' },
-  victory: { name: 'Unbound', desc: 'Destroy the Thornheart', reward: 'Unlocks the Revenant and Ascension' },
+  victory: { name: 'Unbound', desc: 'Destroy the Thornheart', reward: 'Unlocks Legendary gear and Ascension' },
   slayer: { name: 'Slayer', desc: 'Slay 200 foes in total', reward: 'Unlocks the Orbiting Crystal skill' },
   hoarder: { name: 'Hoarder', desc: 'Hold 30 crystals at once', reward: 'Unlocks the Back Shard skill' },
-  level10: { name: 'Ascendant', desc: 'Reach level 10 in one run', reward: 'Unlocks the Frost Shards skill' },
+  level10: { name: 'Ascendant', desc: 'Reach hero level 10', reward: 'Unlocks the Frost Shards skill' },
   untouched: { name: 'Untouchable', desc: 'Defeat a guardian without being hit', reward: '+50 banked crystals', bank: 50 },
   patron: { name: 'Patron', desc: 'Buy 5 things from merchants', reward: '+30 banked crystals', bank: 30 },
   asc3: { name: 'Truly Thornbound', desc: 'Win on Ascension 3 or higher', reward: '+150 banked crystals', bank: 150 },
 };
 const SKILL_LOCK = { vamp: 'banshee', bounce: 'twins', orbit: 'slayer', rear: 'hoarder', frost: 'level10' };
 
-const CHARS = {
-  wanderer: { name: 'Wanderer', desc: 'A travelling sorceress. 3 hearts, balanced crystal shards.', lock: null, sheet: 'sorceress',
-    hp: 6, dmg: 3.5, fd: 0.42, speed: 118, range: 200, shot: 230, skills: {} },
-  thornknight: { name: 'Thornknight', desc: '4 hearts, heavy slow shards, slower feet. Starts with Thorn Mantle.', lock: 'warlord', sheet: 'knight',
-    hp: 8, dmg: 4.6, fd: 0.56, speed: 106, range: 175, shot: 215, skills: { mantle: 1 } },
-  seer: { name: 'Shade', desc: 'A ninja. 2 hearts, rapid long-range shards. Starts with Seeking Runes.', lock: 'depths', sheet: 'ninja',
-    hp: 4, dmg: 3.0, fd: 0.32, speed: 124, range: 240, shot: 250, skills: { homing: 1 } },
-  revenant: { name: 'Revenant', desc: 'A risen skeleton. 3 hearts. Starts with Split Shard and an Orbiting Crystal.', lock: 'victory', sheet: 'skeleton', tint: [165, 0.8, 1.05],
-    hp: 6, dmg: 3.2, fd: 0.44, speed: 120, range: 200, shot: 230, skills: { split: 1, orbit: 1 } },
-};
-const charUnlocked = (id) => !CHARS[id].lock || SAVE.feats[CHARS[id].lock];
+// The hero: one knight, whose level is kept between runs (gear is found, and lost, each run)
+const HERO = { name: 'Thornknight', hp: 6, dmg: 3.4, fd: 0.46, speed: 112, range: 195, shot: 225 };
 
 // ===================================================================== canvas
 const cv = $('game'), ctx = cv.getContext('2d');
@@ -242,14 +229,8 @@ function drawFrame(S, name, x, y, mirror, flash, tilt = 0) {
   ctx.restore();
 }
 // which frame to show for a walker facing face/flip, with an optional attack pose (1 windup, 2 strike)
-// How many walk frames each sheet fills per row; painted sheets have five. The pixel heroes'
-// counts come from build_assets.py, which picks and orders the usable frames.
-const WALK = {
-  queen: { down: 4, up: 5, right: 4, left: 4 },
-  knight: { down: 6, up: 6, right: 6, left: 6 }, // the vector knight (drawn in code)
-  ninja: { down: 5, up: 5, right: 4, left: 4 },
-  sorceress: { down: 4, up: 3, right: 5, left: 5 },
-};
+// How many walk frames each sheet fills per row; painted sheets have five, the hero six.
+const WALK = { knight: { down: 6, up: 6, right: 6, left: 6 } };
 function poseFrame(S, face, flip, anim, moving, pose) {
   if (pose) { const set = face === 'side' ? S.poses.side : S.poses.down; return [set[Math.min(1, pose - 1)], face === 'side' && flip]; }
   const row = face === 'side' ? (flip ? 'left' : 'right') : face;
@@ -273,14 +254,24 @@ function glowSprite(r, color) {
 const GLOW = {};
 const LIGHT = glowSprite(64, 'rgba(255,255,255,1)');
 
-// ---- vector heroes: flat-shaded characters drawn in code as paper puppets. Head, body, arms and
-// legs are separate pieces that swing at the shoulder, hip and knee, so every walk frame has real
-// leg movement and the body never drifts. Each one is drawn once at start-up into an atlas with the
-// same frames as the sprite sheets (6 walk frames per direction, then A1-A3 / B1-B3).
+// ---- the hero: a flat-shaded knight drawn in code as a paper puppet. Head, body, arms and legs are
+// separate pieces that swing at the shoulder, hip and knee, so every walk frame has real leg
+// movement and the body never drifts. What he wears comes from his gear (helmet, armour, boots,
+// weapon, shield), coloured by rarity. He's drawn into an atlas with the same frames as the sprite
+// sheets (6 walk frames per direction, then A1-A3 / B1-B3), redrawn whenever his gear changes.
 const PUP = {
-  steel: ['#8e9aa3', '#6c7780'], steelHi: '#c3ccd2', visor: '#23262c', gamb: ['#5f7686', '#4a5e6c'],
-  leather: ['#8b5a33', '#6a4224'], leatherHi: '#b07a46', cloth: ['#3f6a4a', '#2f5038'], boot: ['#5a3a24', '#43291a'],
-  shield: ['#7a2a26', '#5e1f1c'], wood: ['#7a5232', '#5f3f26'], gold: ['#e0aa45', '#b8862e'],
+  visor: '#23262c', leather: ['#8b5a33', '#6a4224'], leatherHi: '#b07a46', wood: ['#7a5232', '#5f3f26'], gold: ['#e0aa45', '#b8862e'],
+  skin: ['#e2b48c', '#c49470'], beard: ['#7a4e2c', '#5e3a20'], haft: ['#6e4a2c', '#553820'],
+};
+// per rarity (common, rare, epic, legendary): metal, tabard cloth, boots, shield face, blade, gem
+const RPAL = {
+  metal: [['#7d858a', '#61686d'], ['#8e9aa3', '#6c7780'], ['#5d6670', '#474e57'], ['#e0aa45', '#b8862e']],
+  cloth: [['#8a6a48', '#6e5338'], ['#3f6a4a', '#2f5038'], ['#5a4a9a', '#45397a'], ['#9a2a2a', '#7a1f1f']],
+  boot: [['#6b4a2c', '#523720'], ['#4a3524', '#36261a'], ['#3a3f52', '#2b2f3e'], ['#5a2424', '#431a1a']],
+  face: [PUP.wood, ['#7a2a26', '#5e1f1c'], ['#2c3f7a', '#21305e'], ['#3a1414', '#2a0e0e']],
+  blade: [['#9a8a78', '#7a6a5a'], ['#b4bec6', '#8e9aa3'], ['#a9c4e0', '#7f9bb8'], ['#ffd27a', '#d8a64a']],
+  gem: ['#c9c3b4', '#5ab0ff', '#c47bff', '#ffb547'],
+  gamb: [['#6f7a80', '#58626a'], ['#5f7686', '#4a5e6c'], ['#4f566e', '#3e4458'], ['#6a5a48', '#544737']],
 };
 function darken(hex, f) { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) * f | 0},${(n >> 8 & 255) * f | 0},${(n & 255) * f | 0})`; }
 const dk = (pair, f) => (f === 1 ? pair : pair.map((c) => darken(c, f)));
@@ -308,9 +299,100 @@ const pDot = (x, cx, cy, r, c) => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.f
 const pRect = (x, a, b, w, h, c) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
 const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len]; // angle 0 = straight down, + = towards +x
 
-// The Thornknight: steel helm, leather pauldrons, green tabard, sword and crimson kite shield.
-// Drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1.
-function drawKnight(x, view, t) {
+// what the knight looks like in a set of gear
+function heroLook(gear) {
+  const r = (s) => (gear[s] ? gear[s].r : 0), b = (s, d) => (gear[s] ? gear[s].base : d);
+  return {
+    helm: b('helmet', 'cap'), helmPal: RPAL.metal[r('helmet')], helmR: r('helmet'),
+    torso: b('armour', 'tunic'), torsoPal: b('armour', 'tunic') === 'plate' ? RPAL.metal[r('armour')] : b('armour', 'tunic') === 'mail' ? ['#7f8890', '#636b72'] : RPAL.gamb[r('armour')],
+    cloth: RPAL.cloth[r('armour')], emblem: r('armour') ? PUP.gold[0] : null,
+    boots: RPAL.boot[r('boots')], greaves: b('boots', 'boots') === 'greaves' ? RPAL.metal[r('boots')] : null,
+    weapon: b('weapon', 'sword'), blade: RPAL.blade[r('weapon')], hilt: r('weapon') >= 2 ? PUP.gold : PUP.leather,
+    shield: b('shield', 'round'), face: RPAL.face[r('shield')], rim: r('shield') >= 3 ? PUP.gold : RPAL.metal[Math.max(1, r('shield'))], shieldR: r('shield'),
+  };
+}
+
+// weapon, shield and helmet pieces, shared by the knight and the gear icons
+function pWeapon(x, L, hand, ang, f = 1) {
+  if (L.weapon === 'axe') {
+    const end = at(hand, 40, ang), back = at(hand, -10, ang);
+    pLimb(x, back, end, 5, 5, dk(PUP.haft, f));
+    const h = at(hand, 30, ang), px = Math.cos(ang), py = -Math.sin(ang); // across the haft
+    pShape(x, () => pPoly(x, [[h[0] + px * 3, h[1] + py * 3], [h[0] + px * 17 + Math.sin(ang) * -8, h[1] + py * 17 + Math.cos(ang) * -8],
+      [h[0] + px * 19 + Math.sin(ang) * 10, h[1] + py * 19 + Math.cos(ang) * 10], [end[0] + px * 3, end[1] + py * 3]]), dk(L.blade, f), h[0] + px * 10);
+  } else if (L.weapon === 'spear') {
+    const tip = at(hand, 50, ang), back = at(hand, -26, ang);
+    pLimb(x, back, tip, 4.5, 4.5, dk(PUP.haft, f));
+    const b1 = at(hand, 46, ang), px = Math.cos(ang) * 5, py = -Math.sin(ang) * 5, pt = at(hand, 64, ang);
+    pShape(x, () => pPoly(x, [[b1[0] + px, b1[1] + py], [pt[0], pt[1]], [b1[0] - px, b1[1] - py]]), dk(L.blade, f), b1[0]);
+  } else {
+    const tip = at(hand, 50, ang), back = at(hand, -9, ang), g1 = at(hand, 5, ang);
+    pLimb(x, back, hand, 4, 4, dk(L.hilt, f));
+    pLimb(x, g1, tip, 6.5, 3, dk(L.blade, f));
+    const gx = Math.cos(ang) * 9, gy = -Math.sin(ang) * 9;
+    pLimb(x, [g1[0] - gx, g1[1] - gy], [g1[0] + gx, g1[1] + gy], 4, 4, dk(L.hilt === PUP.gold ? PUP.gold : PUP.gold, f));
+  }
+}
+function pShield(x, L, cx, cy, w, h, back = false) {
+  const face = back ? PUP.wood : L.face, emblem = !back && L.shieldR ? (L.shieldR >= 3 ? PUP.gold : [RPAL.gem[L.shieldR], RPAL.gem[L.shieldR]]) : null;
+  if (L.shield === 'round') {
+    const r = Math.min(w, h) * 0.48;
+    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); }, L.rim, cx + r * 0.3);
+    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r * 0.82, 0, TAU); }, face, cx + r * 0.3);
+    if (back) { pRect(x, cx - r * 0.7, cy - 2, r * 1.4, 4, PUP.leather[1]); return; }
+    if (emblem) pShape(x, () => pPoly(x, [[cx, cy - r * 0.55], [cx + r * 0.2, cy], [cx, cy + r * 0.55], [cx - r * 0.2, cy]]), emblem, cx);
+    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r * 0.22, 0, TAU); }, L.rim, cx + 1);
+    return;
+  }
+  const tower = L.shield === 'tower';
+  const pts = (k) => tower
+    ? [[cx - w / 2 * k, cy - h * 0.5 * k], [cx + w / 2 * k, cy - h * 0.5 * k], [cx + w / 2 * k, cy + h * 0.38 * k], [cx, cy + h * 0.5 * k], [cx - w / 2 * k, cy + h * 0.38 * k]]
+    : [[cx - w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k * 1.05, cy], [cx, cy + h * 0.58 * k], [cx - w / 2 * k * 1.05, cy]];
+  pShape(x, () => pPoly(x, pts(1)), L.rim, cx + w * 0.15);
+  pShape(x, () => pPoly(x, pts(0.84)), face, cx + w * 0.15);
+  if (back) { pRect(x, cx - w * 0.4, cy - h * 0.15, w * 0.8, 3, PUP.leather[1]); pRect(x, cx - w * 0.4, cy + h * 0.1, w * 0.8, 3, PUP.leather[1]); return; }
+  if (emblem) pShape(x, () => pPoly(x, [[cx, cy - h * 0.24], [cx + 4, cy - 3], [cx + w * 0.22, cy], [cx + 4, cy + 3], [cx, cy + h * 0.3], [cx - 4, cy + 3], [cx - w * 0.22, cy], [cx - 4, cy - 3]]), emblem, cx);
+}
+// a helmet (or a leather cap with the face showing) centred at (0, c); side: down / up / right
+function pHelm(x, L, side, c) {
+  const M = L.helmPal;
+  if (L.helm === 'cap') {
+    if (side === 'up') { pShape(x, () => { x.beginPath(); x.arc(0, c, 20, Math.PI, 0); x.lineTo(19, c + 18); x.lineTo(-19, c + 18); x.closePath(); }, PUP.leather, 4); return; }
+    if (side === 'right') {
+      pShape(x, () => { x.beginPath(); x.ellipse(3, c + 4, 16, 17, 0, 0, TAU); }, PUP.skin, 10);
+      pShape(x, () => pPoly(x, [[2, c + 10], [19, c + 8], [17, c + 22], [6, c + 26], [-4, c + 18]]), PUP.beard, 12);
+      pDot(x, 11, c + 1, 2, PUP.visor);
+      pShape(x, () => { x.beginPath(); x.arc(1, c - 2, 19, Math.PI, 0); x.lineTo(20, c - 1); x.lineTo(-10, c + 2); x.lineTo(-18, c + 14); x.lineTo(-19, c - 2); x.closePath(); }, PUP.leather, 6);
+      return;
+    }
+    pShape(x, () => { x.beginPath(); x.ellipse(0, c + 4, 15, 17, 0, 0, TAU); }, PUP.skin, 4);
+    pShape(x, () => pPoly(x, [[-14, c + 8], [14, c + 8], [11, c + 24], [0, c + 29], [-11, c + 24]]), PUP.beard, 3);
+    pRect(x, -7, c + 9, 14, 2.5, PUP.skin[1]);
+    pDot(x, -6, c + 1, 2, PUP.visor); pDot(x, 6, c + 1, 2, PUP.visor);
+    pShape(x, () => { x.beginPath(); x.arc(0, c - 2, 19, Math.PI, 0); x.lineTo(19, c + 6); x.lineTo(14, c - 2); x.lineTo(-14, c - 2); x.lineTo(-19, c + 6); x.closePath(); }, PUP.leather, 4);
+    return;
+  }
+  const horns = () => { for (const s of side === 'right' ? [-1] : [-1, 1]) pShape(x, () => pPoly(x, [[s * 14, c - 10], [s * 30, c - 26], [s * 34, c - 40], [s * 22, c - 22], [s * 12, c - 16]]), ['#e8dcc0', '#c9b994'], s < 0 ? -20 : 26); };
+  if (L.helm === 'horned') horns();
+  if (side === 'right') {
+    pShape(x, () => { x.beginPath(); x.arc(1, c, 21, Math.PI, 0); x.lineTo(21, c + 18); x.lineTo(8, c + 20); x.lineTo(-17, c + 16); x.lineTo(-21, c); x.closePath(); }, M, 6);
+    pRect(x, 6, c - 3, 16, 4, PUP.visor);
+    pShape(x, () => pPoly(x, [[18, c - 9], [23, c - 7], [24, c + 9], [19, c + 9]]), M, 21);
+  } else {
+    pShape(x, () => { x.beginPath(); x.arc(0, c, 21, Math.PI, 0); x.lineTo(19, c + 19); x.lineTo(-19, c + 19); x.closePath(); }, M, 4);
+    if (side === 'down') {
+      pRect(x, -14, c - 3, 28, 4.5, PUP.visor);
+      pShape(x, () => pPoly(x, [[-3, c - 11], [3, c - 11], [3, c + 13], [-3, c + 13]]), M, 0.5);
+      pDot(x, -8, c - 12, 2.2, 'rgba(255,255,255,0.45)');
+    } else pRect(x, -15, c + 13, 30, 3, M[1]);
+  }
+  if (L.helm === 'crown') for (let i = -2; i <= 2; i++) { if (side === 'right' && i > 1) continue; pShape(x, () => pPoly(x, [[i * 7 - 4, c - 18], [i * 7, c - 30 + Math.abs(i) * 2], [i * 7 + 4, c - 18]]), PUP.gold, i * 7 + 1); }
+  else if (L.helm !== 'horned') pShape(x, () => pPoly(x, [[-3, c - 24], [3, c - 24], [3, c - 8], [-3, c - 8]]), PUP.gold, 0.5);
+  if (L.helmR >= 2 && L.helm !== 'crown') pRect(x, side === 'right' ? -18 : -19, c + 15, side === 'right' ? 38 : 38, 2.5, PUP.gold[0]);
+}
+
+// The knight, drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1.
+function drawKnight(x, view, t, L) {
   const L1 = 30, L2 = 28, BOOT = 10, HIP = -(L1 + L2 + BOOT), ph = t * TAU;
   // legs first, to find how far the body sits above the planted foot
   let legs;
@@ -332,95 +414,69 @@ function drawKnight(x, view, t) {
   x.save(); x.translate(0, drop);
   const H = HIP, S = HIP - 58; // hip and shoulder heights
   const swing = Math.sin(ph); // arms swing against the legs
+  const T = L.torsoPal, shin = L.greaves || PUP.leather;
 
   const leg = (l, f = 1) => {
-    pLimb(x, l.hip, l.knee, 20, 17, dk(PUP.gamb, f));
-    pLimb(x, l.knee, l.ankle, 16, 14, dk(PUP.leather, f));
+    pLimb(x, l.hip, l.knee, 20, 17, dk(T, f));
+    pLimb(x, l.knee, l.ankle, 16, 14, dk(shin, f));
+    const [ax, ay] = l.ankle;
     if (view === 'right') {
-      const [ax, ay] = l.ankle;
-      pShape(x, () => pPoly(x, [[ax - 9, ay - 7], [ax + 7, ay - 7], [ax + 19, ay + 4], [ax + 19, ay + BOOT], [ax - 10, ay + BOOT]]), dk(PUP.boot, f), ax + 5);
-      pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + 3, l.knee[1], 6, 7.5, 0, 0, TAU); }, dk(PUP.steel, f), l.knee[0] + 4);
+      pShape(x, () => pPoly(x, [[ax - 9, ay - 7], [ax + 7, ay - 7], [ax + 19, ay + 4], [ax + 19, ay + BOOT], [ax - 10, ay + BOOT]]), dk(L.boots, f), ax + 5);
+      pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + 3, l.knee[1], 6, 7.5, 0, 0, TAU); }, dk(L.greaves || RPAL.metal[1], f), l.knee[0] + 4);
     } else {
-      const [ax, ay] = l.ankle;
-      pShape(x, () => pPoly(x, [[ax - 10, ay - 8], [ax + 10, ay - 8], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(PUP.boot, f), ax + 3);
-      if (view === 'down') pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0], l.knee[1], 8, 7 + 2 * l.lift, 0, 0, TAU); }, PUP.steel, l.knee[0] + 2);
+      pShape(x, () => pPoly(x, [[ax - 10, ay - 8], [ax + 10, ay - 8], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(L.boots, f), ax + 3);
+      if (view === 'down') pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0], l.knee[1], 8, 7 + 2 * l.lift, 0, 0, TAU); }, L.greaves || RPAL.metal[1], l.knee[0] + 2);
     }
   };
-  const helm = (side) => { x.save(); x.translate(0, S - 22); x.scale(1.15, 1.15); x.translate(0, -(S - 22)); helmParts(side); x.restore(); };
-  const helmParts = (side) => {
-    if (side === 'right') {
-      pShape(x, () => { x.beginPath(); x.arc(1, S - 22, 21, Math.PI, 0); x.lineTo(21, S - 4); x.lineTo(8, S - 2); x.lineTo(-17, S - 6); x.lineTo(-21, S - 22); x.closePath(); }, PUP.steel, 6);
-      pRect(x, 6, S - 25, 16, 4, PUP.visor);
-      pShape(x, () => pPoly(x, [[18, S - 31], [23, S - 29], [24, S - 13], [19, S - 13]]), PUP.steel, 21);
-      pShape(x, () => pPoly(x, [[-6, S - 45], [6, S - 45], [4, S - 30], [-4, S - 30]]), PUP.gold, 1);
-    } else {
-      pShape(x, () => { x.beginPath(); x.arc(0, S - 22, 21, Math.PI, 0); x.lineTo(19, S - 3); x.lineTo(-19, S - 3); x.closePath(); }, PUP.steel, 4);
-      if (side === 'down') {
-        pRect(x, -14, S - 25, 28, 4.5, PUP.visor);
-        pShape(x, () => pPoly(x, [[-3, S - 33], [3, S - 33], [3, S - 9], [-3, S - 9]]), PUP.steel, 0.5);
-        pDot(x, -8, S - 34, 2.2, PUP.steelHi);
-      } else pRect(x, -15, S - 9, 30, 3, PUP.steel[1]);
-      pShape(x, () => pPoly(x, [[-3, S - 46], [3, S - 46], [3, S - 30], [-3, S - 30]]), PUP.gold, 0.5);
-    }
+  const helm = (side) => { x.save(); x.translate(0, S - 22); x.scale(1.15, 1.15); pHelm(x, L, side, 0); x.restore(); };
+  const chest = (pts, split) => {
+    pShape(x, () => pPoly(x, pts), T, split);
+    if (L.torso === 'mail') { x.save(); pPoly(x, pts); x.clip(); x.fillStyle = 'rgba(30,34,40,0.35)'; for (let yy = S + 6; yy < H; yy += 5) for (let xx = -40; xx < 40; xx += 5) x.fillRect(xx + (yy % 10 ? 2.5 : 0), yy, 2, 2); x.restore(); }
+    if (L.torso === 'plate') pRect(x, pts[0][0] + 4, S + 8, (pts[1][0] - pts[0][0]) - 8, 3, 'rgba(255,255,255,0.35)');
   };
-  const sword = (hand, ang, f = 1) => {
-    const tip = at(hand, 50, ang), back = at(hand, -9, ang), g1 = at(hand, 5, ang);
-    pLimb(x, back, hand, 4, 4, dk(PUP.leather, f));
-    pLimb(x, g1, tip, 6.5, 3, dk(PUP.steel, f));
-    const gx = Math.cos(ang) * 9, gy = -Math.sin(ang) * 9; // crossguard across the blade
-    pLimb(x, [g1[0] - gx, g1[1] - gy], [g1[0] + gx, g1[1] + gy], 4, 4, dk(PUP.gold, f));
-  };
-  const kite = (cx, cy, w, h, face) => { // a kite shield, rim then face
-    const pts = (k) => [[cx - w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k * 1.05, cy], [cx, cy + h * 0.58 * k], [cx - w / 2 * k * 1.05, cy]];
-    pShape(x, () => pPoly(x, pts(1)), PUP.steel, cx + w * 0.15);
-    pShape(x, () => pPoly(x, pts(0.84)), face, cx + w * 0.15);
-    if (face === PUP.shield) { // a gold thorn on the face
-      pShape(x, () => pPoly(x, [[cx, cy - h * 0.24], [cx + 4, cy - 3], [cx + w * 0.22, cy], [cx + 4, cy + 3], [cx, cy + h * 0.3], [cx - 4, cy + 3], [cx - w * 0.22, cy], [cx - 4, cy - 3]]), PUP.gold, cx);
-    } else { pRect(x, cx - w * 0.4, cy - h * 0.15, w * 0.8, 3, PUP.leather[1]); pRect(x, cx - w * 0.4, cy + h * 0.1, w * 0.8, 3, PUP.leather[1]); }
-  };
-  const torso = (side) => {
-    if (side === 'right') pShape(x, () => pPoly(x, [[-16, S + 2], [14, S + 2], [21, S + 22], [16, H - 8], [-15, H - 8]]), PUP.gamb, 7);
-    else pShape(x, () => pPoly(x, [[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]]), PUP.gamb, 7);
+  const pauldrons = (both) => {
+    const pal = L.torso === 'plate' ? L.torsoPal : PUP.leather, hi = L.torso === 'plate' ? 'rgba(255,255,255,0.4)' : PUP.leatherHi;
+    if (both) { pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, pal, 31); pRect(x, -41, S - 4, 22, 3, hi); pRect(x, 19, S - 4, 22, 3, hi); }
+    else { pShape(x, () => { x.beginPath(); x.ellipse(0, S + 6, 17, 13, 0, 0, TAU); }, pal, 4); pRect(x, -13, S - 4, 24, 3, hi); }
   };
 
   if (view === 'right') {
     const fs = [-2, S + 9], fe = at(fs, 21, 0.45 * swing), fh = at(fe, 19, 0.45 * swing + 0.6);
-    pLimb(x, fs, fe, 15, 13, dk(PUP.gamb, 0.72)); pLimb(x, fe, fh, 13, 12, dk(PUP.leather, 0.72));
-    sword(fh, 1.15 + 0.2 * swing, 0.92); pDot(x, fh[0], fh[1], 7, darken(PUP.steel[0], 0.75));
+    pLimb(x, fs, fe, 15, 13, dk(T, 0.72)); pLimb(x, fe, fh, 13, 12, dk(PUP.leather, 0.72));
+    pWeapon(x, L, fh, 1.15 + 0.2 * swing, 0.92); pDot(x, fh[0], fh[1], 7, darken(RPAL.metal[1][0], 0.75));
     leg(legs[1], 0.72); leg(legs[0]);
-    torso('right');
-    pShape(x, () => pPoly(x, [[-4, S + 14], [18, S + 14], [20, H + 15], [-2, H + 15]]), PUP.cloth, 10);
+    chest([[-16, S + 2], [14, S + 2], [21, S + 22], [16, H - 8], [-15, H - 8]], 7);
+    pShape(x, () => pPoly(x, [[-4, S + 14], [18, S + 14], [20, H + 15], [-2, H + 15]]), L.cloth, 10);
     pRect(x, -15, H - 16, 33, 7, PUP.leather[0]); pRect(x, 11, H - 17, 7, 9, PUP.gold[0]);
-    pShape(x, () => { x.beginPath(); x.ellipse(0, S + 6, 17, 13, 0, 0, TAU); }, PUP.leather, 4); pRect(x, -13, S - 4, 24, 3, PUP.leatherHi);
+    pauldrons(false);
     helm('right');
     const ns = [3, S + 9], ne = at(ns, 21, -0.2 * swing), nh = at(ne, 18, -0.2 * swing + 1.2);
-    pLimb(x, ns, ne, 15, 13, PUP.gamb); pLimb(x, ne, nh, 13, 12, PUP.leather);
-    kite(nh[0] + 6, nh[1] + 2, 38, 62, PUP.shield);
+    pLimb(x, ns, ne, 15, 13, T); pLimb(x, ne, nh, 13, 12, PUP.leather);
+    pShield(x, L, nh[0] + 6, nh[1] + 2, 38, 62);
   } else if (view === 'down') {
     leg(legs[0]); leg(legs[1]);
-    torso('down');
-    pShape(x, () => pPoly(x, [[-15, S + 14], [15, S + 14], [17, H + 16], [-17, H + 16]]), PUP.cloth, 3);
-    pShape(x, () => pPoly(x, [[0, S + 24], [6, S + 32], [0, S + 44], [-6, S + 32]]), PUP.gold, 0.5);
+    chest([[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]], 7);
+    pShape(x, () => pPoly(x, [[-15, S + 14], [15, S + 14], [17, H + 16], [-17, H + 16]]), L.cloth, 3);
+    if (L.emblem) pShape(x, () => pPoly(x, [[0, S + 24], [6, S + 32], [0, S + 44], [-6, S + 32]]), PUP.gold, 0.5);
     pRect(x, -25, H - 16, 50, 7, PUP.leather[0]); pRect(x, -5, H - 17, 10, 9, PUP.gold[0]);
     const ss = [-32, S + 9], se = [-37, S + 32 + swing], sh = [-35, S + 52 + swing * 2.5];
-    pLimb(x, ss, se, 16, 14, PUP.gamb); pLimb(x, se, sh, 14, 13, PUP.leather);
-    sword([sh[0] - 1, sh[1] + 2], 0.2); pDot(x, sh[0], sh[1], 7.5, PUP.steel[0]);
-    pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, PUP.leather, 31);
-    pRect(x, -41, S - 4, 22, 3, PUP.leatherHi); pRect(x, 19, S - 4, 22, 3, PUP.leatherHi);
+    pLimb(x, ss, se, 16, 14, T); pLimb(x, se, sh, 14, 13, PUP.leather);
+    pWeapon(x, L, [sh[0] - 1, sh[1] + 2], 0.2); pDot(x, sh[0], sh[1], 7.5, RPAL.metal[1][0]);
+    pauldrons(true);
     pRect(x, -6, S - 6, 12, 8, PUP.visor);
     helm('down');
-    pLimb(x, [32, S + 9], [36, S + 28], 16, 14, PUP.gamb);
-    kite(28, S + 44 - swing * 1.5, 48, 70, PUP.shield);
+    pLimb(x, [32, S + 9], [36, S + 28], 16, 14, T);
+    pShield(x, L, 28, S + 44 - swing * 1.5, 48, 70);
   } else { // up: seen from behind
-    kite(-31, S + 42 - swing * 1.5, 46, 66, PUP.wood);
+    pShield(x, L, -31, S + 42 - swing * 1.5, 46, 66, true);
     leg(legs[0]); leg(legs[1]);
-    torso('up');
-    pShape(x, () => pPoly(x, [[-28, S + 2], [28, S + 2], [32 + swing, H + 10], [-32 + swing, H + 10]]), PUP.cloth, 4);
-    for (const fx of [-12, 11]) pRect(x, fx + swing * 0.5, S + 18, 2.5, H - S - 12, PUP.cloth[1]);
+    chest([[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]], 7);
+    pShape(x, () => pPoly(x, [[-28, S + 2], [28, S + 2], [32 + swing, H + 10], [-32 + swing, H + 10]]), L.cloth, 4);
+    for (const fx of [-12, 11]) pRect(x, fx + swing * 0.5, S + 18, 2.5, H - S - 12, L.cloth[1]);
     const ss = [32, S + 9], se = [37, S + 32 + swing], sh = [35, S + 52 + swing * 2.5];
-    sword([sh[0] + 1, sh[1] + 2], -0.2);
-    pLimb(x, ss, se, 16, 14, PUP.gamb); pLimb(x, se, sh, 14, 13, PUP.leather); pDot(x, sh[0], sh[1], 7.5, PUP.steel[0]);
-    pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, PUP.leather, 31);
+    pWeapon(x, L, [sh[0] + 1, sh[1] + 2], -0.2);
+    pLimb(x, ss, se, 16, 14, T); pLimb(x, se, sh, 14, 13, PUP.leather); pDot(x, sh[0], sh[1], 7.5, RPAL.metal[1][0]);
+    pauldrons(true);
     helm('up');
   }
   x.restore();
@@ -439,9 +495,33 @@ function vectorAtlas(draw) {
   });
   return out;
 }
+// a gear icon, drawn with the same pieces as the knight
+function itemIcon(it, size) {
+  const c = mk(size, size), x = c.getContext('2d'), L = heroLook({ [it.slot]: it });
+  x.scale(size / 100, size / 100); x.translate(50, 50);
+  if (it.slot === 'helmet') { x.translate(0, -6); x.scale(1.45, 1.45); pHelm(x, L, 'down', 0); }
+  else if (it.slot === 'armour') {
+    pShape(x, () => pPoly(x, [[-30, -30], [30, -30], [24, 38], [-24, 38]]), L.torsoPal, 6);
+    pShape(x, () => pPoly(x, [[-12, -20], [12, -20], [14, 42], [-14, 42]]), L.cloth, 2);
+    if (L.emblem) pShape(x, () => pPoly(x, [[0, -8], [6, 2], [0, 14], [-6, 2]]), PUP.gold, 0.5);
+    const pal = L.torso === 'plate' ? L.torsoPal : PUP.leather;
+    pShape(x, () => { x.beginPath(); x.ellipse(-28, -28, 16, 13, 0, 0, TAU); x.ellipse(28, -28, 16, 13, 0, 0, TAU); }, pal, 30);
+  } else if (it.slot === 'boots') {
+    for (const ox of [-14, 12]) {
+      if (L.greaves) pLimb(x, [ox, -34], [ox, 10], 18, 16, L.greaves);
+      pShape(x, () => pPoly(x, [[ox - 10, 4], [ox + 8, 4], [ox + 24, 22], [ox + 24, 32], [ox - 12, 32]]), L.boots, ox + 6);
+    }
+  } else if (it.slot === 'weapon') pWeapon(x, L, it.base === 'spear' ? [-20, 20] : [-24, 26], 2.36);
+  else if (it.slot === 'shield') pShield(x, L, 0, it.base === 'round' ? 0 : -6, 66, 86);
+  else {
+    const gem = RPAL.gem[it.r];
+    if (it.base === 'ring') { x.lineWidth = 9; x.strokeStyle = PUP.gold[0]; x.beginPath(); x.arc(0, 10, 24, 0, TAU); x.stroke(); pShape(x, () => pPoly(x, [[0, -30], [12, -16], [0, -4], [-12, -16]]), [gem, darken(gem, 0.7)], 0); }
+    else { x.lineWidth = 4; x.strokeStyle = PUP.gold[1]; x.beginPath(); x.arc(0, -14, 28, 0.2, Math.PI - 0.2); x.stroke(); pShape(x, () => pPoly(x, [[0, 6], [14, 22], [0, 42], [-14, 22]]), [gem, darken(gem, 0.7)], 0); pDot(x, 0, 8, 5, PUP.gold[0]); }
+  }
+  return c;
+}
+const heroSheet = (gear) => { const L = heroLook(gear); return makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnight(x, v, t, L))); };
 
-// ---- hero sprite sheets, one per character
-const CHAR_SHEETS = {};
 // hearts for the HUD (and, scaled up, the Thornheart itself), drawn as smooth shapes
 const HEARTS = {};
 function heartPath(x, s) {
@@ -577,23 +657,130 @@ function applyUpgrade(id) {
   else p.skills[id] = (p.skills[id] || 0) + 1;
 }
 
+// ===================================================================== loot and gear
+// Gear is found in the dungeon and lost when you fall; the hero's level stays. Six slots, four
+// rarities. Each piece has a main stat from its type and one extra stat per rarity step.
+const RARITY = [
+  { name: 'Common', color: '#cfc8b8', mul: 1, prefix: ['Plain', 'Sturdy', 'Worn'] },
+  { name: 'Rare', color: '#5ab0ff', mul: 1.6, prefix: ['Fine', 'Tempered', 'Keen'] },
+  { name: 'Epic', color: '#c47bff', mul: 2.3, prefix: ['Runed', 'Gloomforged', 'Warden\'s'] },
+  { name: 'Legendary', color: '#ffb547', mul: 3.2, prefix: ['Thornbound', 'Kingsbane', 'Starfallen'] },
+];
+const SLOTS = ['helmet', 'armour', 'boots', 'weapon', 'shield', 'trinket'];
+const SLOT_NAME = { helmet: 'Helmet', armour: 'Armour', boots: 'Boots', weapon: 'Weapon', shield: 'Shield', trinket: 'Trinket' };
+// gear types per slot: main stats at common rarity (minR: rarest types only drop at that rarity or better)
+const BASES = {
+  helmet: [{ id: 'cap', name: 'Leather Cap', st: { hp: 1 } }, { id: 'helm', name: 'Great Helm', st: { hp: 2 } },
+    { id: 'horned', name: 'Horned Helm', st: { hp: 1, dmg: 0.3 } }, { id: 'crown', name: 'Crowned Helm', st: { hp: 2, crit: 4 }, minR: 2 }],
+  armour: [{ id: 'tunic', name: 'Padded Tunic', st: { hp: 1, speed: 2 } }, { id: 'mail', name: 'Mail Hauberk', st: { hp: 2 } },
+    { id: 'plate', name: 'Plate Cuirass', st: { hp: 3, block: 3 }, minR: 1 }],
+  boots: [{ id: 'boots', name: 'Leather Boots', st: { speed: 5 } }, { id: 'greaves', name: 'Iron Greaves', st: { speed: 3, hp: 1 } }],
+  weapon: [{ id: 'sword', name: 'Sword', st: { dmg: 0.5, rate: 5 } }, { id: 'axe', name: 'Axe', st: { dmg: 0.9 } },
+    { id: 'spear', name: 'Spear', st: { dmg: 0.4, range: 15 } }],
+  shield: [{ id: 'round', name: 'Round Shield', st: { block: 6 } }, { id: 'kite', name: 'Kite Shield', st: { block: 8 } },
+    { id: 'tower', name: 'Tower Shield', st: { block: 10, hp: 1 }, minR: 1 }],
+  trinket: [{ id: 'ring', name: 'Ring', st: { crit: 5 } }, { id: 'amulet', name: 'Amulet', st: { luck: 1, xp: 10 } }],
+};
+// extra stats rolled onto rare and better gear (common-rarity size), and how each stat reads
+const AFFIX = { dmg: 0.35, rate: 5, range: 10, hp: 1, speed: 4, block: 4, crit: 4, luck: 1, xp: 8 };
+const STAT = {
+  dmg: { name: 'Damage', show: (v) => `+${fmt(v)}`, w: 10 }, rate: { name: 'Fire rate', show: (v) => `+${v}%`, w: 1 },
+  range: { name: 'Range', show: (v) => `+${v}%`, w: 0.4 }, hp: { name: 'Hearts', show: (v) => `+${fmt(v / 2)}`, w: 4 },
+  speed: { name: 'Speed', show: (v) => `+${v}%`, w: 1 }, block: { name: 'Block', show: (v) => `${v}%`, w: 1.2 },
+  crit: { name: 'Critical', show: (v) => `${v}%`, w: 1.2 }, luck: { name: 'Luck', show: (v) => `+${v}`, w: 5 },
+  xp: { name: 'Experience', show: (v) => `+${v}%`, w: 0.5 },
+};
+const roundStat = (k, v) => (k === 'dmg' ? Math.round(v * 10) / 10 : Math.max(1, Math.round(v)));
+function rollRarity(floor, luck, min = 0) {
+  const w = [Math.max(20, 62 - 9 * (floor - 1) - luck * 3), 27 + 3 * (floor - 1), 9 + 4 * (floor - 1) + luck, 2 + 2 * (floor - 1) + luck * 0.5];
+  let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0;
+  while (r > w[i]) r -= w[i++];
+  i = Math.max(min, i);
+  if (i >= 3 && !SAVE.feats.victory) i = 2; // legendary gear unlocks with the Unbound feat
+  if (i >= 2 && !SAVE.feats.warlord) i = 1; // epic gear with Warlord's Bane
+  return i;
+}
+function rollItem(floor, luck = 0, min = 0) {
+  const r = rollRarity(floor, luck, min), slot = pick(SLOTS);
+  const base = pick(BASES[slot].filter((b) => (b.minR || 0) <= r)), R = RARITY[r], fl = 1 + 0.12 * (floor - 1);
+  const stats = {};
+  for (const [k, v] of Object.entries(base.st)) stats[k] = roundStat(k, v * R.mul * fl);
+  const extras = shuffle(Object.keys(AFFIX).filter((k) => !(k in stats))).slice(0, r);
+  for (const k of extras) stats[k] = roundStat(k, AFFIX[k] * (0.6 + 0.4 * R.mul) * fl);
+  return { slot, base: base.id, r, stats, name: `${pick(R.prefix)} ${base.name}` };
+}
+// what every run starts in
+const starterGear = () => ({
+  helmet: { slot: 'helmet', base: 'cap', r: 0, stats: {}, name: 'Worn Cap', starter: true },
+  armour: { slot: 'armour', base: 'tunic', r: 0, stats: {}, name: 'Padded Tunic', starter: true },
+  boots: { slot: 'boots', base: 'boots', r: 0, stats: {}, name: 'Old Boots', starter: true },
+  weapon: { slot: 'weapon', base: 'sword', r: 0, stats: { dmg: 0.2 }, name: 'Rusty Sword', starter: true },
+  shield: { slot: 'shield', base: 'round', r: 0, stats: { block: 3 }, name: 'Wooden Shield', starter: true },
+});
+const itemScore = (it) => (it ? Object.entries(it.stats).reduce((s, [k, v]) => s + v * STAT[k].w, 0) + it.r * 2 : -1);
+const BAG_MAX = 8;
+// add or remove an item's stats on the player (sign +1 / -1)
+function applyItem(p, it, sign) {
+  for (const [k, v] of Object.entries(it.stats)) {
+    if (k === 'dmg') p.dmg += sign * v;
+    else if (k === 'rate') p.fireDelay *= sign > 0 ? 1 / (1 + v / 100) : 1 + v / 100;
+    else if (k === 'range') p.range *= sign > 0 ? 1 + v / 100 : 1 / (1 + v / 100);
+    else if (k === 'speed') p.speed *= sign > 0 ? 1 + v / 100 : 1 / (1 + v / 100);
+    else if (k === 'hp') { p.maxHp += sign * v; p.hp = sign > 0 ? p.hp + v : clamp(p.hp, 1, p.maxHp); }
+    else if (k === 'block') p.block += sign * v;
+    else if (k === 'crit') p.crit += sign * v;
+    else if (k === 'luck') p.luck += sign * v;
+    else if (k === 'xp') p.xpBonus += sign * v;
+  }
+}
+function equip(it) {
+  const p = G.player, old = p.gear[it.slot];
+  if (old) applyItem(p, old, -1);
+  p.gear[it.slot] = it; applyItem(p, it, 1);
+  p.bag = p.bag.filter((b) => b !== it);
+  if (old && !old.starter) { if (p.bag.length < BAG_MAX) p.bag.push(old); else dropGear(old, p.x, p.y + 14); }
+  G.sheet = heroSheet(p.gear);
+}
+function dropGear(item, x, y) {
+  const [px, py] = solidAt(G.room, x, y) ? nearestFree(G.room, x, y) : [x, y];
+  G.room.pickups.push({ type: 'gear', item, x: px, y: py, vx: rand(-40, 40), vy: rand(-40, 40), z: 0, vz: 80, t: 0, delay: 0.5 });
+}
+// walking over gear: better than what you wear goes straight on, the rest into the bag
+function takeGear(k) {
+  const p = G.player, it = k.item, R = RARITY[it.r], line = Object.entries(it.stats).map(([s, v]) => `${STAT[s].name} ${STAT[s].show(v)}`).join(' · ');
+  if (itemScore(it) > itemScore(p.gear[it.slot])) { equip(it); G.toasts.push({ text: `Equipped ${it.name}`, sub: line, color: R.color, t: 0 }); }
+  else if (p.bag.length < BAG_MAX) { p.bag.push(it); G.toasts.push({ text: `${it.name} → bag`, sub: 'Pause ▸ Gear to equip', color: R.color, t: 0 }); }
+  else { if (!k.warned) { k.warned = true; G.texts.push({ x: k.x, y: k.y - 20, t: 1.2, text: 'Bag full', color: '#ff9a7a' }); } return false; }
+  SFX.play('item');
+  for (let i = 0; i < 16; i++) part(k.x, k.y - 6, rand(-60, 60), rand(-90, 0), rand(0.3, 0.7), R.color, 2, 60);
+  return true;
+}
+
+// ---- the hero's level, kept between runs
+const LV_CAP = 50;
+const heroHearts = (lv) => (lv >= 10 ? 2 : 0) + (lv >= 25 ? 2 : 0) + (lv >= 50 ? 2 : 0); // extra max hp from level
+const heroDmg = (lv) => 0.06 * (lv - 1); // extra base damage from level
+
 // ===================================================================== game state
 let G = null;
 let mode = 'title'; // title | play | pause | levelup | dead | menu
 
-function makePlayer(charId) {
-  const c = CHARS[charId];
-  return { x: MCX, y: MCY, vx: 0, vy: 0, r: 6, charId,
-    hp: c.hp + upRank('vitality') * 2, maxHp: c.hp + upRank('vitality') * 2,
-    dmg: c.dmg + upRank('might') * 0.3, fireDelay: c.fd * (1 - upRank('haste') * 0.04), shotSpeed: c.shot, range: c.range, speed: c.speed,
-    luck: upRank('fortune'), revive: upRank('secondwind'),
-    skills: { ...c.skills }, level: 1, xp: 0, crystals: 0, inv: 0, fireCd: 0, face: 'down', flip: false, anim: 0, kills: 0, vampKills: 0,
+function makePlayer() {
+  const lv = SAVE.hero.level, hp = HERO.hp + upRank('vitality') * 2 + heroHearts(lv);
+  const p = { x: MCX, y: MCY, vx: 0, vy: 0, r: 6,
+    hp, maxHp: hp, dmg: HERO.dmg + heroDmg(lv) + upRank('might') * 0.3, fireDelay: HERO.fd * (1 - upRank('haste') * 0.04),
+    shotSpeed: HERO.shot, range: HERO.range, speed: HERO.speed, luck: upRank('fortune'), revive: upRank('secondwind'),
+    block: 0, crit: 0, xpBonus: 0, gear: {}, bag: [],
+    skills: {}, level: lv, xp: SAVE.hero.xp, crystals: 0, inv: 0, fireCd: 0, face: 'down', flip: false, anim: 0, kills: 0, vampKills: 0,
     orbA: 0, orbHits: new Map(), stepT: 0, castT: 0 };
+  for (const it of Object.values(starterGear())) { p.gear[it.slot] = it; applyItem(p, it, 1); }
+  return p;
 }
-const xpNeed = (lv) => 10 + (lv - 1) * 8;
+const xpNeed = (lv) => Math.min(60, 10 + (lv - 1) * 8); // capped, so later runs still level up often
 
-function newRun(charId) {
-  G = { floor: 1, asc: SAVE.asc, player: makePlayer(charId), sheet: CHAR_SHEETS[charId], tears: [], ebul: [], enemies: [], parts: [], texts: [], hazards: [],
+function newRun() {
+  const player = makePlayer();
+  G = { floor: 1, asc: SAVE.asc, player, sheet: heroSheet(player.gear), tears: [], ebul: [], enemies: [], parts: [], texts: [], hazards: [],
     shake: 0, freeze: 0, trans: null, fade: null, banner: null, toasts: [], pendingLv: 0, lvDelay: 0, time: 0, flow: null, flowKey: '',
     bosses: [], dying: 0, slowmo: 0, kills: 0, bossesKilled: 0, newFeats: [], victoryT: 0, ended: false };
   for (let i = 0; i < upRank('legacy'); i++) { const opts = availableUpgrades('skill'); if (opts.length) applyUpgrade(pick(opts)); }
@@ -654,6 +841,7 @@ function genFloor() {
     }
     const treasure = others[0], shop = others[1];
     treasure.peds.push(makePed('skill', MCX, MCY, 0));
+    treasure.pickups.push({ type: 'gear', item: rollItem(f, 0, 1), x: MCX, y: MCY + 46, vx: 0, vy: 0, z: 0, vz: 0, t: 0, delay: 0 });
     const haggle = 1 - upRank('haggle') * 0.2;
     shuffle(['heart', 'skill', 'stat']).forEach((k, i) => shop.peds.push(makePed(k, MCX + (i - 1) * 84, MCY - 10,
       Math.max(1, Math.round((k === 'skill' ? 14 + f * 2 : k === 'stat' ? 8 + f : 4) * haggle)))));
@@ -880,7 +1068,7 @@ function spawnEnemy(type, x, y, quick) {
   const d = ETYPES[type], m = d.boss ? (1 + 0.2 * G.asc) : hpMul();
   const e = { type, d, x, y, vx: 0, vy: 0, r: d.r, hp: d.hp * m, maxHp: d.hp * m, sheet: SHEETS[d.sheet],
     face: 'down', flip: false, anim: Math.random() * 4, state: 'spawn', t: quick ? 0.3 : 0.7, atkCd: rand(0.6, 1.6), pose: 0,
-    flash: 0, slow: 0, phase: Math.random() * TAU, alpha: 1, inv: false };
+    flash: 0, slow: 0, phase: Math.random() * TAU, alpha: 1, inv: false, summoned: !!quick };
   G.enemies.push(e);
   for (let i = 0; i < 14; i++) part(x + rand(-8, 8), y + rand(-4, 4), rand(-20, 20), rand(-50, -10), rand(0.4, 0.8), '#1a1220', 3, -10);
   return e;
@@ -1149,7 +1337,7 @@ const AI = {
 function endAtk(e) { e.atk = null; e.atkCd = rand(0.7, 1.3) * (e.ph === 3 ? 0.65 : 1); }
 
 // ===================================================================== combat
-function damageEnemy(e, dmg, kx, ky, src) {
+function damageEnemy(e, dmg, kx, ky, src, crit = false) {
   if (e.state === 'spawn' || e.state === 'shift' || e.inv || e.hp <= 0) return false;
   e.hp -= dmg; e.flash = 0.09;
   const kb = e.d.boss ? 0.15 : 1;
@@ -1157,7 +1345,7 @@ function damageEnemy(e, dmg, kx, ky, src) {
   const fr = G.player.skills.frost || 0;
   if (fr && src === 'tear' && !e.d.boss && Math.random() < fr * 0.2) { e.slow = 2; for (let i = 0; i < 5; i++) part(e.x, e.y - 8, rand(-30, 30), rand(-30, 30), 0.5, '#bfefff', 2); }
   for (let i = 0; i < 4; i++) part(e.x + rand(-4, 4), e.y - 8 + rand(-4, 4), kx * 60 + rand(-40, 40), ky * 60 + rand(-40, 40), rand(0.2, 0.4), e.d.color, 2);
-  G.texts.push({ x: e.x + rand(-4, 4), y: e.y - 22, t: 0.6, text: fmt(dmg), color: '#fff' });
+  G.texts.push({ x: e.x + rand(-4, 4), y: e.y - 22, t: crit ? 0.8 : 0.6, text: crit ? fmt(dmg) + '!' : fmt(dmg), color: crit ? '#ffd27a' : '#fff' });
   SFX.play('hit');
   if (e.hp <= 0) killEnemy(e);
   return true;
@@ -1180,17 +1368,32 @@ function killEnemy(e) {
   const luck = p.luck;
   if (Math.random() < 0.32 + luck * 0.05 + upRank('greed') * 0.08) dropPickup(Math.random() < 0.12 ? 'bigcrystal' : 'crystal', e.x, e.y);
   if (Math.random() < (0.05 + luck * 0.02) * Math.max(0.25, 1 - 0.15 * G.asc)) dropPickup('halfheart', e.x, e.y);
+  if (!e.d.boss && !e.summoned && Math.random() < 0.05 + luck * 0.01) dropGear(rollItem(G.floor, luck), e.x, e.y);
   const v = p.skills.vamp || 0;
   if (v && ++p.vampKills >= 16 - v * 4) { p.vampKills = 0; if (p.hp < p.maxHp) { p.hp += 1; SFX.play('heart'); G.texts.push({ x: p.x, y: p.y - 26, t: 0.9, text: '+♥', color: '#ff6a7a' }); } }
 }
 function gainXp(n) {
-  const p = G.player; p.xp += Math.round(n * (1 + upRank('wisdom') * 0.15));
-  while (p.xp >= xpNeed(p.level)) { p.xp -= xpNeed(p.level); p.level++; G.pendingLv++; G.lvDelay = 0.45; }
+  const p = G.player; if (p.level >= LV_CAP) return;
+  p.xp += Math.round(n * (1 + upRank('wisdom') * 0.15 + p.xpBonus / 100));
+  let up = false;
+  while (p.level < LV_CAP && p.xp >= xpNeed(p.level)) { // each level: a pick for this run, and a little lasting strength
+    p.xp -= xpNeed(p.level); p.level++; G.pendingLv++; G.lvDelay = 0.45; up = true;
+    p.dmg += heroDmg(p.level) - heroDmg(p.level - 1);
+    const dh = heroHearts(p.level) - heroHearts(p.level - 1); if (dh) { p.maxHp += dh; p.hp += dh; }
+  }
+  if (p.level >= LV_CAP) p.xp = 0;
+  if (up) saveHero();
   if (p.level >= 10) unlockFeat('level10');
 }
+function saveHero() { if (G.ended) return; SAVE.hero = { level: G.player.level, xp: G.player.xp }; persist(); }
 function hurtPlayer(n, sx, sy) {
   const p = G.player;
   if (p.inv > 0 || G.dying || mode !== 'play' || G.victoryT) return;
+  if (Math.random() * 100 < Math.min(45, p.block)) { // the shield catches it
+    p.inv = 0.45; SFX.play('deny'); G.texts.push({ x: p.x, y: p.y - 28, t: 0.7, text: 'Block', color: '#cfe3ff' });
+    for (let i = 0; i < 8; i++) part(p.x, p.y - 10, rand(-60, 60), rand(-60, 20), 0.3, '#cfe3ff', 2);
+    return;
+  }
   p.hp -= n; p.inv = 1.1; G.freeze = 0.07; G.shake = 7; G.hurtFlash = 0.25;
   if (G.room.type === 'boss') G.bossHit = true;
   const [kx, ky] = norm(p.x - sx, p.y - sy); p.vx += kx * 160; p.vy += ky * 160;
@@ -1211,9 +1414,9 @@ function hurtPlayer(n, sx, sy) {
 }
 function fireTear(x, y, dx, dy, o = {}) {
   const p = G.player;
-  const sp = p.shotSpeed * (o.thorn ? 1.1 : 1);
+  const sp = p.shotSpeed * (o.thorn ? 1.1 : 1), crit = !o.dmg && Math.random() * 100 < Math.min(40, p.crit);
   G.tears.push({ x, y, vx: dx * sp + (o.thorn ? 0 : p.vx * 0.25), vy: dy * sp + (o.thorn ? 0 : p.vy * 0.25), r: o.thorn ? 3 : 3.5 + Math.min(2, p.dmg / 6),
-    dmg: o.dmg || p.dmg, life: (o.thorn ? 140 : p.range) / sp, pierce: o.thorn ? 0 : p.skills.pierce || 0,
+    dmg: o.dmg || p.dmg * (crit ? 2 : 1), crit, life: (o.thorn ? 140 : p.range) / sp, pierce: o.thorn ? 0 : p.skills.pierce || 0,
     bounce: o.thorn ? 0 : p.skills.bounce || 0, homing: o.thorn ? 0 : p.skills.homing || 0, hit: new Set(), thorn: !!o.thorn });
 }
 function playerShoot(ax, ay) {
@@ -1244,7 +1447,6 @@ window.addEventListener('keydown', (ev) => {
   keys.add(k); SFX.init();
   if (mode === 'title') {
     if (k === 'enter') startGame();
-    else if (k === 'arrowleft' || k === 'arrowright') cycleChar(k === 'arrowleft' ? -1 : 1);
   } else if (mode === 'play' && (k === 'escape' || k === 'p')) pauseGame();
   else if (mode === 'pause' && (k === 'escape' || k === 'p')) resumeGame();
   else if (mode === 'dead' && k === 'enter') startGame();
@@ -1431,7 +1633,7 @@ function updateTears(dt) {
           for (let i = 0; i < 6; i++) part(t.x, t.y, rand(-70, 70), rand(-70, 20), 0.3, '#ffd88a', 2, 120);
           damageEnemy(e, t.dmg * 0.2, t.vx / sp * 0.3, t.vy / sp * 0.3, 'block'); break;
         }
-        if (damageEnemy(e, t.dmg, t.vx / sp, t.vy / sp, 'tear')) {
+        if (damageEnemy(e, t.dmg, t.vx / sp, t.vy / sp, 'tear', t.crit)) {
           t.hit.add(e);
           if (t.pierce > 0) t.pierce--; else { t.dead = true; splash(t); break; }
         }
@@ -1484,6 +1686,7 @@ function updatePickups(dt) {
     k.x += k.vx * dt; k.y += k.vy * dt; k.vx *= Math.pow(0.02, dt); k.vy *= Math.pow(0.02, dt);
     const kr = { x: k.x, y: k.y, r: 4 }; collideTiles(kr, G.room, false); clampRoom(kr); k.x = kr.x; k.y = kr.y;
     if (k.t < k.delay) continue;
+    if (k.type === 'gear') { if (hyp(p.x - k.x, p.y - k.y) < p.r + 8) { if (takeGear(k)) k.dead = true; } else k.warned = false; continue; }
     const isHeart = k.type === 'heart' || k.type === 'halfheart';
     const canTake = !isHeart || p.hp < p.maxHp;
     const d = hyp(p.x - k.x, p.y - k.y) || 1;
@@ -1521,6 +1724,7 @@ function checkRoomClear() {
     }
     room.trapdoor = true;
     room.peds.push(makePed('skill', MCX, MCY - 60, 0));
+    dropGear(rollItem(G.floor, luck, 1), MCX, MCY + 30); // guardians always drop rare or better
     dropPickup('heart', MCX - 40, MCY + 40); for (let i = 0; i < 4; i++) dropPickup('crystal', MCX + 40, MCY + 40);
     showBanner('Guardian Slain', 'A passage opens below');
   } else {
@@ -1715,6 +1919,14 @@ function drawPedLabel(ped) {
 function drawPickup(k) {
   const bob = k.z + (k.vz ? 0 : Math.sin(G.time * 4 + k.x) * 1.2);
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(k.x, k.y + 3, 5, 2, 0, 0, TAU); ctx.fill();
+  if (k.type === 'gear') {
+    const R = RARITY[k.item.r], y = k.y - 12 - bob;
+    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.time * 5); ctx.fillStyle = R.color; ctx.beginPath(); ctx.arc(k.x, y, 10, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    if (k.item.r >= 2) { const g = ctx.createLinearGradient(0, y - 34, 0, y); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, R.color); ctx.globalAlpha = 0.4; ctx.fillStyle = g; ctx.fillRect(k.x - 2, y - 34, 4, 34); ctx.globalAlpha = 1; }
+    k.item.icon = k.item.icon || itemIcon(k.item, 64);
+    ctx.drawImage(k.item.icon, k.x - 9, y - 9, 18, 18);
+    return;
+  }
   if (k.type === 'crystal' || k.type === 'bigcrystal') {
     const s = k.type === 'bigcrystal' ? 18 : 11;
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(GLOW.cyan, k.x - s, k.y - s / 2 - bob - s / 2, s * 2, s * 2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -1751,9 +1963,7 @@ function drawPlayer() {
   if (p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0 && !G.dying) return;
   const moving = hyp(p.vx, p.vy) > 8;
   // the casting pose only shows when standing still, so the legs keep walking while shooting
-  // only casters have a casting pose; blade-wielding heroes keep their stance when shooting
-  const cast = p.castT > 0 && !moving && p.face !== 'up' && CASTERS.has(S.kind);
-  const [name, mirror] = poseFrame(S, p.face, p.flip, p.anim, moving, cast ? 2 : 0);
+  const [name, mirror] = poseFrame(S, p.face, p.flip, p.anim, moving, 0); // he keeps his stance when shooting
   const [bob, tilt] = stepMotion(p.anim, moving, S.kind);
   ctx.save();
   if (G.dying) ctx.globalAlpha = clamp(G.dying / 1.4, 0, 1);
@@ -1873,42 +2083,47 @@ function drawToast(t) {
   ctx.font = '600 8px "Alegreya Sans", sans-serif'; const w2 = ctx.measureText(t.sub).width;
   const w = Math.min(VW - 16, Math.max(w1, w2) + 20), x = (VW - w) / 2, y = HUD + 8;
   ctx.fillStyle = 'rgba(20,14,6,0.92)'; ctx.fillRect(x, y, w, 30); ctx.strokeStyle = '#a8803c'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 29);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#e8b65a'; ctx.font = '700 10px "Alegreya Sans", sans-serif'; ctx.fillText('★ ' + t.text, VW / 2, y + 13);
+  ctx.textAlign = 'center'; ctx.fillStyle = t.color || '#e8b65a'; ctx.font = '700 10px "Alegreya Sans", sans-serif'; ctx.fillText('★ ' + t.text, VW / 2, y + 13);
   ctx.fillStyle = '#7fdcff'; ctx.font = '600 8px "Alegreya Sans", sans-serif'; ctx.fillText(t.sub, VW / 2, y + 24);
   ctx.globalAlpha = 1;
 }
 
 // ===================================================================== screens
-const OVERLAYS = ['title', 'dead', 'pause', 'levelup', 'shrine', 'feats'];
+const OVERLAYS = ['title', 'dead', 'pause', 'levelup', 'shrine', 'feats', 'gear'];
 function show(id) { for (const o of OVERLAYS) $(o).classList.toggle('hidden', o !== id); }
 function startGame() {
-  if (!charUnlocked(SAVE.char)) return;
-  SFX.init(); newRun(SAVE.char); mode = 'play'; clearSticks();
+  SFX.init(); newRun(); mode = 'play'; clearSticks();
   show(null);
 }
 function pauseGame() {
   if (mode !== 'play') return;
   mode = 'pause'; clearSticks(); keys.clear(); input.mouseDown = false;
+  renderPause();
+  show('pause');
+  $('btnResume').focus();
+}
+function renderPause() {
   const p = G.player;
-  const rows = [['Character', CHARS[p.charId].name], ...statRows(p)];
+  const rows = [['Hero', `Level ${p.level}`], ...statRows(p)];
+  if (p.block) rows.push(['Block', Math.min(45, p.block) + '%']);
+  if (p.crit) rows.push(['Critical', Math.min(40, p.crit) + '%']);
   if (G.asc) rows.push(['Ascension', G.asc]);
   if (p.revive) rows.push(['Second Wind', 'ready']);
   $('pauseStats').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join('');
   const owned = Object.entries(p.skills).map(([id, l]) => `${SKILL_INFO[id].name}${l > 1 ? ' Lv' + l : ''}`);
   $('pauseSkills').textContent = owned.length ? owned.join(' · ') : 'No skills yet';
-  show('pause');
-  $('btnResume').focus();
 }
 function resumeGame() { mode = 'play'; show(null); last = performance.now(); }
 function toggleSound() { SFX.on = !SFX.on; store('thornbound_sound', SFX.on ? 'on' : 'off'); $('btnSound').textContent = `SOUND: ${SFX.on ? 'ON' : 'OFF'}`; }
 function statRows(p) {
-  return [['Damage', fmt(p.dmg)], ['Fire rate', fmt(1 / p.fireDelay) + '/s'], ['Speed', fmt(p.speed / 100, 2)], ['Range', fmt(p.range / 32)], ['Luck', p.luck], ['Level', p.level]];
+  return [['Damage', fmt(p.dmg)], ['Fire rate', fmt(1 / p.fireDelay) + '/s'], ['Speed', fmt(p.speed / 100, 2)], ['Range', fmt(p.range / 32)], ['Luck', p.luck]];
 }
 function endRun(won) {
   if (G.ended) return;
   G.ended = true; G.endShown = true;
   mode = 'dead'; clearSticks();
   const p = G.player, t = Math.floor(G.time);
+  SAVE.hero = { level: p.level, xp: p.xp }; // the level stays; the gear is gone
   // bank the haul
   const parts = [['Crystals carried', p.crystals], ['Foes slain', Math.floor(G.kills / 2)], ['Depth reached', (G.floor - 1) * 10], ['Guardians', G.bossesKilled * 15]];
   if (won) parts.push(['Victory', 60]);
@@ -1919,8 +2134,8 @@ function endRun(won) {
   persist();
   $('endTitle').textContent = won ? 'UNBOUND' : 'YOU HAVE FALLEN';
   $('endTitle').style.color = won ? 'var(--rune)' : '';
-  $('endSub').textContent = won ? `The Thornheart is destroyed.${G.asc ? ' Ascension ' + G.asc + ' cleared.' : ''}${SAVE.ascMax > G.asc ? ' A harder Ascension is now open.' : ''}` : `Floor ${G.floor} · ${theme().name}`;
-  $('endStats').innerHTML = [['Character', CHARS[p.charId].name], ['Floor', `${G.floor} / ${FINAL_FLOOR}`], ['Level', p.level], ['Foes slain', G.kills], ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`]]
+  $('endSub').textContent = won ? `The Thornheart is destroyed.${G.asc ? ' Ascension ' + G.asc + ' cleared.' : ''}${SAVE.ascMax > G.asc ? ' A harder Ascension is now open.' : ''}` : `Floor ${G.floor} · ${theme().name}. Your gear is lost; your level stays.`;
+  $('endStats').innerHTML = [['Hero level', p.level], ['Floor', `${G.floor} / ${FINAL_FLOOR}`], ['Foes slain', G.kills], ['Time', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`]]
     .map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join('');
   $('endBank').innerHTML = parts.map(([k, v]) => `<span>${esc(k)}</span><span>+${v}</span>`).join('')
     + (mult > 1 ? `<span>Ascension bonus</span><span>×${mult}</span>` : '')
@@ -1930,7 +2145,6 @@ function endRun(won) {
 }
 function showTitle() {
   mode = 'title';
-  if (!charUnlocked(SAVE.char)) SAVE.char = 'wanderer';
   SAVE.asc = clamp(SAVE.asc, 0, SAVE.ascMax);
   renderTitle();
   show('title');
@@ -1941,19 +2155,56 @@ function renderTitle() {
   $('bankTitle').textContent = SAVE.bank;
   const got = Object.keys(FEATS).filter((k) => SAVE.feats[k]).length;
   $('featCount').textContent = `${got}/${Object.keys(FEATS).length}`;
-  const c = CHARS[SAVE.char], ok = charUnlocked(SAVE.char);
-  $('charCard').classList.toggle('locked', !ok);
-  $('charName').textContent = ok ? c.name : `${c.name} (locked)`;
-  $('charDesc').textContent = ok ? c.desc : `${FEATS[c.lock].desc} to unlock.`;
-  drawPortrait($('charPortrait'), CHAR_SHEETS[SAVE.char]);
-  $('btnStart').disabled = !ok;
+  const h = SAVE.hero, need = xpNeed(h.level), max = h.level >= LV_CAP;
+  $('charName').textContent = `${HERO.name} · Level ${h.level}`;
+  $('charDesc').textContent = `${max ? 'Max level.' : `${h.xp} / ${need} XP to level ${h.level + 1}.`} Your level stays between runs; gear you find is lost when you fall.`;
+  $('charXp').style.width = (max ? 100 : h.xp / need * 100) + '%';
+  TITLE_SHEET = TITLE_SHEET || heroSheet(starterGear());
+  drawPortrait($('charPortrait'), TITLE_SHEET);
   $('ascRow').hidden = SAVE.ascMax < 1;
   $('ascVal').textContent = SAVE.asc;
 }
-function cycleChar(d) {
-  const ids = Object.keys(CHARS); SAVE.char = ids[(ids.indexOf(SAVE.char) + d + ids.length) % ids.length];
-  persist(); SFX.play('select'); renderTitle();
-  if (charUnlocked(SAVE.char)) demoRoom();
+let TITLE_SHEET = null; // the hero in starting gear, for the title card
+
+// ---- gear screen: what you wear around the hero, and your bag
+let GEAR_SEL = null, gearFrom = 'pause';
+function openGear() { gearFrom = mode; mode = 'menu'; GEAR_SEL = null; renderGear(); show('gear'); }
+function closeGear() { mode = gearFrom; if (mode === 'pause') { renderPause(); show('pause'); } else show(null); }
+function gearTile(cls, it, label, sel, onClick) {
+  const b = document.createElement('button'); b.className = cls + (it ? '' : ' ' + (cls === 'slot' ? 'empty' : 'none')) + (sel ? ' sel' : '');
+  if (it) { b.style.borderColor = RARITY[it.r].color; b.appendChild(itemIcon(it, 128)); b.setAttribute('aria-label', it.name); b.onclick = onClick; }
+  else { if (label) b.innerHTML = `<span class="lbl">${label}</span>`; b.setAttribute('aria-label', label ? `Empty ${label} slot` : 'Empty bag space'); b.tabIndex = -1; }
+  return b;
+}
+function renderGear() {
+  const p = G.player;
+  $('gearStats').innerHTML = [['Hearts', fmt(p.maxHp / 2)], ['Damage', fmt(p.dmg)], ['Fire rate', fmt(1 / p.fireDelay) + '/s'], ['Speed', fmt(p.speed / 100, 2)],
+    ['Range', fmt(p.range / 32)], ['Block', Math.min(45, p.block) + '%'], ['Critical', Math.min(40, p.crit) + '%'], ['Luck', p.luck]]
+    .map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join('');
+  for (const [box, slots] of [['gearLeft', ['helmet', 'armour', 'boots']], ['gearRight', ['weapon', 'shield', 'trinket']]]) {
+    const el = $(box); el.innerHTML = '';
+    for (const s of slots) el.appendChild(gearTile('slot', p.gear[s], SLOT_NAME[s], GEAR_SEL && GEAR_SEL.slot === s, () => { GEAR_SEL = { slot: s }; SFX.play('select'); renderGear(); }));
+  }
+  drawPortrait($('gearHero'), G.sheet, true);
+  const bag = $('gearBag'); bag.innerHTML = '';
+  for (let i = 0; i < BAG_MAX; i++) bag.appendChild(gearTile('bagitem', p.bag[i], '', GEAR_SEL && GEAR_SEL.bag === p.bag[i] && p.bag[i], () => { GEAR_SEL = { bag: p.bag[i] }; SFX.play('select'); renderGear(); }));
+  $('bagCount').textContent = `${p.bag.length} / ${BAG_MAX}`;
+  const it = GEAR_SEL && (GEAR_SEL.slot ? p.gear[GEAR_SEL.slot] : GEAR_SEL.bag), info = $('gearInfo');
+  if (!it) { info.innerHTML = 'Tap a piece of gear to see it. Better gear you walk over goes straight on; the rest waits in your bag. All of it is lost when you fall.'; return; }
+  const R = RARITY[it.r], worn = GEAR_SEL.bag ? p.gear[it.slot] : null;
+  const keys = [...new Set([...Object.keys(it.stats), ...(worn ? Object.keys(worn.stats) : [])])];
+  const line = (k) => {
+    const v = it.stats[k] || 0, w = worn ? worn.stats[k] || 0 : v, d = roundStat(k, Math.abs(v - w)) * Math.sign(v - w);
+    const cmp = worn && v !== w ? ` <span class="${d > 0 ? 'up' : 'down'}">(${d > 0 ? '▲' : '▼'} ${k === 'hp' ? fmt(Math.abs(d) / 2) : k === 'dmg' ? fmt(Math.abs(d)) : Math.abs(d)})</span>` : '';
+    return `<div><span class="st">${STAT[k].name} ${v ? STAT[k].show(v) : '—'}</span>${cmp}</div>`;
+  };
+  info.innerHTML = `<div class="iname" style="color:${R.color}">${esc(it.name)}</div><div>${R.name} ${SLOT_NAME[it.slot].toLowerCase()}${worn ? ` · compared with your ${esc(worn.name)}` : GEAR_SEL.slot ? ' · equipped' : ''}</div>`
+    + (keys.length ? keys.map(line).join('') : '<div>No bonuses</div>')
+    + (GEAR_SEL.bag ? '<div class="acts"><button class="btn small" id="gearEquip">EQUIP</button><button class="btn small" id="gearDrop">DISCARD</button></div>' : '');
+  if (GEAR_SEL.bag) {
+    $('gearEquip').onclick = () => { equip(it); GEAR_SEL = { slot: it.slot }; SFX.play('item'); renderGear(); };
+    $('gearDrop').onclick = () => { p.bag = p.bag.filter((b) => b !== it); GEAR_SEL = null; SFX.play('select'); renderGear(); };
+  }
 }
 function openShrine() { mode = 'menu'; renderShrine(); show('shrine'); }
 function renderShrine() {
@@ -1980,7 +2231,7 @@ function openFeats() {
   }).join('');
   show('feats');
 }
-function closeMenus() { if (G && G.ended && G.endShown) { mode = 'dead'; show('dead'); } else showTitle(); }
+function closeMenus() { if (!$('gear').classList.contains('hidden')) closeGear(); else if (G && G.ended && G.endShown) { mode = 'dead'; show('dead'); } else showTitle(); }
 
 // ---- level-up panel (on the supplied frame art)
 let LV = null;
@@ -2050,8 +2301,8 @@ $('btnResume').onclick = resumeGame;
 $('btnSound').onclick = toggleSound;
 $('btnSound').textContent = `SOUND: ${SFX.on ? 'ON' : 'OFF'}`;
 $('btnQuit').onclick = () => { G.dying = 0; endRun(false); };
-$('charPrev').onclick = () => cycleChar(-1);
-$('charNext').onclick = () => cycleChar(1);
+$('btnGear').onclick = openGear;
+$('btnGearBack').onclick = closeGear;
 $('ascPrev').onclick = () => { SAVE.asc = Math.max(0, SAVE.asc - 1); persist(); SFX.play('select'); renderTitle(); };
 $('ascNext').onclick = () => { SAVE.asc = Math.min(SAVE.ascMax, SAVE.asc + 1); persist(); SFX.play('select'); renderTitle(); };
 $('btnShrine').onclick = openShrine;
@@ -2071,13 +2322,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // a quiet room behind the title screen
-function demoRoom() { newRun(charUnlocked(SAVE.char) ? SAVE.char : 'wanderer'); G.banner = null; G.ended = true; }
+function demoRoom() { newRun(); G.banner = null; G.ended = true; }
 
 async function boot() {
   await Promise.all([
     loadImg('goblin', 'assets/goblin@0.44.webp'), loadImg('goblinBig', 'assets/goblin@0.8.webp'),
     loadImg('ghost', 'assets/ghost@0.44.webp'), loadImg('ghostBig', 'assets/ghost@0.8.webp'),
-    loadImg('sorceress', 'assets/sorceress@0.8.webp'), loadImg('ninja', 'assets/ninja@0.8.webp'),
     loadImg('skeleton', 'assets/skeleton@0.44.webp'),
     loadImg('c16', 'assets/crystal32.webp'), loadImg('c32', 'assets/crystal64.webp'), loadImg('floor', 'assets/floor.jpg'),
   ]);
@@ -2092,8 +2342,6 @@ async function boot() {
   SHEETS.ghostB = makeSheet('ghost', 0.8, variant(IMG.ghostBig, 140, 1.4, 1), BOSS);
   GLOW.cyan = glowSprite(16, 'rgba(90,200,255,0.9)'); GLOW.teal = glowSprite(16, 'rgba(110,240,210,0.8)'); GLOW.violet = glowSprite(16, 'rgba(200,110,255,0.85)');
   GLOW.green = glowSprite(16, 'rgba(140,220,90,0.7)'); GLOW.red = glowSprite(16, 'rgba(255,80,90,0.8)'); GLOW.gold = glowSprite(16, 'rgba(255,200,100,0.8)');
-  IMG.knight = vectorAtlas(drawKnight);
-  for (const id in CHARS) { const c = CHARS[id], img = IMG[c.sheet]; CHAR_SHEETS[id] = makeSheet(c.sheet, HERO_SCALE[c.sheet] || 0.44, c.tint ? variant(img, ...c.tint) : img); }
   buildHearts();
   demoRoom(); showTitle();
   requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
@@ -2103,5 +2351,6 @@ boot();
 // test hook for automated checks
 window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE, startGame, gainXp: (n) => gainXp(n),
   goto: (type) => { const r = [...G.map.values()].find((q) => q.type === type); enterRoom(r, null); }, upgrade: applyUpgrade,
-  setFloor: (f) => { G.floor = f; genFloor(); enterRoom(G.start, null); }, layouts: LAYOUTS };
+  setFloor: (f) => { G.floor = f; genFloor(); enterRoom(G.start, null); }, layouts: LAYOUTS,
+  loot: (min = 0, dx = 24) => dropGear(rollItem(G.floor, 0, min), G.player.x + dx, G.player.y), rollItem, equip };
 })();

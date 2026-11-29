@@ -118,7 +118,8 @@ def frames_of(sheet):
     return out
 
 
-# Pixel-art hero sheets. Figures are found automatically (one per connected blob, with stray
+# Pixel-art hero sheets (kept for reference; the game's hero is now drawn in code, so main() doesn't
+# build these). Figures are found automatically (one per connected blob, with stray
 # sparkles and slash trails joined to the nearest figure) and numbered per row, left to right.
 # walk: direction -> (row, [figure numbers]) in play order, or 'mirror <direction>';
 # poses: A1-A3 / B1-B3 -> (row, figure number[, 'mirror']). Figures facing the wrong way, or
@@ -254,7 +255,7 @@ def atlas(name, scales):
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
-    for name, scales in [('queen', [0.8]), ('ninja', [0.8]), ('sorceress', [0.8]), ('skeleton', [0.44]),
+    for name, scales in [('skeleton', [0.44]),
                          ('goblin', [0.44, 0.8]), ('ghost', [0.44, 0.8])]:
         meta[name] = atlas(name, scales)
     crystal = cutout(Image.open(f'{SRC}/crystal.jpg')).crop((110, 120, 920, 900))

@@ -3588,8 +3588,10 @@
     if (BY_SLUG[s] || TABS.indexOf(s) !== -1) s += '-' + r.id;   // never clash with a tab or another recipe
     r.slug = s; BY_SLUG[s] = r;
   });
+  // The shared link is the recipe's own web page (r/<slug>), which sites like Pinterest accept;
+  // it opens the recipe in the app.
   function recipeLink(r) {
-    return location.origin + location.pathname + (isAr() ? '?lang=ar' : '') + '#' + r.slug;
+    return location.origin + location.pathname.replace(/[^/]*$/, '') + 'r/' + r.slug + (isAr() ? '?lang=ar' : '');
   }
   function route() {
     var h = location.hash.replace(/^#/, '') || 'recipes';

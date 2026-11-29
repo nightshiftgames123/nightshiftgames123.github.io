@@ -738,6 +738,10 @@
     adaptedFrom: { en: 'Adapted from: ', ar: 'مقتبسة من: ' },
     sourceNote: { en: 'Amounts, temperatures and times follow this tested recipe. The allergy swaps are SafePlate suggestions, not part of the original, so results can differ a little.',
       ar: 'المقادير ودرجات الحرارة والأوقات مأخوذة من هذه الوصفة المجرّبة. أما بدائل الحساسية فهي اقتراحات من SafePlate وليست من الوصفة الأصلية، لذا قد تختلف النتيجة قليلاً.' },
+    shareRecipe: { en: '🔗 Share', ar: '🔗 مشاركة' },
+    linkCopied: { en: '✓ Link copied', ar: '✓ تم نسخ الرابط' },
+    copyThisLink: { en: 'Copy this link:', ar: 'انسخ هذا الرابط:' },
+    shareText: { en: function (n) { return n + ' made safe for your allergies, on SafePlate'; }, ar: function (n) { return n + ' بنسخة آمنة لحساسيتك على SafePlate'; } },
     askAboutRecipe: { en: '🤖 Ask the AI chef about this recipe', ar: '🤖 اسأل الشيف الذكي عن هذه الوصفة' },
     swapGuide: { en: 'Swap guide', ar: 'دليل البدائل' },
     searchSwaps: { en: 'What do you want to replace? e.g. butter, eggs, soy sauce', ar: 'ماذا تريد أن تستبدل؟ مثلاً: زبدة، بيض، طحينة' },
@@ -2361,7 +2365,7 @@
     if (!list.length) { grid.innerHTML = '<div class="empty">' + t('noMatch') + '</div>'; return; }
     grid.innerHTML = list.map(function (x) {
       var r = x.r, al = recipeAllergens(r);
-      return '<a class="card rcard" href="#r/' + r.id + '">' +
+      return '<a class="card rcard" href="#' + r.slug + '">' +
         dishTile(r, false) +
         '<div><h3>' + esc(L(r, 't')) + '</h3>' +
         '<div class="meta">' + esc(catName(r.c)) + ' · ' + esc(L(r, 'time')) + '</div>' +
@@ -2381,6 +2385,7 @@
   function renderRecipe(id) {
     var r = RECIPES.filter(function (x) { return x.id === id; })[0];
     if (!r) { location.hash = '#recipes'; return; }
+    document.title = L(r, 't') + ' · SafePlate';
     var s = recipeStatus(r);
     var al = recipeAllergens(r);
 
@@ -2460,7 +2465,26 @@
           (units === 'metric' ? '<div class="small muted" style="margin-top:10px">' + t('unitsNote') + '</div>' : '') + '</div>' +
         '<div class="card"><h3>' + t('steps') + '</h3><ol class="steps">' + stepHtml + '</ol>' + crossContact + '</div>' +
       '</div>' +
-      '<div class="row"><button class="btn ai" id="ask-recipe">' + t('askAboutRecipe') + '</button></div>';
+      '<div class="row"><button class="btn ai" id="ask-recipe">' + t('askAboutRecipe') + '</button>' +
+        '<button class="btn ghost" id="share-recipe">' + t('shareRecipe') + '</button></div>';
+    document.getElementById('share-recipe').addEventListener('click', function () {
+      var btn = this, url = recipeLink(r), title = L(r, 't');
+      function copied() {
+        btn.textContent = t('linkCopied');
+        setTimeout(function () { if (document.body.contains(btn)) btn.textContent = t('shareRecipe'); }, 2000);
+      }
+      function copy() {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copied, function () { window.prompt(t('copyThisLink'), url); });
+        } else window.prompt(t('copyThisLink'), url);
+      }
+      // The phone's share sheet where there is one; otherwise copy the link.
+      if (navigator.share) {
+        navigator.share({ title: title + ' · SafePlate', text: t('shareText', title), url: url }).catch(function (e) {
+          if (!e || e.name !== 'AbortError') copy();
+        });
+      } else copy();
+    });
     document.getElementById('units').addEventListener('click', function (e) {
       var b = e.target.closest('[data-u]');
       if (!b || b.getAttribute('data-u') === units) return;
@@ -3555,19 +3579,43 @@
     store('safeplate_kofi_hide', String(Date.now() + 5 * 864e5));
     document.getElementById('kofi').classList.remove('ready');
   });
+  // Shareable recipe links: each recipe gets a slug from its English name, used as the URL hash (#fluffy-pancakes).
+  var TABS = ['recipes', 'swaps', 'check', 'card', 'ai'];
+  var BY_SLUG = {};
+  RECIPES.forEach(function (r) {
+    var s = String(r.t).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || r.id;
+    if (BY_SLUG[s] || TABS.indexOf(s) !== -1) s += '-' + r.id;   // never clash with a tab or another recipe
+    r.slug = s; BY_SLUG[s] = r;
+  });
+  function recipeLink(r) {
+    return location.origin + location.pathname + (isAr() ? '?lang=ar' : '') + '#' + r.slug;
+  }
   function route() {
     var h = location.hash.replace(/^#/, '') || 'recipes';
+    try { h = decodeURIComponent(h); } catch (e) {}
+    // Older links (#r/<id>) still open the recipe, under its new address.
+    if (h.indexOf('r/') === 0) {
+      var old = RECIPES.filter(function (x) { return x.id === h.slice(2); })[0];
+      if (old) { h = old.slug; try { history.replaceState(null, '', location.pathname + location.search + '#' + h); } catch (e) {} }
+    }
+    var rec = TABS.indexOf(h) === -1 ? BY_SLUG[h.toLowerCase()] : null;
+    if (!rec) document.title = t('title');
     syncKofi(h);
-    var tab = h.indexOf('r/') === 0 ? 'recipes' : h;
+    var tab = rec ? 'recipes' : h;
     document.querySelectorAll('nav.tabs a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-tab') === tab); });
-    if (h.indexOf('r/') === 0) renderRecipe(h.slice(2));
+    if (rec) renderRecipe(rec.id);
     else if (h === 'swaps') renderSwaps();
     else if (h === 'check') renderCheck();
     else if (h === 'ai') renderAi();
     else if (h === 'card') renderCard();
     else renderRecipes();
   }
-  window.addEventListener('hashchange', function () { route(); if (location.hash.indexOf('#r/') !== 0) window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', function () {
+    route();
+    var h = location.hash.replace(/^#/, '');
+    if (TABS.indexOf(h) !== -1 || !h) window.scrollTo(0, 0);   // recipe pages scroll themselves
+  });
 
   var themeBtn = document.getElementById('theme-btn');
   function syncThemeBtn() { themeBtn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '☀️' : '🌙'; }

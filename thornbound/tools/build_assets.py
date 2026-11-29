@@ -255,13 +255,10 @@ def atlas(name, scales):
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
-    for name, scales in [('skeleton', [0.44]),
-                         ('goblin', [0.44, 0.8]), ('ghost', [0.44, 0.8])]:
-        meta[name] = atlas(name, scales)
+    # characters and monsters are drawn in code now; only the crystal art is built from a picture
     crystal = cutout(Image.open(f'{SRC}/crystal.jpg')).crop((110, 120, 920, 900))
     for s in (32, 64, 160):
         crystal.convert('RGBa').resize((s, s), Image.LANCZOS).convert('RGBA').save(f'{OUT}/crystal{s}.webp', quality=90, method=6)
-    Image.open(f'{SRC}/floor.jpg').save(f'{OUT}/floor.jpg', quality=80)
     print(json.dumps(meta))
 
 

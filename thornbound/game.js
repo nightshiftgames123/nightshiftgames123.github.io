@@ -34,20 +34,20 @@ const FRAME_NAMES = [...['down', 'up', 'right', 'left'].flatMap((d) => [0, 1, 2,
 const FRAME = Object.fromEntries(FRAME_NAMES.map((n, i) => [n, i]));
 const ATLAS = { cols: 8, cell: { 0.44: 104, 0.8: 189 }, foot: 8 }; // foot: source px between feet and cell bottom
 // which attack poses each sheet uses: [windup, strike] when facing you, and when facing sideways
-const POSES = {
+const POSES = { // drawn characters: pose 1 (A1/B1) winds up, pose 2 (A2/B2) strikes
   knight: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
-  skeleton: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
-  goblin: { down: ['A2', 'A3'], side: ['B1', 'B2'] },
+  skeleton: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
+  goblin: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
   ghost: { down: ['A1', 'A2'], side: ['B1', 'B2'] },
 };
 const WORLD_SCALE = 0.245; // world units per source pixel for normal-size characters
 const HERO_SCALE = { knight: 0.8 }; // the hero uses the sharper atlas
 
-const THEMES = [
-  { name: 'Overgrown Ruins', tint: '#c9d3c1', dark: 0.30, wall: [60, 68, 72], moss: '#3f6234', rune: '#4fc3ff' },
-  { name: 'Sunken Crypt', tint: '#9fb4d2', dark: 0.40, wall: [50, 58, 78], moss: '#2f5058', rune: '#5ad6ff' },
-  { name: 'Hollow Depths', tint: '#b49dc6', dark: 0.46, wall: [60, 50, 74], moss: '#4c3b60', rune: '#c07bff' },
-  { name: 'Thorn Heart', tint: '#cc9a8a', dark: 0.48, wall: [74, 48, 48], moss: '#5c2f2f', rune: '#ff6a5a' },
+const THEMES = [ // floor: flagstone base / shade / lit edge / grout; wallPal: block base / shade / lip / mortar
+  { name: 'Overgrown Ruins', dark: 0.30, moss: '#4f7a3c', rune: '#4fc3ff', floor: { base: '#59625b', dark: '#475049', light: '#6b756d', grout: '#262b28' }, wallPal: ['#4a5258', '#3a4146', '#626c73', '#16191c'] },
+  { name: 'Sunken Crypt', dark: 0.40, moss: '#3a6a6a', rune: '#5ad6ff', floor: { base: '#4f5a6b', dark: '#404a59', light: '#606c7e', grout: '#1f252e' }, wallPal: ['#414b5e', '#333b4b', '#58647a', '#12151c'] },
+  { name: 'Hollow Depths', dark: 0.46, moss: '#5a4878', rune: '#c07bff', floor: { base: '#56506a', dark: '#46405a', light: '#67617d', grout: '#221f30' }, wallPal: ['#4a4360', '#3a344d', '#625a7c', '#15121d'] },
+  { name: 'Thorn Heart', dark: 0.48, moss: '#6a3030', rune: '#ff6a5a', floor: { base: '#664946', dark: '#543a37', light: '#7a5a56', grout: '#2a1817' }, wallPal: ['#5a3c3a', '#472e2c', '#74504c', '#1c0f0e'] },
 ];
 const theme = () => THEMES[(G.floor - 1) % THEMES.length];
 
@@ -182,31 +182,6 @@ const IMG = {};
 function loadImg(key, src) {
   return new Promise((res) => { const i = new Image(); i.onload = () => { IMG[key] = i; res(); }; i.onerror = () => res(); i.src = src; });
 }
-function rgb2hsl(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0; const l = (mx + mn) / 2;
-  if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; }
-function hsl2rgb(h, s, l) { if (!s) return [l * 255, l * 255, l * 255]; const f = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1;
-  return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255]; }
-function variant(img, hue, sat = 1, lit = 1) {
-  const c = mk(img.width, img.height), x = c.getContext('2d');
-  try {
-    x.drawImage(img, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
-    for (let i = 0; i < p.length; i += 4) {
-      if (!p[i + 3]) continue;
-      const [h, s, l] = rgb2hsl(p[i], p[i + 1], p[i + 2]);
-      const o = hsl2rgb((h + hue / 360 + 1) % 1, clamp(s * sat, 0, 1), clamp(l * lit, 0, 1));
-      p[i] = o[0]; p[i + 1] = o[1]; p[i + 2] = o[2];
-    }
-    x.putImageData(d, 0, 0);
-  } catch (e) { // file:// pages can't read pixels; fall back to a canvas filter
-    x.clearRect(0, 0, c.width, c.height);
-    x.filter = `hue-rotate(${hue}deg) saturate(${sat}) brightness(${lit})`;
-    x.drawImage(img, 0, 0);
-  }
-  return c;
-}
 function silhouette(img, color) {
   const c = mk(img.width, img.height), x = c.getContext('2d');
   x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
@@ -230,18 +205,19 @@ function drawFrame(S, name, x, y, mirror, flash, tilt = 0) {
 }
 // which frame to show for a walker facing face/flip, with an optional attack pose (1 windup, 2 strike)
 // How many walk frames each sheet fills per row; painted sheets have five, the hero six.
-const WALK = { knight: { down: 6, up: 6, right: 6, left: 6 } };
+const SIX = { down: 6, up: 6, right: 6, left: 6 };
+const WALK = { knight: SIX, goblin: SIX, skeleton: SIX, ghost: SIX };
 function poseFrame(S, face, flip, anim, moving, pose) {
   if (pose) { const set = face === 'side' ? S.poses.side : S.poses.down; return [set[Math.min(1, pose - 1)], face === 'side' && flip]; }
   const row = face === 'side' ? (flip ? 'left' : 'right') : face;
   const n = (WALK[S.kind] && WALK[S.kind][row]) || 5;
   return [row + (moving ? Math.floor(anim) % n : 0), false];
 }
-// A small bounce on every step for the painted monsters, whose walk frames barely change.
-// Pixel heroes animate their own legs, so they get none. No sideways tilt for anyone.
-const STEP = { skeleton: 1.9 };
+// A small bounce on every step for any sprite whose walk frames barely change. Drawn characters
+// swing their own legs, so they get none. No sideways tilt for anyone.
+const STEP = {};
 function stepMotion(anim, moving, kind) {
-  if (!moving || HERO_SCALE[kind]) return [0, 0];
+  if (!moving || WALK[kind] === SIX) return [0, 0];
   return [-Math.abs(Math.sin(anim * Math.PI * 0.8)) * (STEP[kind] || 1.4), 0];
 }
 function glowSprite(r, color) {
@@ -481,7 +457,206 @@ function drawKnight(x, view, t, L) {
   }
   x.restore();
 }
-// draw a vector hero into an atlas laid out like the sprite sheets (cells of 236 source px at scale 0.8)
+// ---- monsters, drawn the same way as the hero: flat-shaded puppets with real walk cycles.
+// pose: 0 walking, 1 winding up an attack, 2/3 striking. Each is drawn with its feet at (0, 0).
+function legRig(view, t, L1, L2, FOOT, hipX, hipY, swingA = 0.46) {
+  const ph = t * TAU;
+  const legs = [0, 1].map((k) => {
+    const p = ph + k * Math.PI;
+    if (view === 'right') {
+      const a = swingA * Math.sin(p), bend = 0.12 + 0.8 * Math.max(0, Math.cos(p)), hip = [k ? -2 : 2, hipY];
+      const knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
+      return { k, hip, knee, ankle, bottom: ankle[1] + FOOT };
+    }
+    const lift = Math.max(0, Math.sin(p)), stride = Math.cos(p) * (view === 'down' ? 1 : -1), hip = [k ? hipX : -hipX, hipY];
+    const knee = [hip[0], hip[1] + L1 * (1 - 0.3 * lift) + stride], ankle = [hip[0], knee[1] + L2 * (1 - 0.55 * lift) + stride];
+    return { k, hip, knee, ankle, lift, bottom: ankle[1] + FOOT };
+  });
+  return { legs, drop: -Math.max(...legs.map((l) => l.bottom)) };
+}
+// a simple foot: side view points forward (+x)
+function pFoot(x, view, [ax, ay], h, len, pal) {
+  if (view === 'right') pShape(x, () => pPoly(x, [[ax - 5, ay - 3], [ax + 4, ay - 3], [ax + len, ay + h * 0.4], [ax + len, ay + h], [ax - 6, ay + h]]), pal, ax + 3);
+  else pShape(x, () => pPoly(x, [[ax - 6, ay - 3], [ax + 6, ay - 3], [ax + 7, ay + h], [ax - 7, ay + h]]), pal, ax + 2);
+}
+// where an attacking arm's hand goes: raised behind the head, then swung forward and down
+function attackArm(shoulder, pose, side, len) {
+  const ang = pose === 1 ? (side ? -2.5 : Math.PI - 0.35) : pose >= 2 ? (side ? 1.3 : 0.5) : null;
+  return ang === null ? null : at(shoulder, len, ang);
+}
+
+// Goblins: big heads, long ears, ragged cloth. look: skin, cloth, weapon (cleaver / sling / axe), hood, warlord
+function drawGoblin(x, view, t, pose, G2) {
+  const { legs, drop } = legRig(view, t, 20, 18, 7, 9, -45, 0.5);
+  x.save(); x.translate(0, drop);
+  const H = -45, S = H - 32, swing = Math.sin(t * TAU), SK = G2.skin, CL = G2.cloth, side = view === 'right';
+  const leg = (l, f = 1) => { pLimb(x, l.hip, l.knee, 9, 8, dk(SK, f)); pLimb(x, l.knee, l.ankle, 8, 7, dk(SK, f)); pFoot(x, view, l.ankle, 7, 13, dk(['#4a3524', '#36261a'], f)); };
+  const weapon = (hand, ang, f = 1) => {
+    if (G2.weapon === 'sling') {
+      const st = at(hand, 16, ang); x.strokeStyle = darken('#6b4a2c', f); x.lineWidth = 2; x.beginPath(); x.moveTo(hand[0], hand[1]); x.lineTo(st[0], st[1]); x.stroke();
+      pDot(x, st[0], st[1], 4, darken('#8a8278', f));
+    } else if (G2.weapon === 'axe') {
+      pWeapon(x, { weapon: 'axe', blade: ['#a9b0b4', '#7d858a'] }, hand, ang, f);
+    } else { // a rusty cleaver
+      const end = at(hand, 26, ang), px = Math.cos(ang), py = -Math.sin(ang), b0 = at(hand, 8, ang);
+      pLimb(x, at(hand, -4, ang), b0, 4, 4, dk(PUP.haft, f));
+      pShape(x, () => pPoly(x, [[b0[0], b0[1]], [end[0], end[1]], [end[0] + px * 10, end[1] + py * 10], [b0[0] + px * 9, b0[1] + py * 9]]), dk(['#9a8a78', '#7a6a5a'], f), b0[0] + px * 5);
+    }
+  };
+  const arm = (sh, hand, f = 1, w = 8) => { const el = [(sh[0] + hand[0]) / 2 + (side ? -2 : sh[0] < 0 ? -3 : 3), (sh[1] + hand[1]) / 2]; pLimb(x, sh, el, w, w - 1, dk(SK, f)); pLimb(x, el, hand, w - 1, w - 2, dk(SK, f)); pDot(x, hand[0], hand[1], w * 0.55, darken(SK[1], f)); };
+  const body = (back) => {
+    const pts = side ? [[-11, S + 2], [10, S + 2], [14, H + 4], [9, H + 12], [2, H + 7], [-5, H + 13], [-12, H + 6]]
+      : [[-17, S + 2], [17, S + 2], [19, H + 4], [12, H + 12], [4, H + 7], [-4, H + 13], [-12, H + 7], [-19, H + 4]];
+    pShape(x, () => pPoly(x, pts), CL, side ? 4 : 5);
+    pRect(x, side ? -11 : -17, H - 4, side ? 24 : 34, 4, '#4a3524');
+    if (G2.warlord) { // bone pauldrons and a skull on the belt
+      const bone = ['#e3d9c3', '#b8ac93'];
+      if (side) pShape(x, () => { x.beginPath(); x.ellipse(0, S + 4, 12, 8, 0, 0, TAU); }, bone, 3);
+      else pShape(x, () => { x.beginPath(); x.ellipse(-18, S + 4, 11, 8, 0, 0, TAU); x.ellipse(18, S + 4, 11, 8, 0, 0, TAU); }, bone, 20);
+      if (!back) { pShape(x, () => { x.beginPath(); x.ellipse(side ? 8 : 0, H - 2, 5, 4.5, 0, 0, TAU); }, bone, side ? 9 : 1); pDot(x, (side ? 8 : 0) - 2, H - 2.5, 1, '#2a2420'); pDot(x, (side ? 8 : 0) + 2, H - 2.5, 1, '#2a2420'); }
+    }
+  };
+  const head = (hv) => {
+    const c = S - 18;
+    if (G2.hood) { // a ragged hood over the head
+      if (hv === 'right') pShape(x, () => pPoly(x, [[-16, c + 14], [-14, c - 12], [0, c - 22], [14, c - 12], [20, c + 2], [14, c + 14]]), CL, 6);
+      else pShape(x, () => pPoly(x, [[-19, c + 14], [-17, c - 10], [0, c - 23], [17, c - 10], [19, c + 14]]), CL, 4);
+    }
+    if (hv === 'right') {
+      if (!G2.hood) pShape(x, () => pPoly(x, [[-6, c - 4], [-26, c - 12], [-8, c + 4]]), SK, -12);
+      pShape(x, () => { x.beginPath(); x.ellipse(1, c, 15, 14, 0, 0, TAU); }, SK, 6);
+      pShape(x, () => pPoly(x, [[10, c - 2], [24, c + 5], [11, c + 7]]), SK, 15);
+      pDot(x, 8, c - 3, 3, '#f2d24a'); pDot(x, 9, c - 3, 1.4, '#1a1410');
+      pRect(x, 4, c + 8, 9, 2, '#2a1a12'); pRect(x, 6, c + 7, 2, 2, '#efe6d0');
+    } else if (hv === 'down') {
+      if (!G2.hood) for (const s of [-1, 1]) pShape(x, () => pPoly(x, [[s * 12, c - 5], [s * 32, c - 14], [s * 13, c + 4]]), SK, s > 0 ? 18 : -100);
+      pShape(x, () => { x.beginPath(); x.ellipse(0, c, 17, 15, 0, 0, TAU); }, SK, 4);
+      for (const s of [-1, 1]) { pDot(x, s * 7, c - 3, 3.4, '#f2d24a'); pDot(x, s * 7, c - 2.5, 1.5, '#1a1410'); }
+      pShape(x, () => pPoly(x, [[-2, c - 1], [2, c - 1], [0, c + 6]]), SK, 0);
+      pRect(x, -8, c + 7, 16, 3, '#2a1a12'); pRect(x, -5, c + 7, 2, 2, '#efe6d0'); pRect(x, 3, c + 7, 2, 2, '#efe6d0');
+      if (G2.warlord) { pRect(x, -12, c - 1, 6, 2, '#9a2a2a'); pRect(x, 6, c - 1, 6, 2, '#9a2a2a'); }
+    } else {
+      if (!G2.hood) for (const s of [-1, 1]) pShape(x, () => pPoly(x, [[s * 12, c - 5], [s * 32, c - 14], [s * 13, c + 4]]), SK, s > 0 ? 18 : -100);
+      pShape(x, () => { x.beginPath(); x.ellipse(0, c, 17, 15, 0, 0, TAU); }, G2.hood ? CL : SK, 4);
+    }
+    if (G2.warlord) { // a horned iron helm
+      const M = ['#5d6670', '#474e57'];
+      for (const s of hv === 'right' ? [-1] : [-1, 1]) pShape(x, () => pPoly(x, [[s * 10, c - 10], [s * 24, c - 22], [s * 26, c - 36], [s * 16, c - 20], [s * 8, c - 15]]), ['#e8dcc0', '#c9b994'], s < 0 ? -30 : 20);
+      pShape(x, () => { x.beginPath(); x.arc(hv === 'right' ? 1 : 0, c - 4, 16, Math.PI, 0); x.closePath(); }, M, 4);
+      pRect(x, -16, c - 6, 32, 3, '#e0aa45');
+    }
+  };
+  // arms: the weapon arm attacks; the other swings
+  const reach = G2.weapon === 'sling' ? 1 : 1;
+  if (side) {
+    const fs = [-2, S + 6], fh = at(fs, 22, 0.5 * swing + 0.3);
+    arm(fs, fh, 0.72); leg(legs[1], 0.72); leg(legs[0]);
+    body(false); head('right');
+    const ns = [2, S + 6], nh = attackArm(ns, pose, true, 24 * reach) || at(ns, 23, -0.5 * swing + 0.4);
+    arm(ns, nh); weapon(nh, pose === 1 ? -2.4 : pose >= 2 ? 1.6 : 0.9 - 0.3 * swing);
+  } else if (view === 'down') {
+    const ls = [-16, S + 6], lh = attackArm(ls, pose, false, 24) || [-20, S + 28 + swing * 2];
+    leg(legs[0]); leg(legs[1]); body(false);
+    if (pose !== 1) { arm(ls, lh); weapon(lh, pose >= 2 ? 0.9 : 0.25); }
+    arm([16, S + 6], [20, S + 28 - swing * 2]);
+    head('down');
+    if (pose === 1) { arm(ls, lh); weapon(lh, Math.PI - 0.2); }
+  } else {
+    weapon([20, S + 30 - swing * 2], -0.25);
+    leg(legs[0]); leg(legs[1]); body(true);
+    arm([-16, S + 6], [-20, S + 28 + swing * 2]); arm([16, S + 6], [20, S + 28 - swing * 2]);
+    head('up');
+  }
+  x.restore();
+}
+
+// Skeletons: bone limbs, a rusty sword and a battered shield that blocks shots from the front
+function drawSkeleton(x, view, t, pose) {
+  const { legs, drop } = legRig(view, t, 27, 25, 6, 10, -58, 0.4);
+  x.save(); x.translate(0, drop);
+  const H = -58, S = H - 50, swing = Math.sin(t * TAU), B = ['#e3d9c3', '#b8ac93'], side = view === 'right';
+  const L = { weapon: 'sword', blade: ['#9a8a78', '#7a6a5a'], hilt: PUP.leather, shield: 'round', face: ['#5a4632', '#463627'], rim: ['#6e5a48', '#56463a'], shieldR: 0 };
+  const leg = (l, f = 1) => { pLimb(x, l.hip, l.knee, 6, 5, dk(B, f)); pLimb(x, l.knee, l.ankle, 5, 4, dk(B, f)); pDot(x, l.knee[0], l.knee[1], 4, darken(B[0], f)); pFoot(x, view, l.ankle, 5, 12, dk(B, f)); };
+  const arm = (sh, hand, f = 1) => { const el = [(sh[0] + hand[0]) / 2 + (side ? -2 : sh[0] < 0 ? -3 : 3), (sh[1] + hand[1]) / 2]; pLimb(x, sh, el, 5, 5, dk(B, f)); pLimb(x, el, hand, 5, 4, dk(B, f)); pDot(x, el[0], el[1], 3.4, darken(B[0], f)); pDot(x, hand[0], hand[1], 4, darken(B[1], f)); };
+  const ribs = (w) => { // spine, ribcage and pelvis
+    pLimb(x, [0, S + 4], [0, H - 2], 5, 5, B);
+    for (let i = 0; i < 4; i++) { const y = S + 8 + i * 8, ww = w - i * 2; pLimb(x, [side ? -ww * 0.4 : -ww, y], [side ? ww * 0.6 : ww, y + 2], 4, 4, B); }
+    pShape(x, () => pPoly(x, side ? [[-8, H - 6], [9, H - 6], [7, H + 3], [-6, H + 3]] : [[-13, H - 6], [13, H - 6], [9, H + 4], [-9, H + 4]]), B, side ? 3 : 4);
+  };
+  const skull = (hv) => {
+    const c = S - 16;
+    pShape(x, () => { x.beginPath(); x.ellipse(hv === 'right' ? 2 : 0, c, 14, 14, 0, 0, TAU); }, B, hv === 'right' ? 7 : 4);
+    if (hv === 'up') return;
+    pShape(x, () => pPoly(x, hv === 'right' ? [[0, c + 6], [14, c + 6], [12, c + 16], [2, c + 16]] : [[-8, c + 7], [8, c + 7], [6, c + 16], [-6, c + 16]]), B, hv === 'right' ? 9 : 2);
+    const eyes = hv === 'right' ? [8] : [-5, 5];
+    for (const e of eyes) { pShape(x, () => { x.beginPath(); x.ellipse(e, c - 1, 4, 4.5, 0, 0, TAU); }, ['#1c1814', '#1c1814']); pDot(x, e, c - 1, 1.3, '#ff6a4a'); }
+    for (let i = -1; i <= 1; i++) pRect(x, (hv === 'right' ? 7 : 0) + i * 3 - 0.5, c + 9, 1, 5, '#6a5f50');
+  };
+  if (side) {
+    const fs = [-2, S + 4], fh = attackArm(fs, pose, true, 30) || at(fs, 30, 0.45 * swing + 0.4);
+    arm(fs, fh, 0.72); pWeapon(x, L, fh, pose === 1 ? -2.4 : pose >= 2 ? 1.5 : 1.0 + 0.2 * swing, 0.85);
+    leg(legs[1], 0.72); leg(legs[0]); ribs(13); skull('right');
+    const ns = [2, S + 4], nh = at(at(ns, 18, -0.2 * swing), 15, -0.2 * swing + 1.2);
+    arm(ns, nh); pShield(x, L, nh[0] + 5, nh[1] + 1, 36, 36);
+  } else if (view === 'down') {
+    const ss = [-17, S + 4], sh = attackArm(ss, pose, false, 30) || [-21, S + 34 + swing * 2];
+    leg(legs[0]); leg(legs[1]); ribs(15);
+    if (pose !== 1) { arm(ss, sh); pWeapon(x, L, sh, pose >= 2 ? 0.8 : 0.2); }
+    skull('down');
+    if (pose === 1) { arm(ss, sh); pWeapon(x, L, sh, Math.PI - 0.2); }
+    arm([17, S + 4], [22, S + 26]); pShield(x, L, 22, S + 36, 40, 40);
+  } else {
+    pShield(x, L, -22, S + 36, 40, 40, true);
+    leg(legs[0]); leg(legs[1]); ribs(15);
+    arm([17, S + 4], [21, S + 34 - swing * 2]); pWeapon(x, L, [21, S + 34 - swing * 2], -0.2);
+    arm([-17, S + 4], [-22, S + 26]); skull('up');
+  }
+  x.restore();
+}
+
+// Ghosts: a hooded shroud that trails into tatters, hollow eyes, reaching hands.
+// look: robe colours, eye colour, banshee (long hair and a screaming mouth), wraith (claws)
+function drawGhost(x, view, t, pose, GL) {
+  const ph = t * TAU, side = view === 'right', R0 = GL.robe, top = -128, waist = -70;
+  const bob = Math.sin(ph) * 3;
+  x.save(); x.translate(0, bob - 6);
+  const hem = (y0) => { // the tattered hem waves as it floats
+    const pts = [];
+    for (let i = 0; i <= 6; i++) { const u = i / 6, xx = lerp(-24, 24, u) * (side ? 0.8 : 1) + (side ? -6 : 0); pts.push([xx, y0 + (i % 2 ? -10 : 0) + Math.sin(ph * 2 + i) * 3]); }
+    return pts;
+  };
+  const robe = () => {
+    const h = hem(0).reverse();
+    pShape(x, () => pPoly(x, [[side ? -12 : -18, top + 34], [side ? 12 : 18, top + 34], [side ? 18 : 26, waist], ...h, [side ? -26 : -26, waist]]), R0, side ? 6 : 6);
+  };
+  const handPos = (s) => {
+    if (pose === 1) return side ? [10, top + 20] : [s * 30, top + 12];
+    if (pose >= 2) return side ? [40, top + 50] : [s * 22, top + 66];
+    return side ? [24 + Math.sin(ph) * 4, top + 62] : [s * 28, top + 56 + Math.sin(ph + s) * 4];
+  };
+  const arm = (s, f = 1) => {
+    const sh = side ? [2, top + 40] : [s * 16, top + 40], hd = handPos(s);
+    pLimb(x, sh, hd, 10, 6, dk(R0, f));
+    const claw = GL.wraith ? ['#cfc6e8', '#a59cc4'] : dk(R0, f * 1.1);
+    for (let k = -1; k <= 1; k++) pLimb(x, hd, [hd[0] + (side ? 6 : s * 4) + k * 2, hd[1] + 6 + Math.abs(k)], 2.5, 1.5, claw);
+  };
+  if (GL.banshee && view !== 'down') for (let i = 0; i < 4; i++) pLimb(x, [i * 4 - 6, top + 10], [i * 6 - 20 + Math.sin(ph + i) * 6 - (side ? 14 : 0), top + 70 + i * 4], 8, 3, GL.hair);
+  if (side) arm(-1, 0.75);
+  robe();
+  // the hood and face
+  const c = top + 20;
+  pShape(x, () => { x.beginPath(); x.ellipse(side ? 2 : 0, c, 18, 20, 0, 0, TAU); }, R0, side ? 8 : 5);
+  if (view !== 'up') {
+    pShape(x, () => { x.beginPath(); x.ellipse(side ? 8 : 0, c + 3, side ? 9 : 12, 13, 0, 0, TAU); }, ['#141018', '#141018']);
+    for (const e of side ? [11] : [-5, 5]) { x.save(); x.shadowColor = GL.eye; x.shadowBlur = 6; pDot(x, e, c, 2.6, GL.eye); x.restore(); }
+    if (GL.banshee) pShape(x, () => { x.beginPath(); x.ellipse(side ? 11 : 0, c + 10, 3.5, pose ? 6 : 4, 0, 0, TAU); }, ['#3a0f22', '#3a0f22']);
+  }
+  if (GL.banshee && view === 'down') for (const s of [-1, 1]) for (let i = 0; i < 2; i++) pLimb(x, [s * 14, c - 6], [s * (22 + i * 6) + Math.sin(ph + i) * 4, c + 56 + i * 10], 7, 3, GL.hair);
+  if (GL.banshee) pShape(x, () => { x.beginPath(); x.arc(side ? 2 : 0, c - 6, 17, Math.PI, 0); x.closePath(); }, GL.hair, 4);
+  if (side) arm(1); else { arm(-1); arm(1); }
+  x.restore();
+}
+// draw a vector character into an atlas laid out like the sprite sheets (A1-A3 / B1-B3 get attack poses 1-3) (cells of 236 source px at scale 0.8)
 function vectorAtlas(draw) {
   const s = 0.8, c = ATLAS.cell[s], cell = c / s, out = mk(c * ATLAS.cols, c * Math.ceil(FRAME_NAMES.length / ATLAS.cols)), x = out.getContext('2d');
   FRAME_NAMES.forEach((n, i) => {
@@ -490,7 +665,7 @@ function vectorAtlas(draw) {
     x.beginPath(); x.rect(0, 0, c, c); x.clip();
     x.scale(s, s); x.translate(cell / 2, cell - ATLAS.foot);
     if (view === 'left') x.scale(-1, 1);
-    draw(x, view === 'left' ? 'right' : view, m ? +m[2] / 6 : 0);
+    draw(x, view === 'left' ? 'right' : view, m ? +m[2] / 6 : 0, m ? 0 : +n[1]);
     x.restore();
   });
   return out;
@@ -1043,49 +1218,59 @@ function spawnWave(room) {
 
 // ===================================================================== room background (pre-rendered)
 function renderRoomBg(room) {
-  const th = theme(), R = seeded(room.seed);
-  const c = mk(RW * 2, RH * 2), x = c.getContext('2d'); x.scale(2, 2); // 2x so the painted floor stays sharp
+  const th = theme(), R = seeded(room.seed), F = th.floor;
+  const c = mk(RW * 2, RH * 2), x = c.getContext('2d'); x.scale(2, 2); // 2x so edges stay sharp
   const IW = COLS * TILE, IH = ROWS * TILE;
   x.fillStyle = '#0a0b0f'; x.fillRect(0, 0, RW, RH);
-  if (IMG.floor && IH * 2 <= 1024) x.drawImage(IMG.floor, room.fx, room.fy, IW * 2, IH * 2, WALL, WALL, IW, IH);
-  else if (IMG.floor) { // taller than the floor art: the full height, then a mirrored copy below it (no seam)
-    x.save(); x.beginPath(); x.rect(WALL, WALL, IW, IH); x.clip();
-    x.drawImage(IMG.floor, room.fx, 0, IW * 2, 1024, WALL, WALL, IW, 512);
-    x.translate(0, WALL + 1024); x.scale(1, -1); x.drawImage(IMG.floor, room.fx, 0, IW * 2, 1024, WALL, 0, IW, 512);
-    x.restore();
+  // flat flagstones in staggered rows, each shaded on its lower right like the hero
+  x.fillStyle = F.grout; x.fillRect(WALL, WALL, IW, IH);
+  for (let y = WALL; y < WALL + IH; y += TILE) {
+    let xx = WALL - (R() < 0.5 ? 16 : 0);
+    while (xx < WALL + IW) {
+      const w = [32, 48, 48, 64][Math.floor(R() * 4)], x0 = Math.max(xx, WALL) + 1, x1 = Math.min(xx + w, WALL + IW) - 1;
+      if (x1 - x0 > 4) flatStone(x, x0, y + 1, x1 - x0, TILE - 2, F, R);
+      xx += w;
+    }
   }
-  x.globalCompositeOperation = 'multiply'; x.fillStyle = th.tint; x.fillRect(WALL, WALL, IW, IH);
-  x.globalCompositeOperation = 'source-over'; x.fillStyle = 'rgba(8,10,14,0.40)'; x.fillRect(WALL, WALL, IW, IH);
-  if (room.type === 'boss') { x.fillStyle = G.floor === FINAL_FLOOR ? 'rgba(80,0,10,0.3)' : 'rgba(60,0,0,0.18)'; x.fillRect(WALL, WALL, IW, IH); }
-  const sh = (x0, y0, x1, y1, w, h) => { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(Math.min(x0, x1), Math.min(y0, y1), w, h); };
-  sh(0, WALL, 0, WALL + 22, RW, 22); sh(0, RH - WALL, 0, RH - WALL - 10, RW, 10); sh(WALL, 0, WALL + 14, 0, 14, RH); sh(RW - WALL, 0, RW - WALL - 14, 0, 14, RH);
-  const [wr, wg, wb] = th.wall;
-  const brick = (bx, by, bw, bh) => {
-    const v = R() * 22 - 11;
-    x.fillStyle = `rgb(${wr + v | 0},${wg + v | 0},${wb + v | 0})`; x.fillRect(bx, by, bw, bh);
-    x.fillStyle = 'rgba(255,255,255,0.09)'; x.fillRect(bx, by, bw, 1);
-    x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(bx, by + bh - 1, bw, 1); x.fillRect(bx + bw - 1, by, 1, bh);
-    if (R() < 0.18) { x.fillStyle = 'rgba(0,0,0,0.35)'; const cx = bx + R() * bw | 0; x.fillRect(cx, by + 1, 1, bh - 2); }
+  // what lies on the floor, by floor
+  for (let i = 0; i < 6 + ROWS; i++) {
+    const px = WALL + 8 + R() * (IW - 16), py = WALL + 8 + R() * (IH - 16), k = R();
+    if (k < 0.35) floorMoss(x, px, py, th, R);
+    else if (k < 0.5) floorBones(x, px, py, R);
+    else if (k < 0.7) floorDecal(x, px, py, th, R);
+  }
+  x.fillStyle = 'rgba(6,8,12,0.18)'; x.fillRect(WALL, WALL, IW, IH);
+  if (room.type === 'boss') { x.fillStyle = G.floor === FINAL_FLOOR ? 'rgba(90,0,12,0.28)' : 'rgba(70,0,0,0.16)'; x.fillRect(WALL, WALL, IW, IH); }
+  // shadow cast by the walls
+  const sh = (x0, y0, x1, y1, w, h, a) => { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(Math.min(x0, x1), Math.min(y0, y1), w, h); };
+  sh(0, WALL, 0, WALL + 26, RW, 26, 0.65); sh(0, RH - WALL, 0, RH - WALL - 8, RW, 8, 0.4); sh(WALL, 0, WALL + 14, 0, 14, RH, 0.5); sh(RW - WALL, 0, RW - WALL - 14, 0, 14, RH, 0.5);
+  // walls: chunky flat blocks with a lit top lip
+  const W = th.wallPal;
+  const block = (bx, by, bw, bh) => {
+    const v = R() * 0.14 - 0.07, base = shadeHex(W[0], 1 + v), dark = shadeHex(W[1], 1 + v);
+    x.fillStyle = base; x.fillRect(bx, by, bw, bh);
+    x.fillStyle = dark; x.beginPath(); x.moveTo(bx + bw * 0.55, by + bh); x.lineTo(bx + bw, by + bh * 0.25); x.lineTo(bx + bw, by + bh); x.closePath(); x.fill();
+    x.fillStyle = W[2]; x.fillRect(bx, by, bw, 2);
+    if (R() < 0.15) { x.fillStyle = W[1]; x.fillRect(bx + 3 + R() * (bw - 8), by + 4, 2, bh - 7); }
   };
   const band = (x0, y0, w, h) => {
-    x.fillStyle = '#121419'; x.fillRect(x0, y0, w, h);
-    for (let y = y0; y < y0 + h; y += 8) { const off = ((y - y0) / 8) % 2 ? 8 : 0; for (let bx = x0 - off; bx < x0 + w; bx += 16) brick(Math.max(bx, x0), y, Math.min(16, x0 + w - Math.max(bx, x0)) - 1, 7); }
+    x.fillStyle = W[3]; x.fillRect(x0, y0, w, h);
+    for (let y = y0; y < y0 + h; y += 16) { const off = ((y - y0) / 16) % 2 ? 12 : 0; for (let bx = x0 - off; bx < x0 + w; bx += 24) { const a = Math.max(bx, x0), b = Math.min(bx + 24, x0 + w); if (b - a > 3) block(a + 1, y + 1, b - a - 2, Math.min(16, y0 + h - y) - 2); } }
   };
   band(0, 0, RW, WALL); band(0, RH - WALL, RW, WALL); band(0, WALL, WALL, RH - WALL * 2); band(RW - WALL, WALL, WALL, RH - WALL * 2);
-  x.fillStyle = th.moss;
-  for (let i = 0; i < 180; i++) {
+  // moss and roots creeping over the inner wall edge
+  for (let i = 0; i < 26; i++) {
     const side = Math.floor(R() * 4), t = R();
-    let px, py; if (side === 0) { px = WALL + t * IW; py = WALL - R() * 9; } else if (side === 1) { px = WALL + t * IW; py = RH - WALL + R() * 6; }
-    else if (side === 2) { px = WALL - R() * 7; py = WALL + t * IH; } else { px = RW - WALL + R() * 7; py = WALL + t * IH; }
-    x.globalAlpha = 0.5 + R() * 0.5; x.fillRect(px | 0, py | 0, 1 + (R() * 3 | 0), 1 + (R() * 2 | 0));
+    const [px, py] = side === 0 ? [WALL + t * IW, WALL - 3] : side === 1 ? [WALL + t * IW, RH - WALL + 3] : side === 2 ? [WALL - 3, WALL + t * IH] : [RW - WALL + 3, WALL + t * IH];
+    x.fillStyle = R() < 0.5 ? th.moss : shadeHex(th.moss, 0.75); x.beginPath(); x.ellipse(px, py, 3 + R() * 6, 2 + R() * 3, 0, 0, TAU); x.fill();
   }
-  x.globalAlpha = 1;
-  x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(WALL - 2, WALL - 2, IW + 4, 2);
-  x.strokeStyle = '#0a0b0f'; x.lineWidth = 2; x.strokeRect(WALL - 1, WALL - 1, IW + 2, IH + 2);
+  x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(WALL - 2, WALL - 2, IW + 4, 2); x.fillRect(WALL - 2, WALL + IH, IW + 4, 2);
+  x.fillRect(WALL - 2, WALL, 2, IH); x.fillRect(WALL + IW, WALL, 2, IH);
+  // corner pillars with a glowing rune
   for (const [cx, cy] of [[0, 0], [RW - WALL, 0], [0, RH - WALL], [RW - WALL, RH - WALL]]) {
-    x.fillStyle = '#1a1d24'; x.fillRect(cx + 3, cy + 3, WALL - 6, WALL - 6);
-    x.fillStyle = `rgb(${wr + 14},${wg + 14},${wb + 16})`; x.fillRect(cx + 5, cy + 5, WALL - 10, WALL - 10);
-    x.fillStyle = '#14161c'; x.fillRect(cx + 9, cy + 9, WALL - 18, WALL - 18);
+    x.fillStyle = W[3]; x.fillRect(cx + 2, cy + 2, WALL - 4, WALL - 4);
+    flatStone(x, cx + 4, cy + 4, WALL - 8, WALL - 8, { base: W[0], dark: W[1], light: W[2] }, R);
+    x.fillStyle = W[3]; x.fillRect(cx + 9, cy + 9, WALL - 18, WALL - 18);
     x.fillStyle = th.rune; x.shadowColor = th.rune; x.shadowBlur = 6;
     const g = Math.floor(R() * 3); x.fillRect(cx + 15, cy + 11, 2, 10); if (g === 0) { x.fillRect(cx + 17, cy + 12, 3, 2); x.fillRect(cx + 17, cy + 16, 3, 2); } else if (g === 1) { x.fillRect(cx + 12, cy + 13, 3, 2); x.fillRect(cx + 17, cy + 13, 3, 2); } else { x.fillRect(cx + 17, cy + 11, 3, 2); x.fillRect(cx + 12, cy + 19, 3, 2); }
     x.shadowBlur = 0;
@@ -1096,35 +1281,72 @@ function renderRoomBg(room) {
   }
   return c;
 }
-function drawRock(x, px, py, R, th) {
-  x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(px + 3, py + 6, 28, 26);
-  const big = R() < 0.6;
-  const blocks = big ? [[px + 2, py + 3, 28, 26]] : [[px + 1, py + 8, 17, 20], [px + 14, py + 3, 17, 18], [px + 12, py + 18, 16, 12]];
-  for (const [bx, by, bw, bh] of blocks) {
-    const v = R() * 16 - 8, [wr, wg, wb] = th.wall;
-    x.fillStyle = '#0e1013'; x.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-    x.fillStyle = `rgb(${wr + 20 + v | 0},${wg + 26 + v | 0},${wb + 22 + v | 0})`; x.fillRect(bx, by, bw, bh);
-    x.fillStyle = `rgb(${wr + 44 + v | 0},${wg + 52 + v | 0},${wb + 46 + v | 0})`; x.fillRect(bx, by, bw, Math.max(4, bh * 0.35 | 0));
-    x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(bx, by, bw, 1); x.fillRect(bx, by, 1, bh);
-    x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(bx, by + bh - 2, bw, 2);
-    x.fillStyle = 'rgba(0,0,0,0.5)';
-    for (let i = 0; i < 2; i++) { let cx = bx + 3 + R() * (bw - 6), cy = by + 3 + R() * (bh - 6); for (let k = 0; k < 4; k++) { x.fillRect(cx | 0, cy | 0, 1, 1); cx += R() * 2 - 1; cy += 1; } }
-    x.fillStyle = th.moss;
-    for (let i = 0; i < 10; i++) x.fillRect(bx + R() * bw | 0, by + R() * 5 | 0, 2, 1 + (R() * 2 | 0));
+function shadeHex(hex, f) { const n = parseInt(hex.slice(1), 16), k = (v) => clamp(Math.round(v * f), 0, 255); return `rgb(${k(n >> 16)},${k(n >> 8 & 255)},${k(n & 255)})`; }
+// one flat stone: base colour, a lit top edge, a shaded lower-right wedge, sometimes a crack
+function flatStone(x, px, py, w, h, F, R) {
+  const v = 1 + R() * 0.12 - 0.06;
+  x.fillStyle = shadeHex(F.base, v); x.fillRect(px, py, w, h);
+  x.fillStyle = shadeHex(F.dark, v); x.beginPath(); x.moveTo(px + w * 0.45, py + h); x.lineTo(px + w, py + h * 0.2); x.lineTo(px + w, py + h); x.closePath(); x.fill();
+  x.fillStyle = shadeHex(F.light, v); x.fillRect(px, py, w, 2);
+  if (R() < 0.22) {
+    x.strokeStyle = F.grout || 'rgba(0,0,0,0.5)'; x.lineWidth = 1.2; x.beginPath();
+    let cx = px + 4 + R() * (w - 8), cy = py + 3; x.moveTo(cx, cy);
+    for (let k = 0; k < 3; k++) { cx += R() * 8 - 4; cy += h / 4; x.lineTo(cx, cy); }
+    x.stroke();
   }
 }
-function drawThorns(x, px, py, R) {
-  x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(px + 16, py + 20, 14, 9, 0, 0, TAU); x.fill();
-  x.lineCap = 'round';
-  for (let i = 0; i < 7; i++) {
-    const a = R() * TAU, len = 8 + R() * 8, sx = px + 16 + Math.cos(a) * 3, sy = py + 17 + Math.sin(a) * 3;
-    const ex = sx + Math.cos(a) * len, ey = sy + Math.sin(a) * len * 0.75;
-    x.strokeStyle = i % 2 ? '#3b2a3e' : '#2f4228'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + (R() * 8 - 4), sy + (R() * 8 - 4), ex, ey); x.stroke();
-    x.fillStyle = '#c9b8a8';
-    for (let k = 1; k <= 2; k++) { const t = k / 3; x.fillRect(lerp(sx, ex, t) | 0, lerp(sy, ey, t) - 1 | 0, 1, 2); }
+function floorMoss(x, px, py, th, R) {
+  for (let i = 0; i < 4; i++) { x.fillStyle = i % 2 ? th.moss : shadeHex(th.moss, 0.78); x.beginPath(); x.ellipse(px + R() * 14 - 7, py + R() * 8 - 4, 4 + R() * 6, 3 + R() * 3, 0, 0, TAU); x.fill(); }
+}
+function floorBones(x, px, py, R) {
+  const bone = ['#d9cfb8', '#b5aa92'], a = R() * Math.PI;
+  for (let i = 0; i < 2; i++) {
+    const b = a + i * (0.8 + R()), dx = Math.cos(b) * 7, dy = Math.sin(b) * 4;
+    pLimb(x, [px - dx, py - dy], [px + dx, py + dy], 2.5, 2.5, bone);
+    pDot(x, px - dx, py - dy, 2.2, bone[0]); pDot(x, px + dx, py + dy, 2.2, bone[1]);
   }
-  x.fillStyle = '#7a3b5a'; for (let i = 0; i < 3; i++) x.fillRect(px + 9 + R() * 14 | 0, py + 10 + R() * 12 | 0, 2, 2);
+  if (R() < 0.35) { // a skull
+    pShape(x, () => { x.beginPath(); x.ellipse(px + 8, py - 2, 5, 4.5, 0, 0, TAU); }, bone, px + 9);
+    pDot(x, px + 6.5, py - 2, 1.2, '#2a2420'); pDot(x, px + 9.5, py - 2, 1.2, '#2a2420');
+  }
+}
+function floorDecal(x, px, py, th, R) {
+  const f = G.floor;
+  if (f === 2) { // black water pooling in the crypt
+    x.fillStyle = '#1c2a36'; x.beginPath(); x.ellipse(px, py, 10 + R() * 10, 5 + R() * 4, 0, 0, TAU); x.fill();
+    x.fillStyle = 'rgba(140,190,220,0.25)'; x.fillRect(px - 4, py - 2, 6, 1.5);
+  } else if (f === 3) { // pale fungus that glows a little
+    for (let i = 0; i < 3; i++) { const fx = px + R() * 10 - 5, fy = py + R() * 6 - 3; pRect(x, fx - 0.75, fy, 1.5, 3, '#bdb3c9'); pShape(x, () => { x.beginPath(); x.ellipse(fx, fy, 3, 2, 0, Math.PI, 0); }, ['#c79af0', '#9c6cc8'], fx + 1); }
+  } else if (f >= 4) { // veins of the heart under the stone
+    x.strokeStyle = 'rgba(160,30,40,0.55)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px - 12, py);
+    x.quadraticCurveTo(px, py + R() * 12 - 6, px + 14, py + R() * 6 - 3); x.stroke();
+  } else floorMoss(x, px, py, th, R);
+}
+function drawRock(x, px, py, R, th) {
+  x.fillStyle = 'rgba(0,0,0,0.4)'; x.beginPath(); x.ellipse(px + 17, py + 27, 15, 5, 0, 0, TAU); x.fill();
+  const W = th.wallPal;
+  const big = R() < 0.55;
+  const blocks = big ? [[px + 3, py + 4, 26, 24]] : [[px + 2, py + 12, 15, 16], [px + 15, py + 5, 15, 15], [px + 12, py + 17, 16, 12]];
+  const top = { base: W[2], dark: W[0], light: shadeHex(W[2], 1.18), grout: W[3] };
+  for (const [bx, by, bw, bh] of blocks) { // a raised block: lit top, dark front face
+    x.fillStyle = W[3]; x.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+    x.fillStyle = W[1]; x.fillRect(bx, by + bh - 7, bw, 7); x.fillStyle = shadeHex(W[1], 0.8); x.fillRect(bx + bw * 0.6, by + bh - 7, bw * 0.4, 7);
+    flatStone(x, bx, by, bw, bh - 7, top, R);
+  }
+  floorMoss(x, px + 10 + R() * 12, py + 6, th, R);
+}
+function drawThorns(x, px, py, R) {
+  x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(px + 16, py + 22, 14, 7, 0, 0, TAU); x.fill();
+  for (let i = 0; i < 6; i++) { // flat thorny stems, each with spikes
+    const a = -Math.PI + R() * Math.PI, len = 10 + R() * 9, sx = px + 16 + R() * 6 - 3, sy = py + 22;
+    const ex = sx + Math.cos(a) * len, ey = sy + Math.sin(a) * len;
+    pLimb(x, [sx, sy], [ex, ey], 3.5, 2, i % 2 ? ['#3e2c44', '#2c1f31'] : ['#34502c', '#253a1f']);
+    for (let k = 1; k <= 2; k++) {
+      const t = k / 3, qx = lerp(sx, ex, t), qy = lerp(sy, ey, t), s = k % 2 ? 1 : -1, nx = -Math.sin(a) * s, ny = Math.cos(a) * s;
+      x.fillStyle = '#d6c6b2'; x.beginPath(); x.moveTo(qx - Math.cos(a) * 1.5, qy - Math.sin(a) * 1.5); x.lineTo(qx + nx * 4, qy + ny * 4); x.lineTo(qx + Math.cos(a) * 1.5, qy + Math.sin(a) * 1.5); x.closePath(); x.fill();
+    }
+  }
+  pDot(x, px + 12 + R() * 8, py + 18, 2, '#9a2a4a');
 }
 
 // ===================================================================== enemies
@@ -2407,20 +2629,21 @@ function demoRoom() { newRun(); G.banner = null; G.ended = true; }
 
 async function boot() {
   await Promise.all([
-    loadImg('goblin', 'assets/goblin@0.44.webp'), loadImg('goblinBig', 'assets/goblin@0.8.webp'),
-    loadImg('ghost', 'assets/ghost@0.44.webp'), loadImg('ghostBig', 'assets/ghost@0.8.webp'),
-    loadImg('skeleton', 'assets/skeleton@0.44.webp'),
-    loadImg('c16', 'assets/crystal32.webp'), loadImg('c32', 'assets/crystal64.webp'), loadImg('floor', 'assets/floor.jpg'),
+    loadImg('c16', 'assets/crystal32.webp'), loadImg('c32', 'assets/crystal64.webp'),
   ]);
   try { await Promise.all(['700 12px "Cinzel"', '400 12px "Alegreya Sans"', '700 12px "Alegreya Sans"'].map((f) => document.fonts.load(f))); } catch (e) {}
   const BOSS = 0.42; // bosses draw larger
-  SHEETS.goblin = makeSheet('goblin', 0.44, IMG.goblin);
-  SHEETS.goblinP = makeSheet('goblin', 0.44, variant(IMG.goblin, 175, 0.9, 0.95));
-  SHEETS.goblinB = makeSheet('goblin', 0.8, variant(IMG.goblinBig, -75, 1.15, 0.95), BOSS);
-  SHEETS.skeleton = makeSheet('skeleton', 0.44, IMG.skeleton);
-  SHEETS.ghost = makeSheet('ghost', 0.44, IMG.ghost);
-  SHEETS.ghostW = makeSheet('ghost', 0.44, variant(IMG.ghost, 85, 1.3, 0.9));
-  SHEETS.ghostB = makeSheet('ghost', 0.8, variant(IMG.ghostBig, 140, 1.4, 1), BOSS);
+  // the monsters, drawn in code like the hero
+  const SIZE = { goblin: 1.3, skeleton: 1.1, ghost: 1.15 }; // drawn sizes, relative to the hero
+  const vec = (kind, draw, world) => makeSheet(kind, 0.8, vectorAtlas((x, v, t, p) => { x.scale(SIZE[kind], SIZE[kind]); draw(x, v, t, p); }), world);
+  const goblin = (look) => (x, v, t, p) => drawGoblin(x, v, t, p, look), ghost = (look) => (x, v, t, p) => drawGhost(x, v, t, p, look);
+  SHEETS.goblin = vec('goblin', goblin({ skin: ['#6f9a3c', '#557a2c'], cloth: ['#7a5a3a', '#5e452c'], weapon: 'cleaver' }));
+  SHEETS.goblinP = vec('goblin', goblin({ skin: ['#7a9a4a', '#5e7a36'], cloth: ['#5a3f7a', '#45305e'], weapon: 'sling', hood: true }));
+  SHEETS.goblinB = vec('goblin', goblin({ skin: ['#5a7a3a', '#46602c'], cloth: ['#6a2a24', '#521f1b'], weapon: 'axe', warlord: true }), BOSS);
+  SHEETS.skeleton = vec('skeleton', drawSkeleton);
+  SHEETS.ghost = vec('ghost', ghost({ robe: ['#8fd8c8', '#6ab4a6'], eye: '#e6fff8' }));
+  SHEETS.ghostW = vec('ghost', ghost({ robe: ['#7a6ec8', '#5c52a4'], eye: '#ff7ad8', wraith: true }));
+  SHEETS.ghostB = vec('ghost', ghost({ robe: ['#e08ac8', '#b86aa4'], eye: '#ffffff', banshee: true, hair: ['#3a2a3a', '#2a1e2a'] }), BOSS);
   GLOW.cyan = glowSprite(16, 'rgba(90,200,255,0.9)'); GLOW.teal = glowSprite(16, 'rgba(110,240,210,0.8)'); GLOW.violet = glowSprite(16, 'rgba(200,110,255,0.85)');
   GLOW.green = glowSprite(16, 'rgba(140,220,90,0.7)'); GLOW.red = glowSprite(16, 'rgba(255,80,90,0.8)'); GLOW.gold = glowSprite(16, 'rgba(255,200,100,0.8)');
   buildHearts();
@@ -2433,5 +2656,5 @@ boot();
 window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE, startGame, gainXp: (n) => gainXp(n),
   goto: (type) => { const r = [...G.map.values()].find((q) => q.type === type); enterRoom(r, null); }, upgrade: applyUpgrade,
   setFloor: (f) => { G.floor = f; genFloor(); enterRoom(G.start, null); }, layouts: LAYOUTS,
-  loot: (min = 0, dx = 24) => dropGear(rollItem(G.floor, 0, min), G.player.x + dx, G.player.y), rollItem, equip };
+  loot: (min = 0, dx = 24) => dropGear(rollItem(G.floor, 0, min), G.player.x + dx, G.player.y), rollItem, equip, sheets: SHEETS };
 })();

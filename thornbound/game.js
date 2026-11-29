@@ -288,172 +288,239 @@ function heroLook(gear) {
   };
 }
 
-// weapon, shield and helmet pieces, shared by the knight and the gear icons
+const KP = { // the knight's own colours
+  trousers: ['#3b3b46', '#2b2b34'], strap: ['#6e4528', '#53331d'], strapHi: '#a46c3c', rivet: '#d6cfbd',
+  glove: ['#4a3022', '#36231a'], beard: ['#ebe7df', '#c4bdb0'], skin: ['#d9a582', '#b5815e'], shadow: '#241b17', boot: ['#5b3b24', '#432a19'],
+};
+const rivets = (x, pts, r = 1.6) => { for (const [a, b] of pts) { pDot(x, a, b, r, KP.rivet); pDot(x, a + 0.4, b + 0.5, r * 0.45, 'rgba(0,0,0,0.35)'); } };
+// a lit edge along the top-left of a shape: a thin highlight band
+const rim = (x, a, b, w, c = 'rgba(255,255,255,0.28)') => pLimb(x, a, b, w, w, [c, c]);
+
+// weapon, shield and helmet pieces, shared by the knight, the skeleton, Gutrot and the gear icons
 function pWeapon(x, L, hand, ang, f = 1) {
+  const px = Math.cos(ang), py = -Math.sin(ang); // across the weapon
   if (L.weapon === 'axe') {
-    const end = at(hand, 40, ang), back = at(hand, -10, ang);
-    pLimb(x, back, end, 5, 5, dk(PUP.haft, f));
-    const h = at(hand, 30, ang), px = Math.cos(ang), py = -Math.sin(ang); // across the haft
-    pShape(x, () => pPoly(x, [[h[0] + px * 3, h[1] + py * 3], [h[0] + px * 17 + Math.sin(ang) * -8, h[1] + py * 17 + Math.cos(ang) * -8],
-      [h[0] + px * 19 + Math.sin(ang) * 10, h[1] + py * 19 + Math.cos(ang) * 10], [end[0] + px * 3, end[1] + py * 3]]), dk(L.blade, f), h[0] + px * 10);
+    const end = at(hand, 44, ang), back = at(hand, -12, ang);
+    pLimb(x, back, end, 5.5, 5.5, dk(PUP.haft, f));
+    for (const k of [-6, 6]) pLimb(x, at(hand, k - 1, ang), at(hand, k + 1, ang), 6.5, 6.5, dk(KP.strap, f));
+    const h = at(hand, 32, ang), up = at(hand, 46, ang), lo = at(hand, 22, ang);
+    pShape(x, () => { x.beginPath(); x.moveTo(up[0] + px * 2, up[1] + py * 2); x.quadraticCurveTo(h[0] + px * 28, h[1] + py * 28, lo[0] + px * 2, lo[1] + py * 2); x.lineTo(h[0] + px * 4, h[1] + py * 4); x.closePath(); }, dk(L.blade, f), h[0] + px * 12);
+    rim(x, [up[0] + px * 4, up[1] + py * 4], [h[0] + px * 20, h[1] + py * 20], 1.5);
   } else if (L.weapon === 'spear') {
-    const tip = at(hand, 50, ang), back = at(hand, -26, ang);
+    const tip = at(hand, 54, ang), back = at(hand, -30, ang);
     pLimb(x, back, tip, 4.5, 4.5, dk(PUP.haft, f));
-    const b1 = at(hand, 46, ang), px = Math.cos(ang) * 5, py = -Math.sin(ang) * 5, pt = at(hand, 64, ang);
-    pShape(x, () => pPoly(x, [[b1[0] + px, b1[1] + py], [pt[0], pt[1]], [b1[0] - px, b1[1] - py]]), dk(L.blade, f), b1[0]);
+    const b1 = at(hand, 50, ang), pt = at(hand, 72, ang), mid = at(hand, 58, ang);
+    pShape(x, () => pPoly(x, [[b1[0] + px * 2, b1[1] + py * 2], [mid[0] + px * 6, mid[1] + py * 6], [pt[0], pt[1]], [mid[0] - px * 6, mid[1] - py * 6], [b1[0] - px * 2, b1[1] - py * 2]]), dk(L.blade, f), mid[0]);
+    pLimb(x, at(hand, 47, ang), at(hand, 51, ang), 6, 6, dk(KP.strap, f));
   } else {
-    const tip = at(hand, 50, ang), back = at(hand, -9, ang), g1 = at(hand, 5, ang);
-    pLimb(x, back, hand, 4, 4, dk(L.hilt, f));
-    pLimb(x, g1, tip, 6.5, 3, dk(L.blade, f));
-    const gx = Math.cos(ang) * 9, gy = -Math.sin(ang) * 9;
-    pLimb(x, [g1[0] - gx, g1[1] - gy], [g1[0] + gx, g1[1] + gy], 4, 4, dk(L.hilt === PUP.gold ? PUP.gold : PUP.gold, f));
+    const tip = at(hand, 60, ang), back = at(hand, -10, ang), g1 = at(hand, 6, ang);
+    pLimb(x, back, hand, 4.5, 4.5, dk(KP.strap, f)); pDot(x, back[0], back[1], 4, dk(L.hilt === PUP.gold ? PUP.gold : RPAL.metal[1], f)[0]);
+    pLimb(x, g1, tip, 8, 3.5, dk(L.blade, f));
+    pLimb(x, at(hand, 10, ang), at(hand, 46, ang), 1.6, 1.2, ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.25)']); // the fuller
+    rim(x, [g1[0] - px * 3, g1[1] - py * 3], [tip[0] - px * 1, tip[1] - py * 1], 1.2, 'rgba(255,255,255,0.45)');
+    pLimb(x, [g1[0] - px * 11, g1[1] - py * 11], [g1[0] + px * 11, g1[1] + py * 11], 4.5, 4.5, dk(L.hilt === PUP.gold ? PUP.gold : ['#8a7a5a', '#6a5c44'], f));
   }
 }
 function pShield(x, L, cx, cy, w, h, back = false) {
-  const face = back ? PUP.wood : L.face, emblem = !back && L.shieldR ? (L.shieldR >= 3 ? PUP.gold : [RPAL.gem[L.shieldR], RPAL.gem[L.shieldR]]) : null;
+  const face = back ? PUP.wood : L.face, emblem = !back && L.shieldR ? (L.shieldR >= 3 ? PUP.gold : [RPAL.gem[L.shieldR], darken(RPAL.gem[L.shieldR], 0.75)]) : null;
+  const planks = (clip) => { x.save(); clip(); x.clip(); x.fillStyle = 'rgba(0,0,0,0.22)'; for (let i = -3; i <= 3; i++) x.fillRect(cx + i * w / 7 - 0.6, cy - h, 1.2, h * 2); x.restore(); };
   if (L.shield === 'round') {
-    const r = Math.min(w, h) * 0.48;
-    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); }, L.rim, cx + r * 0.3);
-    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r * 0.82, 0, TAU); }, face, cx + r * 0.3);
-    if (back) { pRect(x, cx - r * 0.7, cy - 2, r * 1.4, 4, PUP.leather[1]); return; }
-    if (emblem) pShape(x, () => pPoly(x, [[cx, cy - r * 0.55], [cx + r * 0.2, cy], [cx, cy + r * 0.55], [cx - r * 0.2, cy]]), emblem, cx);
-    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r * 0.22, 0, TAU); }, L.rim, cx + 1);
+    const r = Math.min(w, h) * 0.5, inner = () => { x.beginPath(); x.arc(cx, cy, r * 0.84, 0, TAU); };
+    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r, 0, TAU); }, L.rim, cx + r * 0.25);
+    pShape(x, inner, face, cx + r * 0.25); planks(inner);
+    rivets(x, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [cx + Math.cos(i * TAU / 8) * r * 0.92, cy + Math.sin(i * TAU / 8) * r * 0.92]), 1.5);
+    if (back) { pRect(x, cx - r * 0.75, cy - 3, r * 1.5, 6, KP.strap[0]); return; }
+    if (emblem) pShape(x, () => pPoly(x, [[cx, cy - r * 0.62], [cx + r * 0.18, cy - r * 0.18], [cx + r * 0.62, cy], [cx + r * 0.18, cy + r * 0.18], [cx, cy + r * 0.62], [cx - r * 0.18, cy + r * 0.18], [cx - r * 0.62, cy], [cx - r * 0.18, cy - r * 0.18]]), emblem, cx);
+    pShape(x, () => { x.beginPath(); x.arc(cx, cy, r * 0.24, 0, TAU); }, L.rim, cx + 1); pDot(x, cx - r * 0.07, cy - r * 0.07, r * 0.08, 'rgba(255,255,255,0.5)');
     return;
   }
   const tower = L.shield === 'tower';
   const pts = (k) => tower
-    ? [[cx - w / 2 * k, cy - h * 0.5 * k], [cx + w / 2 * k, cy - h * 0.5 * k], [cx + w / 2 * k, cy + h * 0.38 * k], [cx, cy + h * 0.5 * k], [cx - w / 2 * k, cy + h * 0.38 * k]]
-    : [[cx - w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k, cy - h * 0.42 * k], [cx + w / 2 * k * 1.05, cy], [cx, cy + h * 0.58 * k], [cx - w / 2 * k * 1.05, cy]];
-  pShape(x, () => pPoly(x, pts(1)), L.rim, cx + w * 0.15);
-  pShape(x, () => pPoly(x, pts(0.84)), face, cx + w * 0.15);
-  if (back) { pRect(x, cx - w * 0.4, cy - h * 0.15, w * 0.8, 3, PUP.leather[1]); pRect(x, cx - w * 0.4, cy + h * 0.1, w * 0.8, 3, PUP.leather[1]); return; }
-  if (emblem) pShape(x, () => pPoly(x, [[cx, cy - h * 0.24], [cx + 4, cy - 3], [cx + w * 0.22, cy], [cx + 4, cy + 3], [cx, cy + h * 0.3], [cx - 4, cy + 3], [cx - w * 0.22, cy], [cx - 4, cy - 3]]), emblem, cx);
+    ? [[cx - w / 2 * k, cy - h * 0.48 * k], [cx, cy - h * 0.52 * k], [cx + w / 2 * k, cy - h * 0.48 * k], [cx + w / 2 * k, cy + h * 0.32 * k], [cx, cy + h * 0.5 * k], [cx - w / 2 * k, cy + h * 0.32 * k]]
+    : [[cx - w / 2 * k, cy - h * 0.4 * k], [cx, cy - h * 0.46 * k], [cx + w / 2 * k, cy - h * 0.4 * k], [cx + w / 2 * k * 1.02, cy + h * 0.02 * k], [cx, cy + h * 0.56 * k], [cx - w / 2 * k * 1.02, cy + h * 0.02 * k]];
+  const inner = () => pPoly(x, pts(0.86));
+  pShape(x, () => pPoly(x, pts(1)), L.rim, cx + w * 0.12);
+  pShape(x, inner, face, cx + w * 0.12); planks(inner);
+  rim(x, pts(1)[0], pts(1)[1], 1.6); rim(x, pts(1)[0], pts(1)[5], 1.6);
+  rivets(x, pts(0.93), 1.7);
+  if (back) { pRect(x, cx - w * 0.38, cy - h * 0.16, w * 0.76, 5, KP.strap[0]); pRect(x, cx - w * 0.38, cy + h * 0.1, w * 0.76, 5, KP.strap[0]); return; }
+  if (emblem) { // a thorned rose on the face
+    pShape(x, () => pPoly(x, [[cx, cy - h * 0.3], [cx + w * 0.08, cy - h * 0.06], [cx + w * 0.3, cy], [cx + w * 0.08, cy + h * 0.06], [cx, cy + h * 0.34], [cx - w * 0.08, cy + h * 0.06], [cx - w * 0.3, cy], [cx - w * 0.08, cy - h * 0.06]]), emblem, cx);
+    pDot(x, cx, cy, w * 0.07, emblem[1]);
+  }
 }
-// a helmet (or a leather cap with the face showing) centred at (0, c); side: down / up / right
+// the head: a helmet, or a leather cap over a grim bearded face. Centred at (0, c); side: down / up / right
 function pHelm(x, L, side, c) {
-  const M = L.helmPal;
-  if (L.helm === 'cap') {
-    if (side === 'up') { pShape(x, () => { x.beginPath(); x.arc(0, c, 20, Math.PI, 0); x.lineTo(19, c + 18); x.lineTo(-19, c + 18); x.closePath(); }, PUP.leather, 4); return; }
+  const M = L.helmPal, open = L.helm === 'cap' || L.helm === 'horned';
+  const face = () => { // shadowed eyes and a long white beard
     if (side === 'right') {
-      pShape(x, () => { x.beginPath(); x.ellipse(3, c + 4, 16, 17, 0, 0, TAU); }, PUP.skin, 10);
-      pShape(x, () => pPoly(x, [[2, c + 10], [19, c + 8], [17, c + 22], [6, c + 26], [-4, c + 18]]), PUP.beard, 12);
-      pDot(x, 11, c + 1, 2, PUP.visor);
-      pShape(x, () => { x.beginPath(); x.arc(1, c - 2, 19, Math.PI, 0); x.lineTo(20, c - 1); x.lineTo(-10, c + 2); x.lineTo(-18, c + 14); x.lineTo(-19, c - 2); x.closePath(); }, PUP.leather, 6);
-      return;
+      pShape(x, () => { x.beginPath(); x.ellipse(3, c + 2, 12, 14, 0, 0, TAU); }, KP.skin, 9);
+      pRect(x, 4, c - 3, 11, 5, KP.shadow); pDot(x, 11, c - 1, 1.1, '#e8dcc8');
+      pShape(x, () => pPoly(x, [[13, c - 3], [18, c + 3], [13, c + 5]]), KP.skin, 15);
+      pShape(x, () => pPoly(x, [[-4, c + 4], [15, c + 5], [16, c + 14], [10, c + 28], [4, c + 34], [0, c + 22], [-6, c + 12]]), KP.beard, 8);
+    } else {
+      pShape(x, () => { x.beginPath(); x.ellipse(0, c + 2, 12, 14, 0, 0, TAU); }, KP.skin, 3);
+      pShape(x, () => pPoly(x, [[-11, c - 5], [11, c - 5], [10, c + 1], [-10, c + 1]]), [KP.shadow, KP.shadow]);
+      pDot(x, -5, c - 2, 1.2, '#e8dcc8'); pDot(x, 5, c - 2, 1.2, '#e8dcc8');
+      pShape(x, () => pPoly(x, [[-13, c + 2], [-5, c + 5], [0, c + 3], [5, c + 5], [13, c + 2], [12, c + 16], [7, c + 30], [0, c + 38], [-7, c + 30], [-12, c + 16]]), KP.beard, 2);
+      pShape(x, () => pPoly(x, [[-9, c + 6], [0, c + 4], [9, c + 6], [5, c + 9], [0, c + 7], [-5, c + 9]]), [KP.beard[1], KP.beard[1]]);
+      for (const sx of [-4, 0, 4]) pLimb(x, [sx, c + 14], [sx * 0.6, c + 30], 1, 1, ['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.12)']);
     }
-    pShape(x, () => { x.beginPath(); x.ellipse(0, c + 4, 15, 17, 0, 0, TAU); }, PUP.skin, 4);
-    pShape(x, () => pPoly(x, [[-14, c + 8], [14, c + 8], [11, c + 24], [0, c + 29], [-11, c + 24]]), PUP.beard, 3);
-    pRect(x, -7, c + 9, 14, 2.5, PUP.skin[1]);
-    pDot(x, -6, c + 1, 2, PUP.visor); pDot(x, 6, c + 1, 2, PUP.visor);
-    pShape(x, () => { x.beginPath(); x.arc(0, c - 2, 19, Math.PI, 0); x.lineTo(19, c + 6); x.lineTo(14, c - 2); x.lineTo(-14, c - 2); x.lineTo(-19, c + 6); x.closePath(); }, PUP.leather, 4);
+  };
+  if (side === 'up') { // from behind: the back of the helmet or cap
+    const pal = L.helm === 'cap' ? PUP.leather : M;
+    pShape(x, () => { x.beginPath(); x.arc(0, c - 2, 17, Math.PI, 0); x.lineTo(16, c + 12); x.lineTo(-16, c + 12); x.closePath(); }, pal, 3);
+    if (open) pShape(x, () => pPoly(x, [[-12, c + 8], [12, c + 8], [8, c + 16], [-8, c + 16]]), KP.beard, 2);
+    rim(x, [-12, c - 12], [6, c - 18], 2);
+  }
+  if (L.helm === 'horned') for (const s of side === 'right' ? [-1] : [-1, 1]) {
+    pShape(x, () => { x.beginPath(); x.moveTo(s * 12, c - 10); x.quadraticCurveTo(s * 34, c - 14, s * 30, c - 40); x.quadraticCurveTo(s * 26, c - 22, s * 12, c - 2); x.closePath(); }, ['#ece2c8', '#c4b590'], s < 0 ? -22 : 24);
+    for (const k of [0.3, 0.55]) pLimb(x, [s * (14 + 14 * k), c - 8 - 12 * k], [s * (16 + 14 * k), c - 4 - 12 * k], 1.5, 1.5, ['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.2)']);
+  }
+  if (side === 'up') return;
+  if (open) {
+    face();
+    const pal = L.helm === 'cap' ? PUP.leather : M; // cap or steel dome, with a nose guard and cheek flaps
+    if (side === 'right') {
+      pShape(x, () => { x.beginPath(); x.arc(1, c - 4, 16, Math.PI, 0); x.lineTo(17, c - 3); x.lineTo(2, c - 3); x.lineTo(-6, c + 8); x.lineTo(-15, c + 6); x.closePath(); }, pal, 6);
+      pShape(x, () => pPoly(x, [[13, c - 6], [17, c - 6], [18, c + 4], [15, c + 4]]), pal, 16);
+    } else {
+      pShape(x, () => { x.beginPath(); x.arc(0, c - 4, 17, Math.PI, 0); x.lineTo(16, c + 8); x.lineTo(11, c + 9); x.lineTo(11, c - 3); x.lineTo(-11, c - 3); x.lineTo(-11, c + 9); x.lineTo(-16, c + 8); x.closePath(); }, pal, 3);
+      pShape(x, () => pPoly(x, [[-2.5, c - 6], [2.5, c - 6], [2, c + 5], [-2, c + 5]]), pal, 0.5);
+      pRect(x, -16, c - 6, 32, 3, L.helm === 'cap' ? KP.strap[1] : M[1]);
+      rivets(x, [[-12, c - 4.5], [0, c - 4.5], [12, c - 4.5]], 1.2);
+    }
+    rim(x, side === 'right' ? [-10, c - 14] : [-12, c - 13], side === 'right' ? [6, c - 19] : [4, c - 20], 2.2);
     return;
   }
-  const horns = () => { for (const s of side === 'right' ? [-1] : [-1, 1]) pShape(x, () => pPoly(x, [[s * 14, c - 10], [s * 30, c - 26], [s * 34, c - 40], [s * 22, c - 22], [s * 12, c - 16]]), ['#e8dcc0', '#c9b994'], s < 0 ? -20 : 26); };
-  if (L.helm === 'horned') horns();
+  // great helm (and the crowned one): a steel bucket with a dark visor
   if (side === 'right') {
-    pShape(x, () => { x.beginPath(); x.arc(1, c, 21, Math.PI, 0); x.lineTo(21, c + 18); x.lineTo(8, c + 20); x.lineTo(-17, c + 16); x.lineTo(-21, c); x.closePath(); }, M, 6);
-    pRect(x, 6, c - 3, 16, 4, PUP.visor);
-    pShape(x, () => pPoly(x, [[18, c - 9], [23, c - 7], [24, c + 9], [19, c + 9]]), M, 21);
+    pShape(x, () => { x.beginPath(); x.arc(1, c - 4, 17, Math.PI, 0); x.lineTo(18, c + 14); x.lineTo(-14, c + 14); x.lineTo(-16, c - 4); x.closePath(); }, M, 7);
+    pRect(x, 5, c - 4, 14, 4, PUP.visor); for (let i = 0; i < 3; i++) pDot(x, 13 - i * 0.5, c + 4 + i * 3, 0.9, PUP.visor);
+    rivets(x, [[-10, c + 10], [-2, c + 10], [6, c + 10]], 1.2);
   } else {
-    pShape(x, () => { x.beginPath(); x.arc(0, c, 21, Math.PI, 0); x.lineTo(19, c + 19); x.lineTo(-19, c + 19); x.closePath(); }, M, 4);
-    if (side === 'down') {
-      pRect(x, -14, c - 3, 28, 4.5, PUP.visor);
-      pShape(x, () => pPoly(x, [[-3, c - 11], [3, c - 11], [3, c + 13], [-3, c + 13]]), M, 0.5);
-      pDot(x, -8, c - 12, 2.2, 'rgba(255,255,255,0.45)');
-    } else pRect(x, -15, c + 13, 30, 3, M[1]);
+    pShape(x, () => { x.beginPath(); x.arc(0, c - 4, 17, Math.PI, 0); x.lineTo(17, c + 15); x.lineTo(-17, c + 15); x.closePath(); }, M, 3);
+    pRect(x, -13, c - 4, 26, 4.5, PUP.visor); pRect(x, -1.5, c - 4, 3, 16, M[1]);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) pDot(x, s * 7, c + 5 + i * 3, 0.9, PUP.visor);
+    rivets(x, [[-13, c + 12], [-5, c + 12], [5, c + 12], [13, c + 12]], 1.2);
   }
-  if (L.helm === 'crown') for (let i = -2; i <= 2; i++) { if (side === 'right' && i > 1) continue; pShape(x, () => pPoly(x, [[i * 7 - 4, c - 18], [i * 7, c - 30 + Math.abs(i) * 2], [i * 7 + 4, c - 18]]), PUP.gold, i * 7 + 1); }
-  else if (L.helm !== 'horned') pShape(x, () => pPoly(x, [[-3, c - 24], [3, c - 24], [3, c - 8], [-3, c - 8]]), PUP.gold, 0.5);
-  if (L.helmR >= 2 && L.helm !== 'crown') pRect(x, side === 'right' ? -18 : -19, c + 15, side === 'right' ? 38 : 38, 2.5, PUP.gold[0]);
+  rim(x, [-12, c - 13], [4, c - 20], 2.2, 'rgba(255,255,255,0.35)');
+  if (L.helm === 'crown') for (let i = -2; i <= 2; i++) { if (side === 'right' && i > 1) continue; pShape(x, () => pPoly(x, [[i * 6 - 3.5, c - 17], [i * 6, c - 30 + Math.abs(i) * 2], [i * 6 + 3.5, c - 17]]), PUP.gold, i * 6 + 1); }
+  else pShape(x, () => pPoly(x, [[-2.5, c - 22], [2.5, c - 22], [2.5, c - 6], [-2.5, c - 6]]), PUP.gold, 0.5);
+  if (L.helmR >= 2 && L.helm !== 'crown') pRect(x, -17, c + 13, 34, 2.5, PUP.gold[0]);
 }
 
 // The knight, drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1.
+// Heroic proportions: long legs, broad shoulders, a small head. Every layer of his kit is a piece.
 function drawKnight(x, view, t, L) {
-  const L1 = 30, L2 = 28, BOOT = 10, HIP = -(L1 + L2 + BOOT), ph = t * TAU;
-  // legs first, to find how far the body sits above the planted foot
+  const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU, side = view === 'right';
+  x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(side ? 4 : 0, 0, side ? 26 : 30, 6, 0, 0, TAU); x.fill(); // grounded
   let legs;
-  if (view === 'right') {
-    legs = [0, 1].map((k) => { // near leg, far leg half a cycle apart
-      const p = ph + k * Math.PI, a = 0.46 * Math.sin(p), bend = 0.12 + 0.8 * Math.max(0, Math.cos(p));
+  if (side) {
+    legs = [0, 1].map((k) => {
+      const p = ph + k * Math.PI, a = 0.44 * Math.sin(p), bend = 0.12 + 0.75 * Math.max(0, Math.cos(p));
       const hip = [k ? -3 : 3, HIP], knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
       return { k, hip, knee, ankle, bottom: ankle[1] + BOOT };
     });
   } else {
-    legs = [0, 1].map((k) => { // walking towards / away from you: a lifted knee rises and foreshortens
+    legs = [0, 1].map((k) => {
       const p = ph + k * Math.PI, lift = Math.max(0, Math.sin(p)), stride = Math.cos(p) * (view === 'down' ? 1 : -1);
-      const hip = [k ? 13 : -13, HIP], knee = [hip[0], hip[1] + L1 * (1 - 0.3 * lift) + stride * 1.2];
-      const ankle = [hip[0], knee[1] + L2 * (1 - 0.55 * lift) + stride * 1.3];
+      const hip = [k ? 12 : -12, HIP], knee = [hip[0], hip[1] + L1 * (1 - 0.28 * lift) + stride * 1.3];
+      const ankle = [hip[0], knee[1] + L2 * (1 - 0.5 * lift) + stride * 1.4];
       return { k, hip, knee, ankle, lift, bottom: ankle[1] + BOOT };
     });
   }
-  const drop = -Math.max(...legs.map((l) => l.bottom)); // the planted foot rests on the ground
+  const drop = -Math.max(...legs.map((l) => l.bottom));
   x.save(); x.translate(0, drop);
-  const H = HIP, S = HIP - 58; // hip and shoulder heights
-  const swing = Math.sin(ph); // arms swing against the legs
-  const T = L.torsoPal, shin = L.greaves || PUP.leather;
+  const H = HIP, S = HIP - 58, swing = Math.sin(ph), T = L.torsoPal, C = H - 74; // hips, shoulders, head centre
+  const plate = L.torso === 'plate';
 
   const leg = (l, f = 1) => {
-    pLimb(x, l.hip, l.knee, 20, 17, dk(T, f));
-    pLimb(x, l.knee, l.ankle, 16, 14, dk(shin, f));
+    const mid = [lerp(l.knee[0], l.ankle[0], 0.35), lerp(l.knee[1], l.ankle[1], 0.35)];
+    pLimb(x, l.hip, l.knee, 19, 16, dk(KP.trousers, f));
+    pLimb(x, l.knee, l.ankle, 15, 14, dk(KP.trousers, f));
+    pLimb(x, mid, l.ankle, 17, 16, dk(KP.boot, f)); // tall boots
+    pLimb(x, mid, [mid[0] + 0.1, mid[1] + 4], 19, 19, dk(KP.strap, f)); // the folded cuff
+    if (L.greaves) { pLimb(x, l.knee, [lerp(l.knee[0], l.ankle[0], 0.7), lerp(l.knee[1], l.ankle[1], 0.7)], 13, 11, dk(L.greaves, f)); rim(x, [l.knee[0] - 4, l.knee[1] + 2], [l.ankle[0] - 4, l.ankle[1] - 10], 1.5); }
     const [ax, ay] = l.ankle;
-    if (view === 'right') {
-      pShape(x, () => pPoly(x, [[ax - 9, ay - 7], [ax + 7, ay - 7], [ax + 19, ay + 4], [ax + 19, ay + BOOT], [ax - 10, ay + BOOT]]), dk(L.boots, f), ax + 5);
-      pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + 3, l.knee[1], 6, 7.5, 0, 0, TAU); }, dk(L.greaves || RPAL.metal[1], f), l.knee[0] + 4);
-    } else {
-      pShape(x, () => pPoly(x, [[ax - 10, ay - 8], [ax + 10, ay - 8], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(L.boots, f), ax + 3);
-      if (view === 'down') pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0], l.knee[1], 8, 7 + 2 * l.lift, 0, 0, TAU); }, L.greaves || RPAL.metal[1], l.knee[0] + 2);
-    }
+    if (side) pShape(x, () => pPoly(x, [[ax - 9, ay - 6], [ax + 8, ay - 6], [ax + 21, ay + 5], [ax + 21, ay + BOOT], [ax - 10, ay + BOOT]]), dk(KP.boot, f), ax + 6);
+    else pShape(x, () => pPoly(x, [[ax - 10, ay - 6], [ax + 10, ay - 6], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(KP.boot, f), ax + 3);
+    pRect(x, side ? ax - 10 : ax - 12, ay + BOOT - 3, side ? 31 : 24, 3, darken(KP.boot[1], 0.7 * f));
+    const kp = L.greaves || (plate ? T : null);
+    if (kp) pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + (side ? 3 : 0), l.knee[1], 7.5, 7 + (l.lift || 0) * 2, 0, 0, TAU); }, dk(kp, f), l.knee[0] + 2);
   };
-  const helm = (side) => { x.save(); x.translate(0, S - 22); x.scale(1.15, 1.15); pHelm(x, L, side, 0); x.restore(); };
   const chest = (pts, split) => {
     pShape(x, () => pPoly(x, pts), T, split);
-    if (L.torso === 'mail') { x.save(); pPoly(x, pts); x.clip(); x.fillStyle = 'rgba(30,34,40,0.35)'; for (let yy = S + 6; yy < H; yy += 5) for (let xx = -40; xx < 40; xx += 5) x.fillRect(xx + (yy % 10 ? 2.5 : 0), yy, 2, 2); x.restore(); }
-    if (L.torso === 'plate') pRect(x, pts[0][0] + 4, S + 8, (pts[1][0] - pts[0][0]) - 8, 3, 'rgba(255,255,255,0.35)');
+    if (L.torso === 'mail') { x.save(); pPoly(x, pts); x.clip(); x.fillStyle = 'rgba(20,24,30,0.35)'; for (let yy = S; yy < H; yy += 4) for (let xx = -40; xx < 40; xx += 4) x.fillRect(xx + (yy % 8 ? 2 : 0), yy, 1.6, 1.6); x.restore(); }
+    if (plate) { rim(x, [pts[0][0] + 6, S + 8], [pts[1][0] - 8, S + 8], 2.5, 'rgba(255,255,255,0.35)'); pLimb(x, [side ? 12 : 0, S + 10], [side ? 10 : 0, H - 18], 2, 2, [T[1], T[1]]); }
   };
-  const pauldrons = (both) => {
-    const pal = L.torso === 'plate' ? L.torsoPal : PUP.leather, hi = L.torso === 'plate' ? 'rgba(255,255,255,0.4)' : PUP.leatherHi;
-    if (both) { pShape(x, () => { x.beginPath(); x.ellipse(-29, S + 6, 16, 13, 0, 0, TAU); x.ellipse(29, S + 6, 16, 13, 0, 0, TAU); }, pal, 31); pRect(x, -41, S - 4, 22, 3, hi); pRect(x, 19, S - 4, 22, 3, hi); }
-    else { pShape(x, () => { x.beginPath(); x.ellipse(0, S + 6, 17, 13, 0, 0, TAU); }, pal, 4); pRect(x, -13, S - 4, 24, 3, hi); }
+  const skirt = (w0, w1, dx = 0) => {
+    pShape(x, () => pPoly(x, [[-w0 + dx, H - 14], [w0 + dx, H - 14], [w1 + dx + swing * 1.5, H + 26], [-w1 + dx + swing * 1.5, H + 26]]), T, dx + 5);
+    if (!side) pLimb(x, [0, H - 4], [swing * 1.5, H + 26], 2, 2, [T[1], T[1]]);
+  };
+  const tabard = (x0, x1, emblemAt) => {
+    pShape(x, () => pPoly(x, [[x0, H - 14], [x1, H - 14], [x1 + 1, H + 30], [(x0 + x1) / 2, H + 26], [x0 - 1, H + 30]]), L.cloth, (x0 + x1) / 2 + 3);
+    if (L.emblem && emblemAt) pShape(x, () => pPoly(x, [[emblemAt, H - 2], [emblemAt + 5, H + 6], [emblemAt, H + 15], [emblemAt - 5, H + 6]]), PUP.gold, emblemAt + 0.5);
+  };
+  const belt = (x0, w, buckleX) => { pRect(x, x0, H - 20, w, 8, KP.strap[0]); pRect(x, x0, H - 20, w, 2, KP.strapHi); pShape(x, () => pPoly(x, [[buckleX - 5, H - 21], [buckleX + 5, H - 21], [buckleX + 5, H - 11], [buckleX - 5, H - 11]]), RPAL.metal[1], buckleX + 1); pRect(x, buckleX - 2, H - 18, 4, 4, KP.strap[1]); };
+  const straps = (front) => { // leather straps crossing the chest
+    const a = front ? [-24, S + 6] : [-10, S + 6], b = front ? [18, H - 18] : [15, H - 18];
+    pLimb(x, a, b, 6, 6, KP.strap); rim(x, [a[0] + 1, a[1] - 1], [b[0] - 1, b[1] - 2], 1, 'rgba(255,200,140,0.25)');
+    if (front) { pLimb(x, [24, S + 6], [-18, H - 18], 6, 6, KP.strap); rivets(x, [[0, (S + H) / 2 - 6]], 2.4); }
+  };
+  const pauldron = (cx, cy, s) => { // two stacked plates, lit on top
+    const pal = plate ? T : PUP.leather;
+    const dome = (ox, oy, rx, ry) => () => { x.beginPath(); x.ellipse(ox, oy, rx, ry, 0, Math.PI, 0); x.lineTo(ox + rx, oy + 3); x.quadraticCurveTo(ox, oy + 6, ox - rx, oy + 3); x.closePath(); };
+    pShape(x, dome(cx + s * 2, cy + 12, 15, 8), dk(pal, 0.85), cx + 6); // lower plate
+    pShape(x, dome(cx, cy + 5, 18, 13), pal, cx + 6); // upper plate
+    rim(x, [cx - 13, cy - 2], [cx + 10, cy - 6], 2.4, plate ? 'rgba(255,255,255,0.42)' : 'rgba(255,200,140,0.38)');
+    pLimb(x, [cx - 17, cy + 7], [cx + 17, cy + 7], 1.4, 1.4, ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.25)']);
+    rivets(x, [[cx - 10, cy + 3], [cx, cy], [cx + 10, cy + 3]], 1.3);
+  };
+  const arm = (sh, el, hand, f = 1) => {
+    pLimb(x, sh, el, 15, 13, dk(T, f));
+    pLimb(x, el, hand, 13, 12, dk(PUP.leather, f));
+    const mid = [lerp(el[0], hand[0], 0.5), lerp(el[1], hand[1], 0.5)];
+    pLimb(x, mid, [mid[0] + 0.1, mid[1] + 2.5], 14, 14, dk(KP.strap, f));
+    pDot(x, hand[0], hand[1], 7, dk(KP.glove, f)[0]); pDot(x, hand[0] - 2, hand[1] - 2, 2.5, darken(KP.glove[0], 1.25 * f));
   };
 
-  if (view === 'right') {
-    const fs = [-2, S + 9], fe = at(fs, 21, 0.45 * swing), fh = at(fe, 19, 0.45 * swing + 0.6);
-    pLimb(x, fs, fe, 15, 13, dk(T, 0.72)); pLimb(x, fe, fh, 13, 12, dk(PUP.leather, 0.72));
-    pWeapon(x, L, fh, 1.15 + 0.2 * swing, 0.92); pDot(x, fh[0], fh[1], 7, darken(RPAL.metal[1][0], 0.75));
-    leg(legs[1], 0.72); leg(legs[0]);
-    chest([[-16, S + 2], [14, S + 2], [21, S + 22], [16, H - 8], [-15, H - 8]], 7);
-    pShape(x, () => pPoly(x, [[-4, S + 14], [18, S + 14], [20, H + 15], [-2, H + 15]]), L.cloth, 10);
-    pRect(x, -15, H - 16, 33, 7, PUP.leather[0]); pRect(x, 11, H - 17, 7, 9, PUP.gold[0]);
-    pauldrons(false);
-    helm('right');
-    const ns = [3, S + 9], ne = at(ns, 21, -0.2 * swing), nh = at(ne, 18, -0.2 * swing + 1.2);
-    pLimb(x, ns, ne, 15, 13, T); pLimb(x, ne, nh, 13, 12, PUP.leather);
-    pShield(x, L, nh[0] + 6, nh[1] + 2, 38, 62);
+  if (side) {
+    const fs = [-2, S + 10], fe = at(fs, 24, 0.45 * swing), fh = at(fe, 22, 0.45 * swing + 0.6);
+    arm(fs, fe, fh, 0.7); pWeapon(x, L, fh, 1.15 + 0.2 * swing, 0.85);
+    leg(legs[1], 0.7); leg(legs[0]);
+    skirt(14, 18, 1);
+    chest([[-15, S + 2], [12, S + 2], [19, S + 22], [15, H - 10], [-14, H - 10]], 6);
+    tabard(2, 18, 10); straps(false); belt(-15, 33, 12);
+    pauldron(1, S + 6, 1);
+    x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'right', 0); x.restore();
+    const ns = [3, S + 10], ne = at(ns, 24, -0.2 * swing), nh = at(ne, 21, -0.2 * swing + 1.2);
+    arm(ns, ne, nh);
+    pShield(x, L, nh[0] + 7, nh[1] + 2, 42, 72);
   } else if (view === 'down') {
     leg(legs[0]); leg(legs[1]);
-    chest([[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]], 7);
-    pShape(x, () => pPoly(x, [[-15, S + 14], [15, S + 14], [17, H + 16], [-17, H + 16]]), L.cloth, 3);
-    if (L.emblem) pShape(x, () => pPoly(x, [[0, S + 24], [6, S + 32], [0, S + 44], [-6, S + 32]]), PUP.gold, 0.5);
-    pRect(x, -25, H - 16, 50, 7, PUP.leather[0]); pRect(x, -5, H - 17, 10, 9, PUP.gold[0]);
-    const ss = [-32, S + 9], se = [-37, S + 32 + swing], sh = [-35, S + 52 + swing * 2.5];
-    pLimb(x, ss, se, 16, 14, T); pLimb(x, se, sh, 14, 13, PUP.leather);
-    pWeapon(x, L, [sh[0] - 1, sh[1] + 2], 0.2); pDot(x, sh[0], sh[1], 7.5, RPAL.metal[1][0]);
-    pauldrons(true);
-    pRect(x, -6, S - 6, 12, 8, PUP.visor);
-    helm('down');
-    pLimb(x, [32, S + 9], [36, S + 28], 16, 14, T);
-    pShield(x, L, 28, S + 44 - swing * 1.5, 48, 70);
-  } else { // up: seen from behind
-    pShield(x, L, -31, S + 42 - swing * 1.5, 46, 66, true);
+    skirt(20, 25); tabard(-10, 10, 0);
+    chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
+    straps(true); belt(-22, 44, 0);
+    const ss = [-30, S + 10], se = [-35, S + 36 + swing], sh = [-33, S + 58 + swing * 2.5];
+    arm(ss, se, sh); pWeapon(x, L, [sh[0] - 1, sh[1] + 2], 0.18);
+    pRect(x, -8, S - 6, 16, 9, KP.shadow);
+    pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
+    x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'down', 0); x.restore();
+    pLimb(x, [30, S + 10], [35, S + 32], 15, 13, T);
+    pShield(x, L, 31, S + 52 - swing * 1.5, 54, 82);
+  } else { // up: seen from behind, a cape over his back
+    pShield(x, L, -31, S + 48 - swing * 1.5, 52, 78, true);
     leg(legs[0]); leg(legs[1]);
-    chest([[-33, S + 2], [33, S + 2], [25, H - 8], [-25, H - 8]], 7);
-    pShape(x, () => pPoly(x, [[-28, S + 2], [28, S + 2], [32 + swing, H + 10], [-32 + swing, H + 10]]), L.cloth, 4);
-    for (const fx of [-12, 11]) pRect(x, fx + swing * 0.5, S + 18, 2.5, H - S - 12, L.cloth[1]);
-    const ss = [32, S + 9], se = [37, S + 32 + swing], sh = [35, S + 52 + swing * 2.5];
-    pWeapon(x, L, [sh[0] + 1, sh[1] + 2], -0.2);
-    pLimb(x, ss, se, 16, 14, T); pLimb(x, se, sh, 14, 13, PUP.leather); pDot(x, sh[0], sh[1], 7.5, RPAL.metal[1][0]);
-    pauldrons(true);
-    helm('up');
+    skirt(20, 25);
+    chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
+    pShape(x, () => pPoly(x, [[-25, S + 2], [25, S + 2], [30 + swing, H + 22], [16, H + 26], [0, H + 22], [-16, H + 26], [-30 + swing, H + 22]]), L.cloth, 6);
+    for (const fx of [-11, 10]) pLimb(x, [fx, S + 14], [fx + swing, H + 18], 2.5, 2.5, [L.cloth[1], L.cloth[1]]);
+    const ss = [30, S + 10], se = [35, S + 36 + swing], sh = [33, S + 58 + swing * 2.5];
+    pWeapon(x, L, [sh[0] + 1, sh[1] + 2], -0.18);
+    arm(ss, se, sh); arm([-30, S + 10], [-35, S + 32], [-33, S + 48]);
+    pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
+    x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'up', 0); x.restore();
   }
   x.restore();
 }
@@ -674,7 +741,7 @@ function vectorAtlas(draw) {
 function itemIcon(it, size) {
   const c = mk(size, size), x = c.getContext('2d'), L = heroLook({ [it.slot]: it });
   x.scale(size / 100, size / 100); x.translate(50, 50);
-  if (it.slot === 'helmet') { x.translate(0, -6); x.scale(1.45, 1.45); pHelm(x, L, 'down', 0); }
+  if (it.slot === 'helmet') { x.translate(0, -12); x.scale(1.35, 1.35); pHelm(x, L, 'down', 0); }
   else if (it.slot === 'armour') {
     pShape(x, () => pPoly(x, [[-30, -30], [30, -30], [24, 38], [-24, 38]]), L.torsoPal, 6);
     pShape(x, () => pPoly(x, [[-12, -20], [12, -20], [14, 42], [-14, 42]]), L.cloth, 2);
@@ -2570,7 +2637,7 @@ function drawPortrait(pc, S, glow) {
   const x = pc.getContext('2d'), W = pc.width, H = pc.height, c = S.cell, i = FRAME.down0;
   x.clearRect(0, 0, W, H);
   if (glow) { const g = x.createRadialGradient(W / 2, H * 0.55, 4, W / 2, H * 0.55, W * 0.6); g.addColorStop(0, 'rgba(79,195,255,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); }
-  const k = Math.min(W / (c * 0.6), H / (c * 0.8)), w = c * k;
+  const k = Math.min(W / (c * 0.72), H / (c * 0.98)), w = c * k; // the whole figure, horns and plume included
   x.drawImage(S.img, (i % ATLAS.cols) * c, Math.floor(i / ATLAS.cols) * c, c, c, (W - w) / 2, H - w + S.foot * k, w, w);
 }
 function lvKey(k) {

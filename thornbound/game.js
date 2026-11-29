@@ -2171,7 +2171,7 @@ let GEAR_SEL = null, gearFrom = 'pause';
 function openGear() { gearFrom = mode; mode = 'menu'; GEAR_SEL = null; renderGear(); show('gear'); }
 function closeGear() { mode = gearFrom; if (mode === 'pause') { renderPause(); show('pause'); } else show(null); }
 function gearTile(cls, it, label, sel, onClick) {
-  const b = document.createElement('button'); b.className = cls + (it ? '' : ' ' + (cls === 'slot' ? 'empty' : 'none')) + (sel ? ' sel' : '');
+  const b = document.createElement('button'); b.className = cls + (it ? '' : ' ' + (cls === 'gslot' ? 'empty' : 'none')) + (sel ? ' sel' : '');
   if (it) { b.style.borderColor = RARITY[it.r].color; b.appendChild(itemIcon(it, 128)); b.setAttribute('aria-label', it.name); b.onclick = onClick; }
   else { if (label) b.innerHTML = `<span class="lbl">${label}</span>`; b.setAttribute('aria-label', label ? `Empty ${label} slot` : 'Empty bag space'); b.tabIndex = -1; }
   return b;
@@ -2183,7 +2183,7 @@ function renderGear() {
     .map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join('');
   for (const [box, slots] of [['gearLeft', ['helmet', 'armour', 'boots']], ['gearRight', ['weapon', 'shield', 'trinket']]]) {
     const el = $(box); el.innerHTML = '';
-    for (const s of slots) el.appendChild(gearTile('slot', p.gear[s], SLOT_NAME[s], GEAR_SEL && GEAR_SEL.slot === s, () => { GEAR_SEL = { slot: s }; SFX.play('select'); renderGear(); }));
+    for (const s of slots) el.appendChild(gearTile('gslot', p.gear[s], SLOT_NAME[s], GEAR_SEL && GEAR_SEL.slot === s, () => { GEAR_SEL = { slot: s }; SFX.play('select'); renderGear(); }));
   }
   drawPortrait($('gearHero'), G.sheet, true);
   const bag = $('gearBag'); bag.innerHTML = '';

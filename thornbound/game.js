@@ -410,9 +410,10 @@ function pHelm(x, L, side, c) {
   if (L.helmR >= 2 && L.helm !== 'crown') pRect(x, -17, c + 13, 34, 2.5, PUP.gold[0]);
 }
 
-// The knight, drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1.
+// The knight, drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1,
+// `atk` his sword swing: 0 none, 1 raised to strike, 2 mid-slash (the legs keep walking either way).
 // Heroic proportions: long legs, broad shoulders, a small head. Every layer of his kit is a piece.
-function drawKnight(x, view, t, L) {
+function drawKnight(x, view, t, L, atk = 0) {
   const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU, side = view === 'right';
   x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(side ? 4 : 0, 0, side ? 26 : 30, 6, 0, 0, TAU); x.fill(); // grounded
   let legs;
@@ -485,9 +486,14 @@ function drawKnight(x, view, t, L) {
     pDot(x, hand[0], hand[1], 7, dk(KP.glove, f)[0]); pDot(x, hand[0] - 2, hand[1] - 2, 2.5, darken(KP.glove[0], 1.25 * f));
   };
 
+  const swoosh = (o, a0, a1, ccw) => { // the blade's trail through the slash
+    x.lineCap = 'round';
+    for (const [w, c] of [[14, 'rgba(255,255,255,0.14)'], [6, 'rgba(255,255,255,0.4)']]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.arc(o[0], o[1], 84, a0, a1, ccw); x.stroke(); }
+  };
   if (side) {
-    const fs = [-2, S + 10], fe = at(fs, 24, 0.45 * swing), fh = at(fe, 22, 0.45 * swing + 0.6);
-    arm(fs, fe, fh, 0.7); pWeapon(x, L, fh, 1.15 + 0.2 * swing, 0.85);
+    const fs = [-2, S + 10];
+    const fa = atk === 1 ? -2.4 : atk === 2 ? 1.25 : 0.45 * swing, fe = at(fs, 24, fa), fh = at(fe, 22, atk === 1 ? -2.9 : atk === 2 ? 1.45 : 0.45 * swing + 0.6);
+    arm(fs, fe, fh, 0.7); pWeapon(x, L, fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, 0.85);
     leg(legs[1], 0.7); leg(legs[0]);
     skirt(14, 18, 1);
     chest([[-15, S + 2], [12, S + 2], [19, S + 22], [15, H - 10], [-14, H - 10]], 6);
@@ -497,28 +503,36 @@ function drawKnight(x, view, t, L) {
     const ns = [3, S + 10], ne = at(ns, 24, -0.2 * swing), nh = at(ne, 21, -0.2 * swing + 1.2);
     arm(ns, ne, nh);
     pShield(x, L, nh[0] + 7, nh[1] + 2, 42, 72);
+    if (atk === 2) swoosh(fs, -2.3, 0.35, false);
   } else if (view === 'down') {
     leg(legs[0]); leg(legs[1]);
     skirt(20, 25); tabard(-10, 10, 0);
     chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
     straps(true); belt(-22, 44, 0);
-    const ss = [-30, S + 10], se = [-35, S + 36 + swing], sh = [-33, S + 58 + swing * 2.5];
-    arm(ss, se, sh); pWeapon(x, L, [sh[0] - 1, sh[1] + 2], 0.18);
+    const ss = [-30, S + 10];
+    const se = atk === 1 ? [-40, S - 6] : atk === 2 ? [-20, S + 30] : [-35, S + 36 + swing];
+    const sh = atk === 1 ? [-30, S - 26] : atk === 2 ? [-2, S + 44] : [-33, S + 58 + swing * 2.5];
+    const swordArm = () => { arm(ss, se, sh); pWeapon(x, L, [sh[0] - 1, sh[1] + 2], atk === 1 ? Math.PI - 0.35 : atk === 2 ? 0.8 : 0.18); };
+    if (atk !== 2) swordArm(); // the slash crosses in front of him, so it's drawn last
     pRect(x, -8, S - 6, 16, 9, KP.shadow);
     pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
     x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'down', 0); x.restore();
     pLimb(x, [30, S + 10], [35, S + 32], 15, 13, T);
     pShield(x, L, 31, S + 52 - swing * 1.5, 54, 82);
+    if (atk === 2) { swoosh(ss, -2.1, 0.7, false); swordArm(); }
   } else { // up: seen from behind, a cape over his back
     pShield(x, L, -31, S + 48 - swing * 1.5, 52, 78, true);
+    const ss = [30, S + 10];
+    const se = atk === 1 ? [40, S - 6] : atk === 2 ? [20, S + 30] : [35, S + 36 + swing];
+    const sh = atk === 1 ? [30, S - 26] : atk === 2 ? [2, S + 44] : [33, S + 58 + swing * 2.5];
+    if (atk === 2) { swoosh(ss, -1.0, 2.45, true); pWeapon(x, L, [sh[0] + 1, sh[1] + 2], -0.8); arm(ss, se, sh); } // in front of him: mostly hidden
     leg(legs[0]); leg(legs[1]);
     skirt(20, 25);
     chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
     pShape(x, () => pPoly(x, [[-25, S + 2], [25, S + 2], [30 + swing, H + 22], [16, H + 26], [0, H + 22], [-16, H + 26], [-30 + swing, H + 22]]), L.cloth, 6);
     for (const fx of [-11, 10]) pLimb(x, [fx, S + 14], [fx + swing, H + 18], 2.5, 2.5, [L.cloth[1], L.cloth[1]]);
-    const ss = [30, S + 10], se = [35, S + 36 + swing], sh = [33, S + 58 + swing * 2.5];
-    pWeapon(x, L, [sh[0] + 1, sh[1] + 2], -0.18);
-    arm(ss, se, sh); arm([-30, S + 10], [-35, S + 32], [-33, S + 48]);
+    if (atk !== 2) { pWeapon(x, L, [sh[0] + 1, sh[1] + 2], atk === 1 ? Math.PI + 0.35 : -0.18); arm(ss, se, sh); }
+    arm([-30, S + 10], [-35, S + 32], [-33, S + 48]);
     pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
     x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'up', 0); x.restore();
   }
@@ -762,7 +776,12 @@ function itemIcon(it, size) {
   }
   return c;
 }
-const heroSheet = (gear) => { const L = heroLook(gear); return makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnight(x, v, t, L))); };
+// the hero's sheet, plus the same frames with his sword raised (atk[0]) and mid-slash (atk[1])
+const heroSheet = (gear) => {
+  const L = heroLook(gear), S = makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnight(x, v, t, L)));
+  S.atk = [1, 2].map((a) => ({ ...S, img: vectorAtlas((x, v, t) => drawKnight(x, v, t, L, a)) }));
+  return S;
+};
 
 // hearts for the HUD (and, scaled up, the Thornheart itself), drawn as smooth shapes
 const HEARTS = {};
@@ -1088,7 +1107,7 @@ function makePlayer() {
     shotSpeed: HERO.shot, range: HERO.range, speed: HERO.speed, luck: upRank('fortune'), revive: upRank('secondwind'),
     block: 0, crit: 0, xpBonus: 0, gear: {}, bag: [],
     skills: {}, level: lv, xp: SAVE.hero.xp, crystals: 0, inv: 0, fireCd: 0, face: 'down', flip: false, anim: 0, kills: 0, vampKills: 0,
-    orbA: 0, orbHits: new Map(), stepT: 0, castT: 0 };
+    orbA: 0, orbHits: new Map(), stepT: 0, castT: 0, atkT: 0 };
   for (const it of Object.values(starterGear())) { p.gear[it.slot] = it; applyItem(p, it, 1); }
   return p;
 }
@@ -1787,7 +1806,7 @@ function playerShoot(ax, ay) {
   const base = Math.atan2(ay, ax), n = 1 + (p.skills.split || 0), spread = 0.17;
   for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * spread; fireTear(p.x + Math.cos(a) * 5, p.y - 8 + Math.sin(a) * 4, Math.cos(a), Math.sin(a)); }
   if (p.skills.rear) fireTear(p.x, p.y - 8, -Math.cos(base), -Math.sin(base));
-  p.castT = 0.16;
+  p.castT = 0.16; p.atkT = SWING;
   SFX.play('shoot');
 }
 function slashFx(x, y, ang, color, size = 14) { G.parts.push({ x, y, vx: 0, vy: 0, t: 0.16, max: 0.16, color, size, arc: ang, grav: 0 }); }
@@ -1914,6 +1933,7 @@ function updatePlayer(dt) {
   const p = G.player, room = G.room;
   if (p.inv > 0) p.inv -= dt;
   if (p.castT > 0) p.castT -= dt;
+  if (p.atkT > 0) p.atkT -= dt;
   const accel = 14;
   p.vx = lerp(p.vx, input.mx * p.speed, Math.min(1, accel * dt)); p.vy = lerp(p.vy, input.my * p.speed, Math.min(1, accel * dt));
   p.x += p.vx * dt; p.y += p.vy * dt;
@@ -2321,17 +2341,20 @@ function drawBullet(b) {
     ctx.fillStyle = '#fff'; ctx.fillRect(b.x - 1, b.y - 2, 2, 2);
   }
 }
+const SWING = 0.24; // seconds a sword swing shows after each shot
 function drawPlayer() {
   const p = G.player, S = G.sheet;
   if (p.hp <= 0 && !G.dying) return;
   if (p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0 && !G.dying) return;
   const moving = hyp(p.vx, p.vy) > 8;
-  // the casting pose only shows when standing still, so the legs keep walking while shooting
-  const [name, mirror] = poseFrame(S, p.face, p.flip, p.anim, moving, 0); // he keeps his stance when shooting
+  // every shot is a sword swing: raised, then the slash, drawn over the walk so his legs keep moving
+  const [name, mirror] = poseFrame(S, p.face, p.flip, p.anim, moving, 0);
+  const a = p.atkT > SWING - 0.07 ? 1 : p.atkT > 0 ? 2 : 0, SS = a && S.atk ? S.atk[a - 1] : S;
   const [bob, tilt] = stepMotion(p.anim, moving, S.kind);
+  const breathe = moving || a ? 0 : Math.sin(G.time * 2.4) * 0.5; // standing still, he still breathes
   ctx.save();
   if (G.dying) ctx.globalAlpha = clamp(G.dying / 1.4, 0, 1);
-  drawFrame(S, name, p.x, p.y + p.r * 0.6 + bob, mirror, 0, tilt);
+  drawFrame(SS, name, p.x, p.y + p.r * 0.6 + bob + breathe, mirror, 0, tilt);
   ctx.restore();
 }
 function drawEnemy(e) {

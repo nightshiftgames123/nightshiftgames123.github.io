@@ -98,6 +98,7 @@ function page(r) {
   <meta property="og:url" content="${url}" />
   <meta property="og:image" content="${photo}" />
   <meta name="twitter:card" content="summary_large_image" />
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "2c40f02a403c4614aaee7db3bd4ba92a"}'></script>
   <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
   <script>
     // People who already use SafePlate on this device go straight to the recipe in the app.

@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#c2410c" />
   <meta name="description" content="Common recipes rewritten for your food allergies, with ingredient swaps, a label checker and an AI chef. English and Arabic." />
+  <!-- Cloudflare Web Analytics: anonymous visit counts, no cookies, nothing you type or choose in the app. -->
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "2c40f02a403c4614aaee7db3bd4ba92a"}'></script>
   <!-- Link previews (Facebook, WhatsApp, X and others). -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SafePlate" />
@@ -2218,6 +2220,7 @@
     });
   }
   function finishTour() {
+    if (!welcome.replay) track(welcome.i === TOUR - 1 ? 'tour-done' : 'tour-skip');
     store('safeplate_tour_done', '1');
     if (welcome.replay) { welcomeEl.hidden = true; welcomeEl.innerHTML = ''; document.body.style.overflow = ''; return; }
     welcome.step = people.length ? 'who' : 'name';
@@ -2297,6 +2300,7 @@
     if ((el = document.getElementById('w-start'))) el.addEventListener('click', function () {
       var np = { id: 'p' + Date.now(), name: w.name, a: w.a.filter(function (id) { return A[id]; }) };
       people.push(np); curId = np.id; savePeople(); closeWelcome();
+      track(people.length === 1 ? 'setup-done' : 'person-added');
     });
     if ((el = welcomeEl.querySelector('.who'))) el.addEventListener('click', function (e) {
       var b = e.target.closest('[data-w]'); if (!b) return;
@@ -2479,6 +2483,7 @@
       '<div class="row"><button class="btn ai" id="ask-recipe">' + t('askAboutRecipe') + '</button>' +
         '<button class="btn ghost" id="share-recipe">' + t('shareRecipe') + '</button></div>';
     document.getElementById('share-recipe').addEventListener('click', function () {
+      track('share');
       var btn = this, url = recipeLink(r), title = L(r, 't');
       function copied() {
         btn.textContent = t('linkCopied');
@@ -2961,6 +2966,7 @@
 
   function scanImage(file) {
     if (!file) return;
+    trackOnce('scan-photo');
     if (!aiReady()) { lastScan = { needKey: true }; drawScan(); return; }
     var job = lastScan = { busy: true };
     drawScan();
@@ -3199,6 +3205,7 @@
   window.addEventListener('hashchange', function () { if (!bc.done) closeBarcode(); });
 
   function lookupBarcode(code) {
+    trackOnce('barcode');
     var job = lastScan = { busy: true, source: 'off', code: code };
     drawScan();
     fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=' + OFF_FIELDS)
@@ -3407,6 +3414,7 @@
   }
 
   function renderCard() {
+    trackOnce('card');
     var cfg = cardCfg();
     view.innerHTML =
       '<h2>' + t('cardTitle') + '</h2>' +
@@ -3475,6 +3483,7 @@
   function send(text) {
     text = (text || '').trim();
     if (!text || aiBusy) return;
+    trackOnce('ai-chat');
     if (!aiReady()) {
       drawChat(); showAiError(t('aiNeedKey'));
       var ki = document.getElementById('key-input'); if (ki) ki.focus();
@@ -3643,6 +3652,35 @@
   renderChrome();
   route();
   openWelcome();
+  // ---------------------------------------------------------------------------
+  // Anonymous event counts, as in Nasma AI: each event shows in Cloudflare Web Analytics as a visit
+  // to t/<event>.html. Nothing typed or chosen in the app (names, allergies, photos, chats) is sent.
+  // ---------------------------------------------------------------------------
+  var SRCS = ['facebook', 'whatsapp', 'instagram', 'telegram', 'x', 'tiktok', 'pinterest', 'reddit', 'linkedin', 'qr', 'email', 'site'];
+  function track(ev) {
+    if (!navigator.onLine || location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) return;
+    var f = document.createElement('iframe');
+    f.src = 't/' + ev + '.html'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.title = '';
+    f.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f); setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 20000);
+  }
+  function trackOnce(ev) {
+    try { if (sessionStorage.getItem('safeplate_t_' + ev)) return; sessionStorage.setItem('safeplate_t_' + ev, '1'); } catch (e) {}
+    track(ev);
+  }
+  function countInstall() { if (load('safeplate_install_counted')) return; store('safeplate_install_counted', '1'); track('install'); }
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      if (isAr()) trackOnce('arabic');
+      if (isStandalone()) { trackOnce('app-open'); countInstall(); }
+      var m = location.search.match(/[?&]src=([a-z]+)/i), src = m && m[1].toLowerCase();
+      if (src && SRCS.indexOf(src) !== -1) trackOnce('src-' + src);
+      if (location.hash && TABS.indexOf(location.hash.slice(1)) === -1 && BY_SLUG[location.hash.slice(1)]) trackOnce('opened-recipe-link');
+    }, 1500);
+  });
+  window.addEventListener('appinstalled', countInstall);
+  ['kofi-go', 'support-link'].forEach(function (id) { document.getElementById(id).addEventListener('click', function () { track('kofi-click'); }); });
+
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   </script>
 </body>

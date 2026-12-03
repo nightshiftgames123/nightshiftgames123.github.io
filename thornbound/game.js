@@ -561,62 +561,126 @@ function drawKnight(x, view, t, L, atk = 0) {
   }
   x.restore();
 }
-// ---- painted knight parts (side view), pinned onto the same skeleton as the drawn knight.
-// rect: where the piece sits in assets/knight-side.webp (from build_assets.py); a/b: the piece's two
-// joints in its own pixels (top joint, bottom joint), or one anchor; sx squashes stand-in pieces.
+// ---- the painted knight: parts painted with an image model (front, side and back sets), pinned
+// onto the same skeleton as the drawn knight, so the code still does all the moving.
+// rect: where the piece sits in its strip (from build_assets.py); a/b: the piece's two joints in its
+// own pixels (top, bottom), or one anchor `a` with a height `h`; k: overlap past the joints;
+// sx: -1 mirrors a piece painted facing the other way.
 const PAINTED = {
-  helmet: { rect: [0, 0, 106, 143], a: [46, 136], h: 46 },
-  torso: { rect: [108, 0, 187, 583], a: [70, 60], b: [70, 300], k: 1 }, // neck to belt; the armhole sits at the shoulder
-  cape: { rect: [297, 0, 257, 572], a: [83, 12], h: 124, sx: -1 }, // painted flowing right: mirrored to trail behind
-  upperarm: { rect: [556, 0, 75, 137], a: [37, 10], b: [37, 128], k: 1.25 },
-  forearm: { rect: [633, 0, 83, 199], a: [36, 10], b: [44, 168], k: 1.25 },
-  thigh: { rect: [718, 0, 90, 202], a: [45, 10], b: [45, 192], k: 1.22 },
-  shin: { rect: [810, 0, 76, 181], a: [38, 10], b: [38, 172], k: 1.12 },
-  boot: { rect: [888, 0, 117, 143], a: [42, 96], h: 34 },
-  sword: { rect: [1007, 0, 65, 263], a: [32, 34], h: 74 },
-  shield: { rect: [1074, 0, 137, 217], a: [68, 102], h: 74 },
+  right: { img: 'knightSide', parts: {
+    helmet: { rect: [0, 0, 106, 143], a: [46, 136], h: 46 },
+    torso: { rect: [108, 0, 187, 583], a: [70, 60], b: [70, 300], k: 1 }, // neck to belt; the armhole sits at the shoulder
+    cape: { rect: [297, 0, 257, 572], a: [83, 12], h: 124, sx: -1 }, // painted flowing right: mirrored to trail behind
+    upperarm: { rect: [556, 0, 75, 137], a: [37, 10], b: [37, 128], k: 1.25 },
+    forearm: { rect: [633, 0, 83, 199], a: [36, 10], b: [44, 168], k: 1.25 },
+    thigh: { rect: [718, 0, 90, 202], a: [45, 10], b: [45, 192], k: 1.22 },
+    shin: { rect: [810, 0, 76, 181], a: [38, 10], b: [38, 172], k: 1.12 },
+    boot: { rect: [888, 0, 117, 143], a: [42, 96], h: 34 },
+    sword: { rect: [1007, 0, 65, 263], a: [32, 34], h: 74 },
+    shield: { rect: [1074, 0, 137, 217], a: [68, 102], h: 74 },
+  } },
+  down: { img: 'knightFront', parts: {
+    helmet: { rect: [0, 0, 95, 138], a: [47, 126], h: 44 },
+    torso: { rect: [97, 0, 219, 310], a: [110, 28], b: [110, 165], k: 1 },
+    cape: { rect: [318, 0, 150, 244], a: [75, 6], h: 104 },
+    upperarm: { rect: [470, 0, 55, 99], a: [27, 6], b: [27, 92], k: 1.25 },
+    forearm: { rect: [527, 0, 76, 165], a: [40, 6], b: [40, 128], k: 1.3 },
+    thigh: { rect: [605, 0, 65, 124], a: [32, 6], b: [32, 118], k: 1.2 },
+    shin: { rect: [672, 0, 56, 154], a: [28, 6], b: [28, 146], k: 1.1 },
+    boot: { rect: [730, 0, 106, 109], a: [30, 72], h: 30 },
+    sword: { rect: [838, 0, 61, 202], a: [30, 28], h: 70 },
+    shield: { rect: [901, 0, 125, 188], a: [62, 90], h: 82 },
+  } },
+  up: { img: 'knightBack', parts: {
+    helmet: { rect: [0, 0, 108, 148], a: [54, 140], h: 46 },
+    torso: { rect: [110, 0, 206, 200], a: [102, 27], b: [102, 160], k: 1 },
+    cape: { rect: [318, 0, 166, 275], a: [83, 6], h: 112 },
+    upperarm: { rect: [486, 0, 53, 103], a: [26, 5], b: [26, 98], k: 1.25 },
+    forearm: { rect: [541, 0, 66, 164], a: [30, 5], b: [30, 140], k: 1.3 },
+    thigh: { rect: [609, 0, 76, 122], a: [38, 5], b: [38, 116], k: 1.2 },
+    shin: { rect: [687, 0, 60, 142], a: [30, 5], b: [30, 136], k: 1.1 },
+    boot: { rect: [749, 0, 60, 142], a: [30, 95], h: 40 },
+    sword: { rect: [811, 0, 59, 209], a: [29, 28], h: 70 },
+    shield: { rect: [872, 0, 128, 189], a: [64, 90], h: 78 },
+  } },
 };
-// draw one piece: its anchor `a` at `pos`, turned by `ang` (0 = pointing down, + = towards +x).
-// Limbs pass two points and are scaled to span them (k: overlap past the joints).
-function paintPiece(x, name, pos, ang, size, dark = 0) {
-  const P = PAINTED[name], [rx, ry, rw, rh] = P.rect, img = IMG.knightSide;
+const paintedReady = () => ['knightSide', 'knightFront', 'knightBack'].every((k) => IMG[k]);
+const PAINT_TMP = mk(1600, 1200);
+// draw one piece of view V: its anchor at `pos`, turned by `ang` (0 = pointing down, + = towards +x),
+// scaled to `size` (the length between its joints, or its height). dark shades far-side pieces.
+function paintPiece(x, V, name, pos, ang, size, dark = 0, flip = 1) {
+  const P = PAINTED[V].parts[name], [rx, ry, rw, rh] = P.rect, img = IMG[PAINTED[V].img];
   const sc = size / (P.b ? Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]) : rh);
-  const draw = (c) => { c.save(); c.translate(pos[0], pos[1]); c.rotate(-ang); c.scale(sc * (P.sx || 1), sc); c.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); c.restore(); };
+  const draw = (c) => { c.save(); c.translate(pos[0], pos[1]); c.rotate(-ang); c.scale(sc * (P.sx || 1) * flip, sc); c.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); c.restore(); };
   if (!dark) return draw(x);
-  // far-side pieces are darker: draw into a scratch canvas and shade only the piece's pixels
-  const t = PAINT_TMP, tx = t.getContext('2d'), m = x.getTransform();
+  const t = PAINT_TMP, tx = t.getContext('2d'), m = x.getTransform(); // shade only the piece's own pixels
   tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, t.width, t.height); tx.setTransform(m); draw(tx);
   tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = `rgba(8,6,10,${dark})`; tx.fillRect(0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-over';
   x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, 0, 0); x.restore();
 }
-const PAINT_TMP = mk(1600, 1200);
-const limbAng = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
-const limb = (x, name, a, b, dark) => paintPiece(x, name, a, limbAng(a, b), Math.hypot(b[0] - a[0], b[1] - a[1]) * PAINTED[name].k, dark);
-// the painted knight from the side, feet at (0, 0), on the drawn knight's skeleton and timing
-function drawKnightPainted(x, t, atk = 0) {
-  const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU;
-  x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(4, 0, 26, 6, 0, 0, TAU); x.fill();
+// the painted knight, feet at (0, 0): view down / up / right, walk phase t, sword swing atk (as drawKnight)
+function drawKnightPainted(x, view, t, atk = 0) {
+  const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU, side = view === 'right', V = view;
+  const part = (name) => PAINTED[V].parts[name];
+  const piece = (name, pos, ang, size, dark, flip) => paintPiece(x, V, name, pos, ang, size ?? part(name).h, dark, flip);
+  const limb = (name, a, b, dark) => paintPiece(x, V, name, a, Math.atan2(b[0] - a[0], b[1] - a[1]), Math.hypot(b[0] - a[0], b[1] - a[1]) * part(name).k, dark);
+  x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(side ? 4 : 0, 0, side ? 26 : 30, 6, 0, 0, TAU); x.fill();
   const legs = [0, 1].map((k) => {
-    const p = ph + k * Math.PI, a = 0.44 * Math.sin(p), bend = 0.12 + 0.75 * Math.max(0, Math.cos(p));
-    const hip = [k ? -3 : 3, HIP], knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
-    return { hip, knee, ankle, shinA: a - bend, bottom: ankle[1] + BOOT };
+    const p = ph + k * Math.PI;
+    if (side) {
+      const a = 0.44 * Math.sin(p), bend = 0.12 + 0.75 * Math.max(0, Math.cos(p)), hip = [k ? -3 : 3, HIP], knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
+      return { k, hip, knee, ankle, shinA: a - bend, bottom: ankle[1] + BOOT };
+    }
+    const lift = Math.max(0, Math.sin(p)), stride = Math.cos(p) * (view === 'down' ? 1 : -1), hip = [k ? 12 : -12, HIP];
+    const knee = [hip[0], hip[1] + L1 * (1 - 0.28 * lift) + stride * 1.3], ankle = [hip[0], knee[1] + L2 * (1 - 0.5 * lift) + stride * 1.4];
+    return { k, hip, knee, ankle, shinA: 0, bottom: ankle[1] + BOOT };
   });
   x.save(); x.translate(0, -Math.max(...legs.map((l) => l.bottom)));
-  const H = HIP, S = HIP - 58, swing = Math.sin(ph), fl = Math.sin(ph * 2) * 0.06;
-  const leg = (l, dark) => { limb(x, 'thigh', l.hip, l.knee, dark); limb(x, 'shin', l.knee, l.ankle, dark); paintPiece(x, 'boot', l.ankle, l.shinA * 0.6, PAINTED.boot.h, dark); };
-  paintPiece(x, 'cape', [-5, S - 2], 0.06 + fl, PAINTED.cape.h); // streaming behind him
-  // far arm with the sword (the swing works as on the drawn knight)
-  const fs = [-2, S + 10], fa = atk === 1 ? -2.4 : atk === 2 ? 1.25 : 0.45 * swing;
-  const fe = at(fs, 24, fa), fh = at(fe, 22, atk === 1 ? -2.9 : atk === 2 ? 1.45 : 0.45 * swing + 0.6);
-  paintPiece(x, 'sword', fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, PAINTED.sword.h, 0.2);
-  limb(x, 'upperarm', fs, fe, 0.4); limb(x, 'forearm', fe, fh, 0.4);
-  leg(legs[1], 0.4); leg(legs[0], 0);
-  limb(x, 'torso', [1, S - 4], [2, H - 14]);
-  paintPiece(x, 'helmet', [2, S - 2], 0, PAINTED.helmet.h);
-  const ns = [3, S + 10], ne = at(ns, 24, -0.2 * swing), nh = at(ne, 21, -0.2 * swing + 1.2);
-  limb(x, 'upperarm', ns, ne); limb(x, 'forearm', ne, nh);
-  paintPiece(x, 'shield', [nh[0] + 8, nh[1] + 2], 0, PAINTED.shield.h);
-  if (atk === 2) { x.lineCap = 'round'; for (const [w, c] of [[14, 'rgba(255,255,255,0.14)'], [6, 'rgba(255,255,255,0.4)']]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.arc(fs[0], fs[1], 84, -2.3, 0.35); x.stroke(); } }
+  const H = HIP, S = HIP - 58, swing = Math.sin(ph);
+  const leg = (l, dark = 0) => {
+    limb('thigh', l.hip, l.knee, dark); limb('shin', l.knee, l.ankle, dark);
+    piece('boot', [l.ankle[0], l.ankle[1] + (side ? 0 : 4)], l.shinA * 0.6, undefined, dark, !side && l.k === 0 ? -1 : 1); // front: toes point outward
+  };
+  const swoosh = (o, a0, a1, ccw) => { x.lineCap = 'round'; for (const [w, c] of [[14, 'rgba(255,255,255,0.14)'], [6, 'rgba(255,255,255,0.4)']]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.arc(o[0], o[1], 84, a0, a1, ccw); x.stroke(); } };
+  if (side) {
+    piece('cape', [-5, S - 2], 0.06 + Math.sin(ph * 2) * 0.06);
+    const fs = [-2, S + 10], fa = atk === 1 ? -2.4 : atk === 2 ? 1.25 : 0.45 * swing;
+    const fe = at(fs, 24, fa), fh = at(fe, 22, atk === 1 ? -2.9 : atk === 2 ? 1.45 : 0.45 * swing + 0.6);
+    piece('sword', fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, undefined, 0.2);
+    limb('upperarm', fs, fe, 0.4); limb('forearm', fe, fh, 0.4);
+    leg(legs[1], 0.4); leg(legs[0]);
+    limb('torso', [1, S - 4], [2, H - 14]);
+    piece('helmet', [2, S - 2], 0);
+    const ns = [3, S + 10], ne = at(ns, 24, -0.2 * swing), nh = at(ne, 21, -0.2 * swing + 1.2);
+    limb('upperarm', ns, ne); limb('forearm', ne, nh);
+    piece('shield', [nh[0] + 8, nh[1] + 2], 0);
+    if (atk === 2) swoosh(fs, -2.3, 0.35, false);
+  } else if (view === 'down') {
+    piece('cape', [0, S + 2], swing * 0.02); // behind him
+    leg(legs[0]); leg(legs[1]);
+    limb('torso', [0, S - 4], [0, H - 16]);
+    const ss = [-30, S + 10];
+    const se = atk === 1 ? [-40, S - 6] : atk === 2 ? [-20, S + 30] : [-35, S + 36 + swing];
+    const sh = atk === 1 ? [-30, S - 26] : atk === 2 ? [-2, S + 44] : [-33, S + 58 + swing * 2.5];
+    const swordArm = () => { piece('sword', [sh[0] - 1, sh[1] + 2], atk === 1 ? Math.PI - 0.35 : atk === 2 ? 0.8 : 0.18); limb('upperarm', ss, se); limb('forearm', se, sh); };
+    if (atk !== 2) swordArm();
+    piece('helmet', [0, S - 2], 0);
+    limb('upperarm', [30, S + 10], [34, S + 34]);
+    piece('shield', [31, S + 52 - swing * 1.5], 0);
+    if (atk === 2) { swoosh(ss, -2.1, 0.7, false); swordArm(); }
+  } else { // seen from behind: the shield and the slash are in front of him, so mostly hidden
+    const ss = [30, S + 10];
+    const se = atk === 1 ? [40, S - 6] : atk === 2 ? [20, S + 30] : [35, S + 36 + swing];
+    const sh = atk === 1 ? [30, S - 26] : atk === 2 ? [2, S + 44] : [33, S + 58 + swing * 2.5];
+    piece('shield', [-31, S + 48 - swing * 1.5], 0);
+    if (atk === 2) { swoosh(ss, -1.0, 2.45, true); piece('sword', [sh[0] + 1, sh[1] + 2], -0.8); }
+    leg(legs[0]); leg(legs[1]);
+    limb('torso', [0, S - 4], [0, H - 16]);
+    piece('cape', [0, S + 2], swing * 0.02);
+    if (atk !== 2) { piece('sword', [sh[0] + 1, sh[1] + 2], atk === 1 ? Math.PI + 0.35 : -0.18); limb('upperarm', ss, se); limb('forearm', se, sh); }
+    limb('upperarm', [-30, S + 10], [-35, S + 32]); limb('forearm', [-35, S + 32], [-33, S + 48]);
+    piece('helmet', [0, S - 2], 0);
+  }
   x.restore();
 }
 
@@ -859,7 +923,17 @@ function itemIcon(it, size) {
   return c;
 }
 // the hero's sheet, plus the same frames with his sword raised (atk[0]) and mid-slash (atk[1])
+// When the painted parts are loaded the hero is the painted knight (one look, built once);
+// otherwise he is drawn in code and his gear shows on him.
+let PAINTED_SHEET = null;
 const heroSheet = (gear) => {
+  if (paintedReady()) {
+    if (!PAINTED_SHEET) {
+      PAINTED_SHEET = makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnightPainted(x, v, t)));
+      PAINTED_SHEET.atk = [1, 2].map((a) => ({ ...PAINTED_SHEET, img: vectorAtlas((x, v, t) => drawKnightPainted(x, v, t, a)) }));
+    }
+    return PAINTED_SHEET;
+  }
   const L = heroLook(gear), S = makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnight(x, v, t, L)));
   S.atk = [1, 2].map((a) => ({ ...S, img: vectorAtlas((x, v, t) => drawKnight(x, v, t, L, a)) }));
   return S;
@@ -2801,7 +2875,7 @@ function demoRoom() { newRun(); G.banner = null; G.ended = true; }
 
 async function boot() {
   await Promise.all([
-    loadImg('c16', 'assets/crystal32.webp'), loadImg('knightSide', 'assets/knight-side.webp'), loadImg('c32', 'assets/crystal64.webp'),
+    loadImg('c16', 'assets/crystal32.webp'), loadImg('knightSide', 'assets/knight-side.webp'), loadImg('knightFront', 'assets/knight-front.webp'), loadImg('knightBack', 'assets/knight-back.webp'), loadImg('c32', 'assets/crystal64.webp'),
   ]);
   try { await Promise.all(['700 12px "Cinzel"', '400 12px "Alegreya Sans"', '700 12px "Alegreya Sans"'].map((f) => document.fonts.load(f))); } catch (e) {}
   const BOSS = 0.42; // bosses draw larger
@@ -2839,7 +2913,7 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
   },
   // the side view taken apart into the pieces the skeleton moves, laid out on a grid (reference for painted parts)
   // the painted side-view knight (test): one frame at walk phase t, sword swing atk
-  paintedArt: (t = 0, atk = 0, scale = 3) => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(70, 240); drawKnightPainted(x, t, atk); return c; },
+  paintedArt: (t = 0, atk = 0, scale = 3, view = 'right') => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(75, 240); if (view === 'left') { x.scale(-1, 1); view = 'right'; } drawKnightPainted(x, view, t, atk); return c; },
   heroParts: (gear = {}, scale = 4, view = 'right', cell = 120) => {
     const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
     const L = heroLook(g), T = L.torsoPal, cols = 5, c = mk(cols * cell * scale, 2 * cell * scale), x = c.getContext('2d');

@@ -270,14 +270,17 @@ def cut_pieces(img, names):
     objs = [(i, sl) for i, sl in objs if (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) > 4000]
     mid = img.height / 2
     objs.sort(key=lambda o: ((o[1][0].start + o[1][0].stop) / 2 > mid if len(names) > 2 else 0, o[1][1].start))
-    # a firm edge: faint pixels near the grey are dropped, and edge colour is un-blended from the grey
+    # a firm edge: faint pixels near the grey are dropped, and edge colour is un-blended from the grey.
+    # Inside a piece everything is solid, so light highlights on the metal don't turn see-through.
     alpha = np.clip((diff - 18) / 26, 0, 1)
     alpha = np.minimum(alpha, ndimage.grey_erosion(alpha, size=(3, 3)) * 0.5 + alpha * 0.5)
-    rgb = np.where(alpha[..., None] > 0, (a - bg * (1 - alpha[..., None])) / np.maximum(alpha[..., None], 1e-3), 0)
-    rgba = np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8)
+    solid = ndimage.binary_erosion(ndimage.binary_fill_holes(ndimage.binary_closing(diff > 18, iterations=3)), iterations=3)
+    filled = np.maximum(alpha, solid.astype(np.float32))  # torn cloth keeps its holes: only metal pieces are filled
     out = []
     for (i, sl), part in zip(objs, names):
-        crop = rgba[sl].copy(); crop[..., 3] = np.where(lab[sl] == i, crop[..., 3], 0)
+        al = (alpha if part == 'cape' else filled)[sl]
+        rgb = np.where(al[..., None] > 0, (a[sl] - bg * (1 - al[..., None])) / np.maximum(al[..., None], 1e-3), 0)
+        crop = np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8); crop[..., 3] = np.where(lab[sl] == i, crop[..., 3], 0)
         out.append((part, Image.fromarray(crop, 'RGBA')))
     return out
 
@@ -286,8 +289,16 @@ def cut_pieces(img, names):
 PART_FIXES = {'knight-side': ['torso', 'cape']}
 
 
+# sheets painted lighter than the rest are toned down to match (multiplies the colour)
+PART_TONE = {'knight-back': 0.68}
+
+
 def painted_parts(name='knight-side'):
     pieces = dict(cut_pieces(Image.open(f'{SRC}/{name}-parts.jpg').convert('RGB'), PARTS))
+    if name in PART_TONE:
+        for k, p in pieces.items():
+            a = np.asarray(p).astype(np.float32); a[..., :3] *= PART_TONE[name]
+            pieces[k] = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
     if name in PART_FIXES and os.path.exists(f'{SRC}/{name}-parts-fix.jpg'):
         pieces.update(cut_pieces(Image.open(f'{SRC}/{name}-parts-fix.jpg').convert('RGB'), PART_FIXES[name]))
     pieces = [(n, p.resize((round(p.width * PART_SCALE), round(p.height * PART_SCALE)), Image.LANCZOS)) for n, p in ((n, pieces[n]) for n in PARTS)]
@@ -303,7 +314,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
     # characters and monsters are drawn in code now; painted knight parts and the crystal come from pictures
-    meta['knight-side'] = painted_parts('knight-side')
+    for view in ('side', 'front', 'back'):
+        meta[f'knight-{view}'] = painted_parts(f'knight-{view}')
     crystal = cutout(Image.open(f'{SRC}/crystal.jpg')).crop((110, 120, 920, 900))
     for s in (32, 64, 160):
         crystal.convert('RGBa').resize((s, s), Image.LANCZOS).convert('RGBA').save(f'{OUT}/crystal{s}.webp', quality=90, method=6)

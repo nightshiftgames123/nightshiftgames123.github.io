@@ -2769,5 +2769,13 @@ boot();
 window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE, startGame, gainXp: (n) => gainXp(n),
   goto: (type) => { const r = [...G.map.values()].find((q) => q.type === type); enterRoom(r, null); }, upgrade: applyUpgrade,
   setFloor: (f) => { G.floor = f; genFloor(); enterRoom(G.start, null); }, layouts: LAYOUTS,
-  loot: (min = 0, dx = 24) => dropGear(rollItem(G.floor, 0, min), G.player.x + dx, G.player.y), rollItem, equip, sheets: SHEETS };
+  loot: (min = 0, dx = 24) => dropGear(rollItem(G.floor, 0, min), G.player.x + dx, G.player.y), rollItem, equip, sheets: SHEETS,
+  // the hero drawn large in a given gear set, for exporting reference art: gear = { slot: [base, rarity] }
+  heroArt: (view, gear = {}, scale = 4, atk = 0) => {
+    const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
+    const c = mk(150 * scale, 260 * scale), x = c.getContext('2d');
+    x.scale(scale, scale); x.translate(75, 240);
+    if (view === 'left') { x.scale(-1, 1); view = 'right'; }
+    drawKnight(x, view, 0, heroLook(g), atk); return c;
+  } };
 })();

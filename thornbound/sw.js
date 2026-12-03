@@ -1,5 +1,5 @@
 // Offline cache for Thornbound. Bump VERSION whenever any cached file changes.
-const VERSION = 'thornbound-v21';
+const VERSION = 'thornbound-v22';
 const ASSETS = ['./', './index.html', './game.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   './assets/crystal32.webp', './assets/crystal64.webp', './assets/crystal160.webp'];
 

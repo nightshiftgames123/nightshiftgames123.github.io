@@ -236,18 +236,19 @@ const LIGHT = glowSprite(64, 'rgba(255,255,255,1)');
 // weapon, shield), coloured by rarity. He's drawn into an atlas with the same frames as the sprite
 // sheets (6 walk frames per direction, then A1-A3 / B1-B3), redrawn whenever his gear changes.
 const PUP = {
-  visor: '#23262c', leather: ['#8b5a33', '#6a4224'], leatherHi: '#b07a46', wood: ['#7a5232', '#5f3f26'], gold: ['#e0aa45', '#b8862e'],
+  visor: '#23262c', leather: ['#4e3322', '#3a2619'], leatherHi: '#7a5236', wood: ['#4a3424', '#382719'], gold: ['#e0aa45', '#b8862e'],
   skin: ['#e2b48c', '#c49470'], beard: ['#7a4e2c', '#5e3a20'], haft: ['#6e4a2c', '#553820'],
 };
 // per rarity (common, rare, epic, legendary): metal, tabard cloth, boots, shield face, blade, gem
-const RPAL = {
-  metal: [['#7d858a', '#61686d'], ['#8e9aa3', '#6c7780'], ['#5d6670', '#474e57'], ['#e0aa45', '#b8862e']],
-  cloth: [['#8a6a48', '#6e5338'], ['#3f6a4a', '#2f5038'], ['#5a4a9a', '#45397a'], ['#9a2a2a', '#7a1f1f']],
-  boot: [['#6b4a2c', '#523720'], ['#4a3524', '#36261a'], ['#3a3f52', '#2b2f3e'], ['#5a2424', '#431a1a']],
-  face: [PUP.wood, ['#7a2a26', '#5e1f1c'], ['#2c3f7a', '#21305e'], ['#3a1414', '#2a0e0e']],
-  blade: [['#9a8a78', '#7a6a5a'], ['#b4bec6', '#8e9aa3'], ['#a9c4e0', '#7f9bb8'], ['#ffd27a', '#d8a64a']],
+const RPAL = { // blackened kit: rarity shows in the trims, the eyes and the emblems
+  metal: [['#5c5753', '#46423e'], ['#4c535c', '#383d44'], ['#3f3c52', '#2d2b3c'], ['#2f2a26', '#1f1c19']],
+  cloth: [['#4a3e34', '#382e27'], ['#5a1c1e', '#441517'], ['#3a2a5a', '#2b1f44'], ['#1e1a18', '#131110']],
+  boot: [['#3e2c20', '#2e2018'], ['#2e2622', '#211b18'], ['#2a2836', '#1e1c28'], ['#2a1414', '#1c0d0d']],
+  face: [['#5a3e28', '#46301f'], ['#4a1416', '#380f11'], ['#22284a', '#191e38'], ['#1a1616', '#100d0d']],
+  blade: [['#7a746c', '#5d5852'], ['#a8b0b8', '#7e868e'], ['#9ab0d8', '#6f84ad'], ['#ffd27a', '#d8a64a']],
   gem: ['#c9c3b4', '#5ab0ff', '#c47bff', '#ffb547'],
-  gamb: [['#6f7a80', '#58626a'], ['#5f7686', '#4a5e6c'], ['#4f566e', '#3e4458'], ['#6a5a48', '#544737']],
+  gamb: [['#3e4048', '#2f3138'], ['#363a44', '#292c34'], ['#33304a', '#262438'], ['#2c2826', '#201d1b']],
+  eye: ['#ff6a2a', '#ff2a3a', '#c45aff', '#ffd27a'],
 };
 function darken(hex, f) { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) * f | 0},${(n >> 8 & 255) * f | 0},${(n & 255) * f | 0})`; }
 const dk = (pair, f) => (f === 1 ? pair : pair.map((c) => darken(c, f)));
@@ -279,8 +280,10 @@ const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * 
 function heroLook(gear) {
   const r = (s) => (gear[s] ? gear[s].r : 0), b = (s, d) => (gear[s] ? gear[s].base : d);
   return {
-    helm: b('helmet', 'cap'), helmPal: RPAL.metal[r('helmet')], helmR: r('helmet'),
-    torso: b('armour', 'tunic'), torsoPal: b('armour', 'tunic') === 'plate' ? RPAL.metal[r('armour')] : b('armour', 'tunic') === 'mail' ? ['#7f8890', '#636b72'] : RPAL.gamb[r('armour')],
+    helm: b('helmet', 'cap'), helmPal: RPAL.metal[r('helmet')], helmR: r('helmet'), eye: RPAL.eye[r('helmet')],
+    hoodPal: [['#3a3430', '#2a2522'], ['#3a1e20', '#2a1516'], ['#2e2442', '#211a31'], ['#1c1816', '#121010']][r('helmet')],
+    torso: b('armour', 'tunic'), torsoPal: b('armour', 'tunic') === 'plate' ? RPAL.metal[r('armour')] : b('armour', 'tunic') === 'mail' ? ['#575d65', '#43474e'] : RPAL.gamb[r('armour')],
+    spikes: b('armour', 'tunic') === 'plate' || r('armour') >= 2,
     cloth: RPAL.cloth[r('armour')], emblem: r('armour') ? PUP.gold[0] : null,
     boots: RPAL.boot[r('boots')], greaves: b('boots', 'boots') === 'greaves' ? RPAL.metal[r('boots')] : null,
     weapon: b('weapon', 'sword'), blade: RPAL.blade[r('weapon')], hilt: r('weapon') >= 2 ? PUP.gold : PUP.leather,
@@ -288,9 +291,10 @@ function heroLook(gear) {
   };
 }
 
-const KP = { // the knight's own colours
-  trousers: ['#3b3b46', '#2b2b34'], strap: ['#6e4528', '#53331d'], strapHi: '#a46c3c', rivet: '#d6cfbd',
-  glove: ['#4a3022', '#36231a'], beard: ['#ebe7df', '#c4bdb0'], skin: ['#d9a582', '#b5815e'], shadow: '#241b17', boot: ['#5b3b24', '#432a19'],
+const KP = { // the death knight's own colours
+  trousers: ['#2a2a32', '#1e1e25'], strap: ['#4a3020', '#352217'], strapHi: '#7a5236', rivet: '#a8a29a',
+  glove: ['#2e2622', '#211b18'], shadow: '#0d0a0b', boot: ['#3a2a1e', '#2a1e16'],
+  cape: ['#3a1618', '#250e10'], vine: ['#2c3a24', '#1c2618'], thorn: '#cbbfa3',
 };
 const rivets = (x, pts, r = 1.6) => { for (const [a, b] of pts) { pDot(x, a, b, r, KP.rivet); pDot(x, a + 0.4, b + 0.5, r * 0.45, 'rgba(0,0,0,0.35)'); } };
 // a lit edge along the top-left of a shape: a thin highlight band
@@ -322,7 +326,8 @@ function pWeapon(x, L, hand, ang, f = 1) {
   }
 }
 function pShield(x, L, cx, cy, w, h, back = false) {
-  const face = back ? PUP.wood : L.face, emblem = !back && L.shieldR ? (L.shieldR >= 3 ? PUP.gold : [RPAL.gem[L.shieldR], darken(RPAL.gem[L.shieldR], 0.75)]) : null;
+  const EMB = [null, ['#d8cbb0', '#b0a284'], ['#b46ae8', '#8a4cc0'], PUP.gold]; // bone, violet, gold
+  const face = back ? PUP.wood : L.face, emblem = !back && L.shieldR ? EMB[L.shieldR] : null;
   const planks = (clip) => { x.save(); clip(); x.clip(); x.fillStyle = 'rgba(0,0,0,0.22)'; for (let i = -3; i <= 3; i++) x.fillRect(cx + i * w / 7 - 0.6, cy - h, 1.2, h * 2); x.restore(); };
   if (L.shield === 'round') {
     const r = Math.min(w, h) * 0.5, inner = () => { x.beginPath(); x.arc(cx, cy, r * 0.84, 0, TAU); };
@@ -349,65 +354,66 @@ function pShield(x, L, cx, cy, w, h, back = false) {
     pDot(x, cx, cy, w * 0.07, emblem[1]);
   }
 }
-// the head: a helmet, or a leather cap over a grim bearded face. Centred at (0, c); side: down / up / right
+// the head: always closed or shadowed, with burning eyes. Centred at (0, c); side: down / up / right
 function pHelm(x, L, side, c) {
-  const M = L.helmPal, open = L.helm === 'cap' || L.helm === 'horned';
-  const face = () => { // shadowed eyes and a long white beard
-    if (side === 'right') {
-      pShape(x, () => { x.beginPath(); x.ellipse(3, c + 2, 12, 14, 0, 0, TAU); }, KP.skin, 9);
-      pRect(x, 4, c - 3, 11, 5, KP.shadow); pDot(x, 11, c - 1, 1.1, '#e8dcc8');
-      pShape(x, () => pPoly(x, [[13, c - 3], [18, c + 3], [13, c + 5]]), KP.skin, 15);
-      pShape(x, () => pPoly(x, [[-4, c + 4], [15, c + 5], [16, c + 14], [10, c + 28], [4, c + 34], [0, c + 22], [-6, c + 12]]), KP.beard, 8);
-    } else {
-      pShape(x, () => { x.beginPath(); x.ellipse(0, c + 2, 12, 14, 0, 0, TAU); }, KP.skin, 3);
-      pShape(x, () => pPoly(x, [[-11, c - 5], [11, c - 5], [10, c + 1], [-10, c + 1]]), [KP.shadow, KP.shadow]);
-      pDot(x, -5, c - 2, 1.2, '#e8dcc8'); pDot(x, 5, c - 2, 1.2, '#e8dcc8');
-      pShape(x, () => pPoly(x, [[-13, c + 2], [-5, c + 5], [0, c + 3], [5, c + 5], [13, c + 2], [12, c + 16], [7, c + 30], [0, c + 38], [-7, c + 30], [-12, c + 16]]), KP.beard, 2);
-      pShape(x, () => pPoly(x, [[-9, c + 6], [0, c + 4], [9, c + 6], [5, c + 9], [0, c + 7], [-5, c + 9]]), [KP.beard[1], KP.beard[1]]);
-      for (const sx of [-4, 0, 4]) pLimb(x, [sx, c + 14], [sx * 0.6, c + 30], 1, 1, ['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.12)']);
-    }
+  const M = L.helmPal, glow = L.eye;
+  const eyes = (pts) => { // narrow, slanted, burning
+    x.save(); x.shadowColor = glow; x.shadowBlur = 9;
+    for (const e of pts) pShape(x, () => pPoly(x, e), [glow, glow]);
+    x.restore();
+    x.save(); x.globalAlpha = 0.85; for (const e of pts) pShape(x, () => pPoly(x, e.map(([a, b]) => [a, b - 0.3])), ['#fff4e0', '#fff4e0']); x.restore();
   };
-  if (side === 'up') { // from behind: the back of the helmet or cap
-    const pal = L.helm === 'cap' ? PUP.leather : M;
-    pShape(x, () => { x.beginPath(); x.arc(0, c - 2, 17, Math.PI, 0); x.lineTo(16, c + 12); x.lineTo(-16, c + 12); x.closePath(); }, pal, 3);
-    if (open) pShape(x, () => pPoly(x, [[-12, c + 8], [12, c + 8], [8, c + 16], [-8, c + 16]]), KP.beard, 2);
-    rim(x, [-12, c - 12], [6, c - 18], 2);
-  }
-  if (L.helm === 'horned') for (const s of side === 'right' ? [-1] : [-1, 1]) {
-    pShape(x, () => { x.beginPath(); x.moveTo(s * 12, c - 10); x.quadraticCurveTo(s * 34, c - 14, s * 30, c - 40); x.quadraticCurveTo(s * 26, c - 22, s * 12, c - 2); x.closePath(); }, ['#ece2c8', '#c4b590'], s < 0 ? -22 : 24);
-    for (const k of [0.3, 0.55]) pLimb(x, [s * (14 + 14 * k), c - 8 - 12 * k], [s * (16 + 14 * k), c - 4 - 12 * k], 1.5, 1.5, ['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.2)']);
-  }
-  if (side === 'up') return;
-  if (open) {
-    face();
-    const pal = L.helm === 'cap' ? PUP.leather : M; // cap or steel dome, with a nose guard and cheek flaps
+  const frontEyes = (y, w = 6) => eyes([[[-3, y + 1.5], [-3 - w, y - 1.5], [-3 - w, y + 0.5], [-3, y + 3]], [[3, y + 1.5], [3 + w, y - 1.5], [3 + w, y + 0.5], [3, y + 3]]]);
+  const sideEyes = (y) => eyes([[[8, y - 1.5], [15, y + 0.5], [15, y + 2.5], [8, y + 1]]]);
+  if (L.helm === 'cap') { // a ragged hood over a face lost in shadow
+    const H = L.hoodPal;
     if (side === 'right') {
-      pShape(x, () => { x.beginPath(); x.arc(1, c - 4, 16, Math.PI, 0); x.lineTo(17, c - 3); x.lineTo(2, c - 3); x.lineTo(-6, c + 8); x.lineTo(-15, c + 6); x.closePath(); }, pal, 6);
-      pShape(x, () => pPoly(x, [[13, c - 6], [17, c - 6], [18, c + 4], [15, c + 4]]), pal, 16);
+      pShape(x, () => { x.beginPath(); x.moveTo(-18, c + 18); x.quadraticCurveTo(-20, c - 12, -6, c - 26); x.quadraticCurveTo(14, c - 20, 18, c - 2); x.lineTo(15, c + 16); x.lineTo(8, c + 20); x.lineTo(2, c + 15); x.lineTo(-6, c + 21); x.closePath(); }, H, 6);
+      pShape(x, () => { x.beginPath(); x.ellipse(9, c + 1, 8, 12, 0, 0, TAU); }, ['#0d0a0b', '#0d0a0b']);
+      sideEyes(c - 1);
+    } else if (side === 'down') {
+      pShape(x, () => { x.beginPath(); x.moveTo(-21, c + 18); x.quadraticCurveTo(-22, c - 10, 0, c - 28); x.quadraticCurveTo(22, c - 10, 21, c + 18); x.lineTo(14, c + 22); x.lineTo(8, c + 17); x.lineTo(0, c + 23); x.lineTo(-8, c + 17); x.lineTo(-14, c + 22); x.closePath(); }, H, 4);
+      pShape(x, () => { x.beginPath(); x.ellipse(0, c + 2, 11, 14, 0, 0, TAU); }, ['#0d0a0b', '#0d0a0b']);
+      frontEyes(c - 2, 5);
+      rim(x, [-15, c - 8], [-3, c - 24], 2, 'rgba(255,255,255,0.14)');
     } else {
-      pShape(x, () => { x.beginPath(); x.arc(0, c - 4, 17, Math.PI, 0); x.lineTo(16, c + 8); x.lineTo(11, c + 9); x.lineTo(11, c - 3); x.lineTo(-11, c - 3); x.lineTo(-11, c + 9); x.lineTo(-16, c + 8); x.closePath(); }, pal, 3);
-      pShape(x, () => pPoly(x, [[-2.5, c - 6], [2.5, c - 6], [2, c + 5], [-2, c + 5]]), pal, 0.5);
-      pRect(x, -16, c - 6, 32, 3, L.helm === 'cap' ? KP.strap[1] : M[1]);
-      rivets(x, [[-12, c - 4.5], [0, c - 4.5], [12, c - 4.5]], 1.2);
+      pShape(x, () => { x.beginPath(); x.moveTo(-21, c + 18); x.quadraticCurveTo(-22, c - 10, 0, c - 28); x.quadraticCurveTo(22, c - 10, 21, c + 18); x.closePath(); }, H, 4);
+      pLimb(x, [0, c - 24], [0, c + 14], 1.5, 1.5, [H[1], H[1]]);
     }
-    rim(x, side === 'right' ? [-10, c - 14] : [-12, c - 13], side === 'right' ? [6, c - 19] : [4, c - 20], 2.2);
     return;
   }
-  // great helm (and the crowned one): a steel bucket with a dark visor
+  const horns = () => { for (const s of side === 'right' ? [-1] : [-1, 1]) {
+    pShape(x, () => { x.beginPath(); x.moveTo(s * 13, c - 6); x.quadraticCurveTo(s * 36, c - 6, s * 34, c - 34); x.quadraticCurveTo(s * 31, c - 44, s * 25, c - 46); x.quadraticCurveTo(s * 28, c - 24, s * 12, c - 16); x.closePath(); }, ['#cbbfa3', '#968767'], s < 0 ? -26 : 30);
+    for (const k of [0.35, 0.6, 0.8]) pLimb(x, [s * (18 + 14 * k), c - 6 - 26 * k], [s * (21 + 13 * k), c - 2 - 26 * k], 1.4, 1.4, ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.25)']);
+  } };
+  if (L.helm === 'horned') horns();
+  // a closed death helm: angular, with a pointed jaw guard and a burning visor slit
   if (side === 'right') {
-    pShape(x, () => { x.beginPath(); x.arc(1, c - 4, 17, Math.PI, 0); x.lineTo(18, c + 14); x.lineTo(-14, c + 14); x.lineTo(-16, c - 4); x.closePath(); }, M, 7);
-    pRect(x, 5, c - 4, 14, 4, PUP.visor); for (let i = 0; i < 3; i++) pDot(x, 13 - i * 0.5, c + 4 + i * 3, 0.9, PUP.visor);
-    rivets(x, [[-10, c + 10], [-2, c + 10], [6, c + 10]], 1.2);
+    pShape(x, () => { x.beginPath(); x.moveTo(-16, c + 12); x.lineTo(-17, c - 6); x.quadraticCurveTo(-14, c - 21, 2, c - 22); x.quadraticCurveTo(17, c - 20, 19, c - 4); x.lineTo(22, c + 6); x.lineTo(14, c + 20); x.lineTo(2, c + 16); x.closePath(); }, M, 8);
+    pShape(x, () => pPoly(x, [[4, c - 6], [21, c - 4], [21, c + 2], [5, c + 1]]), ['#0d0a0b', '#0d0a0b']);
+    sideEyes(c - 3.5);
+    for (let i = 0; i < 3; i++) pRect(x, 14 - i * 3, c + 7 + i * 2, 1.5, 4, '#0d0a0b');
+    rivets(x, [[-11, c + 8], [-4, c + 10]], 1.1);
+  } else if (side === 'down') {
+    pShape(x, () => { x.beginPath(); x.moveTo(-18, c + 8); x.lineTo(-18, c - 6); x.quadraticCurveTo(-16, c - 21, 0, c - 23); x.quadraticCurveTo(16, c - 21, 18, c - 6); x.lineTo(18, c + 8); x.lineTo(8, c + 18); x.lineTo(0, c + 22); x.lineTo(-8, c + 18); x.closePath(); }, M, 2);
+    pShape(x, () => pPoly(x, [[-15, c - 6], [-2, c - 1], [2, c - 1], [15, c - 6], [15, c + 1], [2, c + 4], [-2, c + 4], [-15, c + 1]]), ['#0d0a0b', '#0d0a0b']);
+    frontEyes(c - 3, 7);
+    pLimb(x, [0, c + 4], [0, c + 20], 2.5, 1.5, [M[1], M[1]]);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) pRect(x, s * (5 + i * 3) - 0.75, c + 9 + i, 1.5, 4, '#0d0a0b');
+    rivets(x, [[-15, c + 6], [15, c + 6]], 1.1);
   } else {
-    pShape(x, () => { x.beginPath(); x.arc(0, c - 4, 17, Math.PI, 0); x.lineTo(17, c + 15); x.lineTo(-17, c + 15); x.closePath(); }, M, 3);
-    pRect(x, -13, c - 4, 26, 4.5, PUP.visor); pRect(x, -1.5, c - 4, 3, 16, M[1]);
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) pDot(x, s * 7, c + 5 + i * 3, 0.9, PUP.visor);
-    rivets(x, [[-13, c + 12], [-5, c + 12], [5, c + 12], [13, c + 12]], 1.2);
+    pShape(x, () => { x.beginPath(); x.moveTo(-18, c + 12); x.lineTo(-18, c - 6); x.quadraticCurveTo(-16, c - 21, 0, c - 23); x.quadraticCurveTo(16, c - 21, 18, c - 6); x.lineTo(18, c + 12); x.closePath(); }, M, 2);
+    pLimb(x, [0, c - 22], [0, c + 10], 2, 2, [M[1], M[1]]);
   }
-  rim(x, [-12, c - 13], [4, c - 20], 2.2, 'rgba(255,255,255,0.35)');
-  if (L.helm === 'crown') for (let i = -2; i <= 2; i++) { if (side === 'right' && i > 1) continue; pShape(x, () => pPoly(x, [[i * 6 - 3.5, c - 17], [i * 6, c - 30 + Math.abs(i) * 2], [i * 6 + 3.5, c - 17]]), PUP.gold, i * 6 + 1); }
-  else pShape(x, () => pPoly(x, [[-2.5, c - 22], [2.5, c - 22], [2.5, c - 6], [-2.5, c - 6]]), PUP.gold, 0.5);
-  if (L.helmR >= 2 && L.helm !== 'crown') pRect(x, -17, c + 13, 34, 2.5, PUP.gold[0]);
+  rim(x, side === 'right' ? [-12, c - 12] : [-14, c - 10], side === 'right' ? [4, c - 20] : [-2, c - 21], 2, 'rgba(255,255,255,0.3)');
+  if (L.helm === 'crown') { // a crown of thorns
+    const n = side === 'right' ? [-2, -1, 0, 1] : [-2, -1, 0, 1, 2];
+    pRect(x, side === 'right' ? -15 : -17, c - 16, side === 'right' ? 32 : 34, 4, PUP.gold[1]);
+    for (const i of n) pShape(x, () => pPoly(x, [[i * 7 - 3.5, c - 15], [i * 7 + (i % 2 ? 2 : -2), c - 34 + Math.abs(i) * 3], [i * 7 + 3.5, c - 15]]), PUP.gold, i * 7 + 1);
+  } else if (L.helm === 'helm') { // a spiked crest
+    for (let i = -2; i <= 2; i++) { if (side === 'right' && i > 1) continue; const y0 = c - 22 + Math.abs(i) * 1.5; pShape(x, () => pPoly(x, [[i * 5 - 2.5, y0 + 2], [i * 5, y0 - 9 + Math.abs(i) * 2], [i * 5 + 2.5, y0 + 2]]), [M[0], M[1]], i * 5 + 0.5); }
+  }
+  if (L.helmR >= 2) pRect(x, side === 'right' ? -16 : -18, c + 5, side === 'right' ? 36 : 36, 2, PUP.gold[0]);
 }
 
 // The knight, drawn with the feet at (0, 0); `view` is down / up / right, `t` the walk phase 0..1,
@@ -436,6 +442,17 @@ function drawKnight(x, view, t, L, atk = 0) {
   const H = HIP, S = HIP - 58, swing = Math.sin(ph), T = L.torsoPal, C = H - 74; // hips, shoulders, head centre
   const plate = L.torso === 'plate';
 
+  // the thorns that keep him alive, wound around a limb from a to b (w: the limb's width)
+  const vine = (a, b, w, f = 1) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux, o = w / 2 + 1;
+    for (let k = 0; k < 3; k++) {
+      const t = 0.2 + k * 0.3, cx = a[0] + dx * t, cy = a[1] + dy * t;
+      pLimb(x, [cx - nx * o - ux * 3, cy - ny * o - uy * 3], [cx + nx * o + ux * 3, cy + ny * o + uy * 3], 2.6, 2.6, dk(KP.vine, f));
+      const s2 = k % 2 ? -1 : 1, tx = cx + nx * o * s2, ty = cy + ny * o * s2;
+      x.fillStyle = darken(KP.thorn, f); x.beginPath(); x.moveTo(tx - ux * 1.6, ty - uy * 1.6); x.lineTo(tx + nx * 4.5 * s2, ty + ny * 4.5 * s2); x.lineTo(tx + ux * 1.6, ty + uy * 1.6); x.closePath(); x.fill();
+    }
+  };
+  const cape = (pts, split) => pShape(x, () => pPoly(x, pts), KP.cape, split);
   const leg = (l, f = 1) => {
     const mid = [lerp(l.knee[0], l.ankle[0], 0.35), lerp(l.knee[1], l.ankle[1], 0.35)];
     pLimb(x, l.hip, l.knee, 19, 16, dk(KP.trousers, f));
@@ -447,6 +464,7 @@ function drawKnight(x, view, t, L, atk = 0) {
     if (side) pShape(x, () => pPoly(x, [[ax - 9, ay - 6], [ax + 8, ay - 6], [ax + 21, ay + 5], [ax + 21, ay + BOOT], [ax - 10, ay + BOOT]]), dk(KP.boot, f), ax + 6);
     else pShape(x, () => pPoly(x, [[ax - 10, ay - 6], [ax + 10, ay - 6], [ax + 12, ay + BOOT], [ax - 12, ay + BOOT]]), dk(KP.boot, f), ax + 3);
     pRect(x, side ? ax - 10 : ax - 12, ay + BOOT - 3, side ? 31 : 24, 3, darken(KP.boot[1], 0.7 * f));
+    if (l.k === 0) vine(l.hip, l.knee, 19, f);
     const kp = L.greaves || (plate ? T : null);
     if (kp) pShape(x, () => { x.beginPath(); x.ellipse(l.knee[0] + (side ? 3 : 0), l.knee[1], 7.5, 7 + (l.lift || 0) * 2, 0, 0, TAU); }, dk(kp, f), l.knee[0] + 2);
   };
@@ -477,10 +495,12 @@ function drawKnight(x, view, t, L, atk = 0) {
     rim(x, [cx - 13, cy - 2], [cx + 10, cy - 6], 2.4, plate ? 'rgba(255,255,255,0.42)' : 'rgba(255,200,140,0.38)');
     pLimb(x, [cx - 17, cy + 7], [cx + 17, cy + 7], 1.4, 1.4, ['rgba(0,0,0,0.25)', 'rgba(0,0,0,0.25)']);
     rivets(x, [[cx - 10, cy + 3], [cx, cy], [cx + 10, cy + 3]], 1.3);
+    if (L.spikes) for (const i of [-1, 0, 1]) pShape(x, () => pPoly(x, [[cx + i * 8 - 3.5, cy - 4 + Math.abs(i) * 2], [cx + i * 9 + s * 3, cy - 19 + Math.abs(i) * 4], [cx + i * 8 + 3.5, cy - 4 + Math.abs(i) * 2]]), dk(RPAL.metal[1], 1.15), cx + i * 8 + 1);
   };
-  const arm = (sh, el, hand, f = 1) => {
+  const arm = (sh, el, hand, f = 1, thorned = false) => {
     pLimb(x, sh, el, 15, 13, dk(T, f));
-    pLimb(x, el, hand, 13, 12, dk(PUP.leather, f));
+    pLimb(x, el, hand, 13, 12, dk(KP.glove, f));
+    if (thorned) vine(el, hand, 13, f);
     const mid = [lerp(el[0], hand[0], 0.5), lerp(el[1], hand[1], 0.5)];
     pLimb(x, mid, [mid[0] + 0.1, mid[1] + 2.5], 14, 14, dk(KP.strap, f));
     pDot(x, hand[0], hand[1], 7, dk(KP.glove, f)[0]); pDot(x, hand[0] - 2, hand[1] - 2, 2.5, darken(KP.glove[0], 1.25 * f));
@@ -493,7 +513,9 @@ function drawKnight(x, view, t, L, atk = 0) {
   if (side) {
     const fs = [-2, S + 10];
     const fa = atk === 1 ? -2.4 : atk === 2 ? 1.25 : 0.45 * swing, fe = at(fs, 24, fa), fh = at(fe, 22, atk === 1 ? -2.9 : atk === 2 ? 1.45 : 0.45 * swing + 0.6);
-    arm(fs, fe, fh, 0.7); pWeapon(x, L, fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, 0.85);
+    const fl = Math.sin(ph * 2) * 3;
+    cape([[-8, S + 2], [6, S + 6], [0, H + 20], [-8, H + 34], [-16, H + 27], [-24 + fl, H + 37], [-33 + fl, H + 24], [-30 + fl, H - 8]], -12);
+    arm(fs, fe, fh, 0.7, true); pWeapon(x, L, fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, 0.85);
     leg(legs[1], 0.7); leg(legs[0]);
     skirt(14, 18, 1);
     chest([[-15, S + 2], [12, S + 2], [19, S + 22], [15, H - 10], [-14, H - 10]], 6);
@@ -505,6 +527,7 @@ function drawKnight(x, view, t, L, atk = 0) {
     pShield(x, L, nh[0] + 7, nh[1] + 2, 42, 72);
     if (atk === 2) swoosh(fs, -2.3, 0.35, false);
   } else if (view === 'down') {
+    cape([[-30, S + 4], [30, S + 4], [36 + swing, H + 30], [28, H + 38], [21, H + 31], [12, H + 40], [-12, H + 40], [-21, H + 31], [-28, H + 38], [-36 + swing, H + 30]], 10);
     leg(legs[0]); leg(legs[1]);
     skirt(20, 25); tabard(-10, 10, 0);
     chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
@@ -512,7 +535,7 @@ function drawKnight(x, view, t, L, atk = 0) {
     const ss = [-30, S + 10];
     const se = atk === 1 ? [-40, S - 6] : atk === 2 ? [-20, S + 30] : [-35, S + 36 + swing];
     const sh = atk === 1 ? [-30, S - 26] : atk === 2 ? [-2, S + 44] : [-33, S + 58 + swing * 2.5];
-    const swordArm = () => { arm(ss, se, sh); pWeapon(x, L, [sh[0] - 1, sh[1] + 2], atk === 1 ? Math.PI - 0.35 : atk === 2 ? 0.8 : 0.18); };
+    const swordArm = () => { arm(ss, se, sh, 1, true); pWeapon(x, L, [sh[0] - 1, sh[1] + 2], atk === 1 ? Math.PI - 0.35 : atk === 2 ? 0.8 : 0.18); };
     if (atk !== 2) swordArm(); // the slash crosses in front of him, so it's drawn last
     pRect(x, -8, S - 6, 16, 9, KP.shadow);
     pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
@@ -529,9 +552,9 @@ function drawKnight(x, view, t, L, atk = 0) {
     leg(legs[0]); leg(legs[1]);
     skirt(20, 25);
     chest([[-30, S + 2], [30, S + 2], [21, H - 12], [-21, H - 12]], 5);
-    pShape(x, () => pPoly(x, [[-25, S + 2], [25, S + 2], [30 + swing, H + 22], [16, H + 26], [0, H + 22], [-16, H + 26], [-30 + swing, H + 22]]), L.cloth, 6);
-    for (const fx of [-11, 10]) pLimb(x, [fx, S + 14], [fx + swing, H + 18], 2.5, 2.5, [L.cloth[1], L.cloth[1]]);
-    if (atk !== 2) { pWeapon(x, L, [sh[0] + 1, sh[1] + 2], atk === 1 ? Math.PI + 0.35 : -0.18); arm(ss, se, sh); }
+    cape([[-27, S + 2], [27, S + 2], [33 + swing, H + 30], [26, H + 40], [18, H + 32], [9, H + 42], [0, H + 34], [-9, H + 42], [-18, H + 32], [-26, H + 40], [-33 + swing, H + 30]], 8);
+    for (const fx of [-12, 0, 12]) pLimb(x, [fx * 0.8, S + 14], [fx + swing, H + 26], 2.5, 2.5, [KP.cape[1], KP.cape[1]]);
+    if (atk !== 2) { pWeapon(x, L, [sh[0] + 1, sh[1] + 2], atk === 1 ? Math.PI + 0.35 : -0.18); arm(ss, se, sh, 1, true); }
     arm([-30, S + 10], [-35, S + 32], [-33, S + 48]);
     pauldron(-28, S + 6, -1); pauldron(28, S + 6, 1);
     x.save(); x.translate(0, C); x.scale(1.1, 1.1); pHelm(x, L, 'up', 0); x.restore();
@@ -931,8 +954,8 @@ const SLOTS = ['helmet', 'armour', 'boots', 'weapon', 'shield', 'trinket'];
 const SLOT_NAME = { helmet: 'Helmet', armour: 'Armour', boots: 'Boots', weapon: 'Weapon', shield: 'Shield', trinket: 'Trinket' };
 // gear types per slot: main stats at common rarity (minR: rarest types only drop at that rarity or better)
 const BASES = {
-  helmet: [{ id: 'cap', name: 'Leather Cap', st: { hp: 1 } }, { id: 'helm', name: 'Great Helm', st: { hp: 2 } },
-    { id: 'horned', name: 'Horned Helm', st: { hp: 1, dmg: 0.3 } }, { id: 'crown', name: 'Crowned Helm', st: { hp: 2, crit: 4 }, minR: 2 }],
+  helmet: [{ id: 'cap', name: 'Ragged Hood', st: { hp: 1 } }, { id: 'helm', name: 'Death Helm', st: { hp: 2 } },
+    { id: 'horned', name: 'Horned Helm', st: { hp: 1, dmg: 0.3 } }, { id: 'crown', name: 'Crown of Thorns', st: { hp: 2, crit: 4 }, minR: 2 }],
   armour: [{ id: 'tunic', name: 'Padded Tunic', st: { hp: 1, speed: 2 } }, { id: 'mail', name: 'Mail Hauberk', st: { hp: 2 } },
     { id: 'plate', name: 'Plate Cuirass', st: { hp: 3, block: 3 }, minR: 1 }],
   boots: [{ id: 'boots', name: 'Leather Boots', st: { speed: 5 } }, { id: 'greaves', name: 'Iron Greaves', st: { speed: 3, hp: 1 } }],
@@ -972,7 +995,7 @@ function rollItem(floor, luck = 0, min = 0) {
 }
 // what every run starts in
 const starterGear = () => ({
-  helmet: { slot: 'helmet', base: 'cap', r: 0, stats: {}, name: 'Worn Cap', starter: true },
+  helmet: { slot: 'helmet', base: 'cap', r: 0, stats: {}, name: 'Tattered Hood', starter: true },
   armour: { slot: 'armour', base: 'tunic', r: 0, stats: {}, name: 'Padded Tunic', starter: true },
   boots: { slot: 'boots', base: 'boots', r: 0, stats: {}, name: 'Old Boots', starter: true },
   weapon: { slot: 'weapon', base: 'sword', r: 0, stats: { dmg: 0.2 }, name: 'Rusty Sword', starter: true },

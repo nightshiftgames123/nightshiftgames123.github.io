@@ -252,10 +252,46 @@ def atlas(name, scales):
     return meta
 
 
+# Painted knight parts (side view), made with an image model from the game's own part layout.
+# Each piece is cut off the plain grey background and packed into one strip; the game pins them
+# onto the hero's skeleton, so the code still does all the moving. PARTS lists the pieces in the
+# order they were found on the sheet (top row, then bottom row, left to right).
+PARTS = ['helmet', 'torso', 'cape', 'upperarm', 'forearm', 'thigh', 'shin', 'boot', 'sword', 'shield']
+PART_SCALE = 0.4
+
+
+def painted_parts(name='knight-side'):
+    img = Image.open(f'{SRC}/{name}-parts.jpg').convert('RGB')
+    a = np.asarray(img).astype(np.float32)
+    bg = np.median(np.concatenate([a[:20].reshape(-1, 3), a[-20:].reshape(-1, 3)]), axis=0)
+    diff = np.abs(a - bg).max(axis=2)
+    lab, _ = ndimage.label(ndimage.binary_dilation(diff > 18, iterations=4))
+    objs = [(i + 1, sl) for i, sl in enumerate(ndimage.find_objects(lab)) if sl is not None]
+    objs = [(i, sl) for i, sl in objs if (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) > 4000]
+    mid = img.height / 2
+    objs.sort(key=lambda o: ((o[1][0].start + o[1][0].stop) / 2 > mid, o[1][1].start))
+    alpha = np.clip((diff - 10) / 30, 0, 1)
+    rgb = np.where(alpha[..., None] > 0, (a - bg * (1 - alpha[..., None])) / np.maximum(alpha[..., None], 1e-3), 0)
+    rgba = np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8)
+    pieces = []
+    for (i, sl), part in zip(objs, PARTS):
+        m = (lab[sl] == i)
+        crop = rgba[sl].copy(); crop[..., 3] = np.where(m, crop[..., 3], 0)
+        p = Image.fromarray(crop, 'RGBA')
+        pieces.append((part, p.resize((round(p.width * PART_SCALE), round(p.height * PART_SCALE)), Image.LANCZOS)))
+    W = sum(p.width for _, p in pieces) + 2 * len(pieces); H = max(p.height for _, p in pieces)
+    strip = Image.new('RGBA', (W, H)); rects = {}; x = 0
+    for part, p in pieces:
+        strip.paste(p, (x, 0)); rects[part] = [x, 0, p.width, p.height]; x += p.width + 2
+    strip.save(f'{OUT}/{name}.webp', quality=90, method=6)
+    return rects
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
-    # characters and monsters are drawn in code now; only the crystal art is built from a picture
+    # characters and monsters are drawn in code now; painted knight parts and the crystal come from pictures
+    meta['knight-side'] = painted_parts('knight-side')
     crystal = cutout(Image.open(f'{SRC}/crystal.jpg')).crop((110, 120, 920, 900))
     for s in (32, 64, 160):
         crystal.convert('RGBa').resize((s, s), Image.LANCZOS).convert('RGBA').save(f'{OUT}/crystal{s}.webp', quality=90, method=6)

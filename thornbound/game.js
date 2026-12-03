@@ -561,6 +561,65 @@ function drawKnight(x, view, t, L, atk = 0) {
   }
   x.restore();
 }
+// ---- painted knight parts (side view), pinned onto the same skeleton as the drawn knight.
+// rect: where the piece sits in assets/knight-side.webp (from build_assets.py); a/b: the piece's two
+// joints in its own pixels (top joint, bottom joint), or one anchor; sx squashes stand-in pieces.
+const PAINTED = {
+  helmet: { rect: [0, 0, 106, 143], a: [46, 136], h: 46 },
+  torso: { rect: [108, 0, 140, 299], a: [70, 12], b: [70, 152], sx: 0.55, k: 1 }, // stand-in: painted facing front
+  cape: { rect: [250, 0, 150, 306], a: [75, 10], h: 118, sx: 0.6 }, // stand-in: painted facing front
+  upperarm: { rect: [402, 0, 75, 137], a: [37, 10], b: [37, 128], k: 1.25 },
+  forearm: { rect: [479, 0, 83, 199], a: [36, 10], b: [44, 168], k: 1.25 },
+  thigh: { rect: [564, 0, 90, 202], a: [45, 10], b: [45, 192], k: 1.22 },
+  shin: { rect: [656, 0, 76, 181], a: [38, 10], b: [38, 172], k: 1.12 },
+  boot: { rect: [734, 0, 117, 143], a: [42, 96], h: 34 },
+  sword: { rect: [853, 0, 65, 263], a: [32, 34], h: 74 },
+  shield: { rect: [920, 0, 137, 217], a: [68, 102], h: 74 },
+};
+// draw one piece: its anchor `a` at `pos`, turned by `ang` (0 = pointing down, + = towards +x).
+// Limbs pass two points and are scaled to span them (k: overlap past the joints).
+function paintPiece(x, name, pos, ang, size, dark = 0) {
+  const P = PAINTED[name], [rx, ry, rw, rh] = P.rect, img = IMG.knightSide;
+  const sc = size / (P.b ? Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]) : rh);
+  const draw = (c) => { c.save(); c.translate(pos[0], pos[1]); c.rotate(-ang); c.scale(sc * (P.sx || 1), sc); c.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); c.restore(); };
+  if (!dark) return draw(x);
+  // far-side pieces are darker: draw into a scratch canvas and shade only the piece's pixels
+  const t = PAINT_TMP, tx = t.getContext('2d'), m = x.getTransform();
+  tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, t.width, t.height); tx.setTransform(m); draw(tx);
+  tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalCompositeOperation = 'source-atop'; tx.fillStyle = `rgba(8,6,10,${dark})`; tx.fillRect(0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-over';
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, 0, 0); x.restore();
+}
+const PAINT_TMP = mk(1600, 1200);
+const limbAng = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+const limb = (x, name, a, b, dark) => paintPiece(x, name, a, limbAng(a, b), Math.hypot(b[0] - a[0], b[1] - a[1]) * PAINTED[name].k, dark);
+// the painted knight from the side, feet at (0, 0), on the drawn knight's skeleton and timing
+function drawKnightPainted(x, t, atk = 0) {
+  const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU;
+  x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(4, 0, 26, 6, 0, 0, TAU); x.fill();
+  const legs = [0, 1].map((k) => {
+    const p = ph + k * Math.PI, a = 0.44 * Math.sin(p), bend = 0.12 + 0.75 * Math.max(0, Math.cos(p));
+    const hip = [k ? -3 : 3, HIP], knee = at(hip, L1, a), ankle = at(knee, L2, a - bend);
+    return { hip, knee, ankle, shinA: a - bend, bottom: ankle[1] + BOOT };
+  });
+  x.save(); x.translate(0, -Math.max(...legs.map((l) => l.bottom)));
+  const H = HIP, S = HIP - 58, swing = Math.sin(ph), fl = Math.sin(ph * 2) * 0.06;
+  const leg = (l, dark) => { limb(x, 'thigh', l.hip, l.knee, dark); limb(x, 'shin', l.knee, l.ankle, dark); paintPiece(x, 'boot', l.ankle, l.shinA * 0.6, PAINTED.boot.h, dark); };
+  paintPiece(x, 'cape', [-6, S + 2], -0.18 + fl, PAINTED.cape.h); // streaming behind him
+  // far arm with the sword (the swing works as on the drawn knight)
+  const fs = [-2, S + 10], fa = atk === 1 ? -2.4 : atk === 2 ? 1.25 : 0.45 * swing;
+  const fe = at(fs, 24, fa), fh = at(fe, 22, atk === 1 ? -2.9 : atk === 2 ? 1.45 : 0.45 * swing + 0.6);
+  paintPiece(x, 'sword', fh, atk === 1 ? -2.6 : atk === 2 ? 1.5 : 1.15 + 0.2 * swing, PAINTED.sword.h, 0.2);
+  limb(x, 'upperarm', fs, fe, 0.4); limb(x, 'forearm', fe, fh, 0.4);
+  leg(legs[1], 0.4); leg(legs[0], 0);
+  limb(x, 'torso', [2, S - 4], [3, H + 2]);
+  paintPiece(x, 'helmet', [2, S - 2], 0, PAINTED.helmet.h);
+  const ns = [3, S + 10], ne = at(ns, 24, -0.2 * swing), nh = at(ne, 21, -0.2 * swing + 1.2);
+  limb(x, 'upperarm', ns, ne); limb(x, 'forearm', ne, nh);
+  paintPiece(x, 'shield', [nh[0] + 8, nh[1] + 2], 0, PAINTED.shield.h);
+  if (atk === 2) { x.lineCap = 'round'; for (const [w, c] of [[14, 'rgba(255,255,255,0.14)'], [6, 'rgba(255,255,255,0.4)']]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.arc(fs[0], fs[1], 84, -2.3, 0.35); x.stroke(); } }
+  x.restore();
+}
+
 // ---- monsters, drawn the same way as the hero: flat-shaded puppets with real walk cycles.
 // pose: 0 walking, 1 winding up an attack, 2/3 striking. Each is drawn with its feet at (0, 0).
 function legRig(view, t, L1, L2, FOOT, hipX, hipY, swingA = 0.46) {
@@ -2742,7 +2801,7 @@ function demoRoom() { newRun(); G.banner = null; G.ended = true; }
 
 async function boot() {
   await Promise.all([
-    loadImg('c16', 'assets/crystal32.webp'), loadImg('c32', 'assets/crystal64.webp'),
+    loadImg('c16', 'assets/crystal32.webp'), loadImg('knightSide', 'assets/knight-side.webp'), loadImg('c32', 'assets/crystal64.webp'),
   ]);
   try { await Promise.all(['700 12px "Cinzel"', '400 12px "Alegreya Sans"', '700 12px "Alegreya Sans"'].map((f) => document.fonts.load(f))); } catch (e) {}
   const BOSS = 0.42; // bosses draw larger
@@ -2779,6 +2838,8 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
     drawKnight(x, view, 0, heroLook(g), atk); return c;
   },
   // the side view taken apart into the pieces the skeleton moves, laid out on a grid (reference for painted parts)
+  // the painted side-view knight (test): one frame at walk phase t, sword swing atk
+  paintedArt: (t = 0, atk = 0, scale = 3) => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(70, 240); drawKnightPainted(x, t, atk); return c; },
   heroParts: (gear = {}, scale = 4, cell = 120) => {
     const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
     const L = heroLook(g), T = L.torsoPal, cols = 5, c = mk(cols * cell * scale, 2 * cell * scale), x = c.getContext('2d');

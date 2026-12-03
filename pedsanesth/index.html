@@ -367,6 +367,10 @@
     .bnav button.on { color: var(--accent); font-weight: 600; }
     .bnav .plus { flex: none; width: 58px; height: 58px; margin: -30px 4px 0; border-radius: 50%; background: linear-gradient(180deg, #22b3a6, #11928a); color: #fff; box-shadow: 0 10px 22px rgba(19,149,139,.38), 0 0 20px var(--glow); }
     .bnav .plus svg { width: 22px; height: 22px; fill: #fff; stroke: none; }
+    /* drug name pills: softly raised, like a pressed label */
+    .pill { border-radius: 8px; padding: 4px 10px 5px; background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%, rgba(0,0,0,.06)) !important; }
+    :root[data-theme="light"] { --pillRaise: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(0,0,0,.12), 0 2px 5px rgba(23,36,43,.16), 0 1px 1px rgba(23,36,43,.10); }
+    :root[data-theme="dark"] { --pillRaise: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(0,0,0,.22), 0 3px 8px rgba(0,0,0,.45), 0 1px 1px rgba(0,0,0,.35); }
     /* Ko-fi support card (public edition only) */
     .kofi { display: none; align-items: center; gap: 12px; border-radius: 20px; padding: 10px 10px 10px 12px; background: var(--kofiBg); box-shadow: var(--cardSh); }
     :root[data-public="1"] .kofi.ready { display: flex; }
@@ -541,7 +545,7 @@
     'astm-pressor': ['#D7C0E0', '#1b0a21', 'none'], 'astm-hypotensive': ['#FFFFFF', '#5b2a6e', 'inset 0 0 0 2px #D7C0E0'],
     'astm-local': ['#A39C93', '#0f0d0b', 'none'], 'astm-other': ['#F4F2EE', '#141414', 'inset 0 0 0 1px #c9c5bd']
   };
-  const pill = (cls, name) => { const [bg, ink, ring] = PILL[cls] || PILL['astm-other']; return `<span class="pill" style="background:${bg};color:${ink};box-shadow:${ring}">${esc(name)}</span>`; };
+  const pill = (cls, name) => { const [bg, ink, ring] = PILL[cls] || PILL['astm-other']; return `<span class="pill" style="background:${bg};color:${ink};box-shadow:${ring === 'none' ? '' : ring + ','}var(--pillRaise)">${esc(name)}</span>`; };
   const FILTERS = [['all', 'All'], ['fav', '★ Favorites'], ['induction', 'Induction', '#FFE14D'], ['paralytics', 'Relaxants', '#F26B5E'], ['analgesics', 'Analgesia', '#7CC6EA'],
     ['adjuncts', 'Adjuncts', '#9ED39A'], ['pressors', 'Vasoactive', '#D7C0E0'], ['local', 'Local', '#A39C93']];
   const SEC_TITLE = { induction: 'Induction & sedation', paralytics: 'Relaxants & reversal', analgesics: 'Opioids & analgesia', adjuncts: 'Adjuncts', pressors: 'Vasoactive', local: 'Local anesthetics · max dose' };

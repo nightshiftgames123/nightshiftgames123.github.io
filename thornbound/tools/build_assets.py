@@ -260,8 +260,8 @@ PARTS = ['helmet', 'torso', 'cape', 'upperarm', 'forearm', 'thigh', 'shin', 'boo
 PART_SCALE = 0.4
 
 
-def painted_parts(name='knight-side'):
-    img = Image.open(f'{SRC}/{name}-parts.jpg').convert('RGB')
+def cut_pieces(img, names):
+    """Cut each piece off a plain grey sheet: [(name, RGBA image)] in sheet order (rows, then left to right)."""
     a = np.asarray(img).astype(np.float32)
     bg = np.median(np.concatenate([a[:20].reshape(-1, 3), a[-20:].reshape(-1, 3)]), axis=0)
     diff = np.abs(a - bg).max(axis=2)
@@ -269,16 +269,28 @@ def painted_parts(name='knight-side'):
     objs = [(i + 1, sl) for i, sl in enumerate(ndimage.find_objects(lab)) if sl is not None]
     objs = [(i, sl) for i, sl in objs if (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) > 4000]
     mid = img.height / 2
-    objs.sort(key=lambda o: ((o[1][0].start + o[1][0].stop) / 2 > mid, o[1][1].start))
-    alpha = np.clip((diff - 10) / 30, 0, 1)
+    objs.sort(key=lambda o: ((o[1][0].start + o[1][0].stop) / 2 > mid if len(names) > 2 else 0, o[1][1].start))
+    # a firm edge: faint pixels near the grey are dropped, and edge colour is un-blended from the grey
+    alpha = np.clip((diff - 18) / 26, 0, 1)
+    alpha = np.minimum(alpha, ndimage.grey_erosion(alpha, size=(3, 3)) * 0.5 + alpha * 0.5)
     rgb = np.where(alpha[..., None] > 0, (a - bg * (1 - alpha[..., None])) / np.maximum(alpha[..., None], 1e-3), 0)
     rgba = np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8)
-    pieces = []
-    for (i, sl), part in zip(objs, PARTS):
-        m = (lab[sl] == i)
-        crop = rgba[sl].copy(); crop[..., 3] = np.where(m, crop[..., 3], 0)
-        p = Image.fromarray(crop, 'RGBA')
-        pieces.append((part, p.resize((round(p.width * PART_SCALE), round(p.height * PART_SCALE)), Image.LANCZOS)))
+    out = []
+    for (i, sl), part in zip(objs, names):
+        crop = rgba[sl].copy(); crop[..., 3] = np.where(lab[sl] == i, crop[..., 3], 0)
+        out.append((part, Image.fromarray(crop, 'RGBA')))
+    return out
+
+
+# pieces repainted later replace the first sheet's (here: the torso and cape, redone side-on)
+PART_FIXES = {'knight-side': ['torso', 'cape']}
+
+
+def painted_parts(name='knight-side'):
+    pieces = dict(cut_pieces(Image.open(f'{SRC}/{name}-parts.jpg').convert('RGB'), PARTS))
+    if name in PART_FIXES and os.path.exists(f'{SRC}/{name}-parts-fix.jpg'):
+        pieces.update(cut_pieces(Image.open(f'{SRC}/{name}-parts-fix.jpg').convert('RGB'), PART_FIXES[name]))
+    pieces = [(n, p.resize((round(p.width * PART_SCALE), round(p.height * PART_SCALE)), Image.LANCZOS)) for n, p in ((n, pieces[n]) for n in PARTS)]
     W = sum(p.width for _, p in pieces) + 2 * len(pieces); H = max(p.height for _, p in pieces)
     strip = Image.new('RGBA', (W, H)); rects = {}; x = 0
     for part, p in pieces:

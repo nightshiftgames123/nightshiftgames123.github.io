@@ -587,7 +587,7 @@ const PAINTED = {
     forearm: { rect: [527, 0, 76, 165], a: [40, 6], b: [40, 128], k: 1.3 },
     thigh: { rect: [605, 0, 65, 124], a: [32, 6], b: [32, 118], k: 1.2 },
     shin: { rect: [672, 0, 56, 154], a: [28, 6], b: [28, 146], k: 1.1 },
-    boot: { rect: [730, 0, 106, 109], a: [30, 72], h: 30 },
+    boot: { from: 'up', rect: [749, 0, 60, 142], a: [30, 95], h: 40 }, // the front sheet's boot is painted side-on: the straight-on back boot reads right
     sword: { rect: [838, 0, 61, 202], a: [30, 28], h: 70 },
     shield: { rect: [901, 0, 125, 188], a: [62, 90], h: 82 },
   } },
@@ -609,7 +609,7 @@ const PAINT_TMP = mk(1600, 1200);
 // draw one piece of view V: its anchor at `pos`, turned by `ang` (0 = pointing down, + = towards +x),
 // scaled to `size` (the length between its joints, or its height). dark shades far-side pieces.
 function paintPiece(x, V, name, pos, ang, size, dark = 0, flip = 1) {
-  const P = PAINTED[V].parts[name], [rx, ry, rw, rh] = P.rect, img = IMG[PAINTED[V].img];
+  const P = PAINTED[V].parts[name], [rx, ry, rw, rh] = P.rect, img = IMG[PAINTED[P.from || V].img];
   const sc = size / (P.b ? Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]) : rh);
   const draw = (c) => { c.save(); c.translate(pos[0], pos[1]); c.rotate(-ang); c.scale(sc * (P.sx || 1) * flip, sc); c.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); c.restore(); };
   if (!dark) return draw(x);
@@ -639,7 +639,7 @@ function drawKnightPainted(x, view, t, atk = 0) {
   const H = HIP, S = HIP - 58, swing = Math.sin(ph);
   const leg = (l, dark = 0) => {
     limb('thigh', l.hip, l.knee, dark); limb('shin', l.knee, l.ankle, dark);
-    piece('boot', [l.ankle[0], l.ankle[1] + (side ? 0 : 4)], l.shinA * 0.6, undefined, dark, !side && l.k === 0 ? -1 : 1); // front: toes point outward
+    piece('boot', [l.ankle[0], l.ankle[1] + (side ? 0 : 4)], l.shinA * 0.6, undefined, dark, l.k === 0 && !side ? -1 : 1);
   };
   const swoosh = (o, a0, a1, ccw) => { x.lineCap = 'round'; for (const [w, c] of [[14, 'rgba(255,255,255,0.14)'], [6, 'rgba(255,255,255,0.4)']]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.arc(o[0], o[1], 84, a0, a1, ccw); x.stroke(); } };
   if (side) {

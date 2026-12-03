@@ -2777,5 +2777,28 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
     x.scale(scale, scale); x.translate(75, 240);
     if (view === 'left') { x.scale(-1, 1); view = 'right'; }
     drawKnight(x, view, 0, heroLook(g), atk); return c;
+  },
+  // the side view taken apart into the pieces the skeleton moves, laid out on a grid (reference for painted parts)
+  heroParts: (gear = {}, scale = 4, cell = 120) => {
+    const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
+    const L = heroLook(g), T = L.torsoPal, cols = 5, c = mk(cols * cell * scale, 2 * cell * scale), x = c.getContext('2d');
+    x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, c.width, c.height); x.scale(scale, scale);
+    const at2 = (i, dy, f) => { x.save(); x.translate((i % cols) * cell + cell / 2, Math.floor(i / cols) * cell + cell / 2 + dy); f(); x.restore(); };
+    at2(0, 0, () => { x.scale(1.1, 1.1); pHelm(x, L, 'right', 0); }); // 1 head
+    at2(1, 0, () => { // 2 torso with shoulder plate and belt
+      pShape(x, () => pPoly(x, [[-15, -38], [12, -38], [19, -18], [15, 30], [-14, 30]]), T, 6);
+      pShape(x, () => pPoly(x, [[2, -26], [18, -26], [19, 44], [10, 40], [1, 44]]), L.cloth, 10);
+      pRect(x, -15, 20, 33, 8, KP.strap[0]);
+      pShape(x, () => { x.beginPath(); x.ellipse(1, -32, 18, 13, 0, Math.PI, 0); x.closePath(); }, L.torso === 'plate' ? T : PUP.leather, 7);
+    });
+    at2(2, 0, () => pShape(x, () => pPoly(x, [[-6, -50], [8, -46], [2, 30], [-6, 44], [-14, 37], [-22, 47], [-31, 34], [-28, -18]]), KP.cape, -10)); // 3 cape
+    at2(3, 0, () => pLimb(x, [0, -14], [0, 12], 15, 13, T)); // 4 upper arm
+    at2(4, 0, () => { pLimb(x, [0, -12], [0, 10], 13, 12, KP.glove); pDot(x, 0, 12, 7, KP.glove[0]); }); // 5 forearm and fist
+    at2(5, 0, () => pLimb(x, [0, -17], [0, 17], 19, 16, KP.trousers)); // 6 thigh
+    at2(6, 0, () => { pLimb(x, [0, -16], [0, 16], 15, 14, KP.trousers); pLimb(x, [0, -4], [0, 16], 17, 16, KP.boot); }); // 7 shin
+    at2(7, 0, () => pShape(x, () => pPoly(x, [[-9, -6], [8, -6], [21, 5], [21, 13], [-10, 13]]), KP.boot, 6)); // 8 boot
+    at2(8, 0, () => pWeapon(x, L, [0, -30], 0)); // 9 sword, pointing down
+    at2(9, 0, () => pShield(x, L, 0, 0, 42, 72)); // 10 shield
+    return c;
   } };
 })();

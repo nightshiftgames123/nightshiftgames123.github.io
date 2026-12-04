@@ -2952,6 +2952,20 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
   // the side view taken apart into the pieces the skeleton moves, laid out on a grid (reference for painted parts)
   // the painted side-view knight (test): one frame at walk phase t, sword swing atk
   paintedArt: (t = 0, atk = 0, scale = 3, view = 'right', R = null) => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(75, 240); if (view === 'left') { x.scale(-1, 1); view = 'right'; } drawKnightPainted(x, view, t, atk, R); return c; },
+  // reference pieces for painting gear variants: items = [{ kind: helm|shield|weapon, base, view, back }], one row
+  refSheet: (items, scale = 4, cell = 120) => {
+    const c = mk(items.length * cell * scale, cell * 1.3 * scale), x = c.getContext('2d');
+    x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, c.width, c.height); x.scale(scale, scale);
+    items.forEach((it, i) => {
+      const L = heroLook({ helmet: { base: it.kind === 'helm' ? it.base : 'helm', r: 2 }, shield: { base: it.kind === 'shield' ? it.base : 'kite', r: 2 }, weapon: { base: it.kind === 'weapon' ? it.base : 'sword', r: 2 } });
+      x.save(); x.translate(i * cell + cell / 2, cell * 0.68);
+      if (it.kind === 'helm') { x.scale(1.5, 1.5); pHelm(x, L, it.view, 0); }
+      else if (it.kind === 'shield') pShield(x, L, 0, 0, it.base === 'round' ? 70 : 60, 92, !!it.back);
+      else pWeapon(x, L, [0, it.base === 'spear' ? -48 : -36], 0);
+      x.restore();
+    });
+    return c;
+  },
   heroParts: (gear = {}, scale = 4, view = 'right', cell = 120) => {
     const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
     const L = heroLook(g), T = L.torsoPal, cols = 5, c = mk(cols * cell * scale, 2 * cell * scale), x = c.getContext('2d');

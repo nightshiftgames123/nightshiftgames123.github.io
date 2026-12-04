@@ -604,7 +604,27 @@ const PAINTED = {
     shield: { rect: [872, 0, 128, 189], a: [64, 90], h: 78 },
   } },
 };
-const paintedReady = () => ['knightSide', 'knightFront', 'knightBack'].every((k) => IMG[k]);
+// Painted gear variants (assets/knight-variants.webp): pieces for gear types other than the death helm,
+// sword and kite shield. Per view: rect in the strip, anchor `a` (helmets: the neck; weapons: the grip;
+// shields: the centre), scale `s` (world units per pixel), `rot` turns a piece painted upside down.
+const V_HELM = (r, d, u) => ({ right: r, down: d, up: u });
+const VARIANT = {
+  'helmet:cap': V_HELM({ rect: [0, 0, 170, 261], a: [80, 226], s: 0.21 }, { rect: [172, 0, 198, 275], a: [99, 236], s: 0.2 }, { rect: [372, 0, 198, 273], a: [99, 234], s: 0.2 }),
+  'helmet:horned': V_HELM({ rect: [572, 0, 259, 305], a: [157, 292], s: 0.184 }, { rect: [833, 0, 313, 315], a: [156, 302], s: 0.184 }, { rect: [1148, 0, 312, 269], a: [156, 261], s: 0.19 }),
+  'helmet:crown': V_HELM({ rect: [1462, 0, 229, 294], a: [103, 285], s: 0.174 }, { rect: [1693, 0, 214, 299], a: [107, 287], s: 0.167 }, { rect: [1909, 0, 226, 289], a: [113, 277], s: 0.18 }),
+  'weapon:axe': { all: { rect: [2137, 0, 123, 212], a: [58, 180], s: 0.3, rot: Math.PI } }, // painted head up
+  'weapon:spear': { all: { rect: [2262, 0, 35, 259], a: [17, 90], s: 0.36 } },
+  'shield:round': { right: { rect: [2299, 0, 162, 161], a: [81, 80], s: 0.284 }, down: { rect: [2299, 0, 162, 161], a: [81, 80], s: 0.35 }, up: { rect: [2463, 0, 163, 162], a: [81, 81], s: 0.34 } },
+  'shield:tower': { right: { rect: [2628, 0, 141, 211], a: [70, 105], s: 0.37 }, down: { rect: [2628, 0, 141, 211], a: [70, 105], s: 0.42 }, up: { rect: [2771, 0, 140, 211], a: [70, 105], s: 0.41 } },
+};
+const VAR_SLOT = { helmet: 'helmet', sword: 'weapon', shield: 'shield' }; // painted piece -> gear slot it varies with
+let PAINT_B = null; // the gear type in each slot while drawing the painted knight
+function partDef(V, name) {
+  const slot = VAR_SLOT[name], vr = slot && PAINT_B && VARIANT[`${slot}:${PAINT_B[slot]}`];
+  if (vr) { const d = vr.all || vr[V]; return { ...d, img: 'knightVar', h: d.s * d.rect[3] }; }
+  return PAINTED[V].parts[name];
+}
+const paintedReady = () => ['knightSide', 'knightFront', 'knightBack', 'knightVar'].every((k) => IMG[k]);
 // draw one piece of view V: its anchor at `pos`, turned by `ang` (0 = pointing down, + = towards +x),
 // scaled to `size` (the length between its joints, or its height). dark shades far-side pieces.
 // Gear shows on the painted knight by recolouring each piece by its slot's rarity: grey metal is
@@ -647,15 +667,15 @@ function paintedImg(key, r, dark = 0) {
 }
 let PAINT_R = null; // the rarity of each slot while drawing the painted knight
 function paintPiece(x, V, name, pos, ang, size, dark = 0, flip = 1) {
-  const P = PAINTED[V].parts[name], [rx, ry, rw, rh] = P.rect, img = paintedImg(PAINTED[P.from || V].img, PAINT_R ? PAINT_R[PIECE_SLOT[name]] : 2, dark);
+  const P = partDef(V, name), [rx, ry, rw, rh] = P.rect, img = paintedImg(P.img || PAINTED[P.from || V].img, PAINT_R ? PAINT_R[PIECE_SLOT[name]] : 2, dark);
   const sc = size / (P.b ? Math.hypot(P.b[0] - P.a[0], P.b[1] - P.a[1]) : rh);
-  x.save(); x.translate(pos[0], pos[1]); x.rotate(-ang); x.scale(sc * (P.sx || 1) * flip, sc); x.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); x.restore();
+  x.save(); x.translate(pos[0], pos[1]); x.rotate(-ang + (P.rot || 0)); x.scale(sc * (P.sx || 1) * flip, sc); x.drawImage(img, rx, ry, rw, rh, -P.a[0], -P.a[1], rw, rh); x.restore();
 }
 // the painted knight, feet at (0, 0): view down / up / right, walk phase t, sword swing atk (as drawKnight)
-function drawKnightPainted(x, view, t, atk = 0, R = null) {
-  PAINT_R = R;
+function drawKnightPainted(x, view, t, atk = 0, R = null, B = null) {
+  PAINT_R = R; PAINT_B = B;
   const L1 = 34, L2 = 33, BOOT = 13, HIP = -(L1 + L2 + BOOT), ph = t * TAU, side = view === 'right', V = view;
-  const part = (name) => PAINTED[V].parts[name];
+  const part = (name) => partDef(V, name);
   const piece = (name, pos, ang, size, dark, flip) => paintPiece(x, V, name, pos, ang, size ?? part(name).h, dark, flip);
   const limb = (name, a, b, dark) => paintPiece(x, V, name, a, Math.atan2(b[0] - a[0], b[1] - a[1]), Math.hypot(b[0] - a[0], b[1] - a[1]) * part(name).k, dark);
   x.fillStyle = 'rgba(0,0,0,0.32)'; x.beginPath(); x.ellipse(side ? 4 : 0, 0, side ? 26 : 30, 6, 0, 0, TAU); x.fill();
@@ -964,10 +984,11 @@ const PAINTED_SHEETS = {};
 const heroSheet = (gear) => {
   if (paintedReady()) {
     const R = {}; for (const s of ['helmet', 'armour', 'boots', 'weapon', 'shield']) R[s] = gear[s] ? gear[s].r : 0;
-    const key = Object.values(R).join('');
+    const B = { helmet: gear.helmet ? gear.helmet.base : 'cap', weapon: gear.weapon ? gear.weapon.base : 'sword', shield: gear.shield ? gear.shield.base : 'round' };
+    const key = Object.values(R).join('') + Object.values(B).join(',');
     if (!PAINTED_SHEETS[key]) {
-      const S = makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnightPainted(x, v, t, 0, R)));
-      S.atk = [1, 2].map((a) => ({ ...S, img: vectorAtlas((x, v, t) => drawKnightPainted(x, v, t, a, R)) }));
+      const S = makeSheet('knight', 0.8, vectorAtlas((x, v, t) => drawKnightPainted(x, v, t, 0, R, B)));
+      S.atk = [1, 2].map((a) => ({ ...S, img: vectorAtlas((x, v, t) => drawKnightPainted(x, v, t, a, R, B)) }));
       PAINTED_SHEETS[key] = S;
     }
     return PAINTED_SHEETS[key];
@@ -2913,7 +2934,7 @@ function demoRoom() { newRun(); G.banner = null; G.ended = true; }
 
 async function boot() {
   await Promise.all([
-    loadImg('c16', 'assets/crystal32.webp'), loadImg('knightSide', 'assets/knight-side.webp'), loadImg('knightFront', 'assets/knight-front.webp'), loadImg('knightBack', 'assets/knight-back.webp'), loadImg('c32', 'assets/crystal64.webp'),
+    loadImg('c16', 'assets/crystal32.webp'), loadImg('knightSide', 'assets/knight-side.webp'), loadImg('knightFront', 'assets/knight-front.webp'), loadImg('knightBack', 'assets/knight-back.webp'), loadImg('knightVar', 'assets/knight-variants.webp'), loadImg('c32', 'assets/crystal64.webp'),
   ]);
   try { await Promise.all(['700 12px "Cinzel"', '400 12px "Alegreya Sans"', '700 12px "Alegreya Sans"'].map((f) => document.fonts.load(f))); } catch (e) {}
   const BOSS = 0.42; // bosses draw larger
@@ -2951,7 +2972,7 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
   },
   // the side view taken apart into the pieces the skeleton moves, laid out on a grid (reference for painted parts)
   // the painted side-view knight (test): one frame at walk phase t, sword swing atk
-  paintedArt: (t = 0, atk = 0, scale = 3, view = 'right', R = null) => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(75, 240); if (view === 'left') { x.scale(-1, 1); view = 'right'; } drawKnightPainted(x, view, t, atk, R); return c; },
+  paintedArt: (t = 0, atk = 0, scale = 3, view = 'right', R = null, B = null) => { const c = mk(150 * scale, 260 * scale), x = c.getContext('2d'); x.scale(scale, scale); x.translate(75, 240); if (view === 'left') { x.scale(-1, 1); view = 'right'; } drawKnightPainted(x, view, t, atk, R, B); return c; },
   // reference pieces for painting gear variants: items = [{ kind: helm|shield|weapon, base, view, back }], one row
   refSheet: (items, scale = 4, cell = 120) => {
     const c = mk(items.length * cell * scale, cell * 1.3 * scale), x = c.getContext('2d');

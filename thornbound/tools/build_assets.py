@@ -260,7 +260,7 @@ PARTS = ['helmet', 'torso', 'cape', 'upperarm', 'forearm', 'thigh', 'shin', 'boo
 PART_SCALE = 0.4
 
 
-def cut_pieces(img, names):
+def cut_pieces(img, names, one_row=False):
     """Cut each piece off a plain grey sheet: [(name, RGBA image)] in sheet order (rows, then left to right)."""
     a = np.asarray(img).astype(np.float32)
     bg = np.median(np.concatenate([a[:20].reshape(-1, 3), a[-20:].reshape(-1, 3)]), axis=0)
@@ -269,7 +269,7 @@ def cut_pieces(img, names):
     objs = [(i + 1, sl) for i, sl in enumerate(ndimage.find_objects(lab)) if sl is not None]
     objs = [(i, sl) for i, sl in objs if (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) > 4000]
     mid = img.height / 2
-    objs.sort(key=lambda o: ((o[1][0].start + o[1][0].stop) / 2 > mid if len(names) > 2 else 0, o[1][1].start))
+    objs.sort(key=lambda o: (0 if one_row or len(names) <= 2 else (o[1][0].start + o[1][0].stop) / 2 > mid, o[1][1].start))
     # a firm edge: faint pixels near the grey are dropped, and edge colour is un-blended from the grey.
     # Inside a piece everything is solid, so light highlights on the metal don't turn see-through.
     alpha = np.clip((diff - 18) / 26, 0, 1)
@@ -278,7 +278,7 @@ def cut_pieces(img, names):
     filled = np.maximum(alpha, solid.astype(np.float32))  # torn cloth keeps its holes: only metal pieces are filled
     out = []
     for (i, sl), part in zip(objs, names):
-        al = (alpha if part == 'cape' else filled)[sl]
+        al = (alpha if part == 'cape' or ':cap:' in part else filled)[sl]
         rgb = np.where(al[..., None] > 0, (a[sl] - bg * (1 - al[..., None])) / np.maximum(al[..., None], 1e-3), 0)
         crop = np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8); crop[..., 3] = np.where(lab[sl] == i, crop[..., 3], 0)
         out.append((part, Image.fromarray(crop, 'RGBA')))
@@ -310,12 +310,36 @@ def painted_parts(name='knight-side'):
     return rects
 
 
+# Painted gear variants: one sheet per item, pieces in one row (helmets: side, front, back).
+VARIANTS = [
+    ('knight-var-hood', ['helmet:cap:right', 'helmet:cap:down', 'helmet:cap:up']),
+    ('knight-var-horned', ['helmet:horned:right', 'helmet:horned:down', 'helmet:horned:up']),
+    ('knight-var-crown', ['helmet:crown:right', 'helmet:crown:down', 'helmet:crown:up']),
+    ('knight-var-gear', ['weapon:axe', 'weapon:spear', 'shield:round:front', 'shield:round:back', 'shield:tower:front', 'shield:tower:back']),
+]
+VAR_SCALE = 0.35
+
+
+def painted_variants():
+    pieces = []
+    for sheet, names in VARIANTS:
+        for n, p in cut_pieces(Image.open(f'{SRC}/{sheet}.jpg').convert('RGB'), names, one_row=True):
+            pieces.append((n, p.resize((round(p.width * VAR_SCALE), round(p.height * VAR_SCALE)), Image.LANCZOS)))
+    W = sum(p.width for _, p in pieces) + 2 * len(pieces); H = max(p.height for _, p in pieces)
+    strip = Image.new('RGBA', (W, H)); rects = {}; x = 0
+    for n, p in pieces:
+        strip.paste(p, (x, 0)); rects[n] = [x, 0, p.width, p.height]; x += p.width + 2
+    strip.save(f'{OUT}/knight-variants.webp', quality=90, method=6)
+    return rects
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
     # characters and monsters are drawn in code now; painted knight parts and the crystal come from pictures
     for view in ('side', 'front', 'back'):
         meta[f'knight-{view}'] = painted_parts(f'knight-{view}')
+    meta['knight-variants'] = painted_variants()
     crystal = cutout(Image.open(f'{SRC}/crystal.jpg')).crop((110, 120, 920, 900))
     for s in (32, 64, 160):
         crystal.convert('RGBa').resize((s, s), Image.LANCZOS).convert('RGBA').save(f'{OUT}/crystal{s}.webp', quality=90, method=6)

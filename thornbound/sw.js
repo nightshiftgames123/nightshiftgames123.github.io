@@ -1,8 +1,8 @@
 // Offline cache for Thornbound. Bump VERSION whenever any cached file changes.
-const VERSION = 'thornbound-v25';
+const VERSION = 'thornbound-v26';
 const ASSETS = ['./', './index.html', './game.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   './assets/crystal32.webp', './assets/crystal64.webp', './assets/crystal160.webp',
-  './assets/knight-side.webp', './assets/knight-front.webp', './assets/knight-back.webp'];
+  './assets/knight-side.webp', './assets/knight-front.webp', './assets/knight-back.webp', './assets/knight-variants.webp'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

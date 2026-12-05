@@ -2956,6 +2956,27 @@ window.__thornbound = { get G() { return G; }, get mode() { return mode; }, SAVE
     });
     return c;
   },
+  // reference for painting an armour type: rows side / front / back, columns torso / upper arm / forearm
+  armourRef: (base, scale = 4, cell = 120) => {
+    const L = heroLook({ armour: { base, r: 1 } }), T = L.torsoPal, c = mk(3 * cell * scale, 3 * cell * scale), x = c.getContext('2d');
+    x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, c.width, c.height); x.scale(scale, scale);
+    const mail = (pts) => { if (base !== 'mail') return; x.save(); pPoly(x, pts); x.clip(); x.fillStyle = 'rgba(20,24,30,0.35)'; for (let yy = -60; yy < 60; yy += 4) for (let xx = -50; xx < 50; xx += 4) x.fillRect(xx + (yy % 8 ? 2 : 0), yy, 1.6, 1.6); x.restore(); };
+    ['right', 'down', 'up'].forEach((view, row) => {
+      const cellAt = (col, f) => { x.save(); x.translate(col * cell + cell / 2, row * cell + cell / 2); f(); x.restore(); };
+      cellAt(0, () => {
+        const pts = view === 'right' ? [[-15, -38], [12, -38], [19, -18], [15, 30], [-14, 30]] : [[-30, -36], [30, -36], [21, 24], [-21, 24]];
+        pShape(x, () => pPoly(x, pts), T, view === 'right' ? 6 : 5); mail(pts);
+        if (view !== 'up') pShape(x, () => pPoly(x, view === 'right' ? [[2, -26], [18, -26], [19, 44], [10, 40], [1, 44]] : [[-10, 18], [10, 18], [11, 50], [0, 46], [-11, 50]]), L.cloth, view === 'right' ? 10 : 3);
+        pRect(x, view === 'right' ? -15 : -22, view === 'right' ? 20 : 16, view === 'right' ? 33 : 44, 8, KP.strap[0]);
+        const sh = PUP.leather;
+        if (view === 'right') pShape(x, () => { x.beginPath(); x.ellipse(1, -32, 16, 11, 0, Math.PI, 0); x.closePath(); }, sh, 7);
+        else pShape(x, () => { x.beginPath(); x.ellipse(-28, -32, 16, 11, 0, Math.PI, 0); x.closePath(); x.ellipse(28, -32, 16, 11, 0, Math.PI, 0); x.closePath(); }, sh, 28);
+      });
+      cellAt(1, () => { pLimb(x, [0, -14], [0, 12], 15, 13, T); mail([[-8, -22], [8, -22], [8, 20], [-8, 20]]); });
+      cellAt(2, () => { pLimb(x, [0, -12], [0, 10], 13, 12, PUP.leather); pDot(x, 0, 12, 7, KP.glove[0]); });
+    });
+    return c;
+  },
   heroParts: (gear = {}, scale = 4, view = 'right', cell = 120) => {
     const g = {}; for (const [slot, [base, r]] of Object.entries(gear)) g[slot] = { slot, base, r, stats: {} };
     const L = heroLook(g), T = L.torsoPal, cols = 5, c = mk(cols * cell * scale, 2 * cell * scale), x = c.getContext('2d');

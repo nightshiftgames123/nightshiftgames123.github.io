@@ -330,15 +330,13 @@
     .fl-row { border-bottom-color: var(--line); }
     .hct { border-bottom-color: var(--line); }
     /* fluids: maintenance ring */
-    .fl-hero { display: flex; align-items: center; gap: 16px; background: var(--surface); box-shadow: var(--cardSh); border-radius: 22px; padding: 16px 18px; margin-bottom: 14px; }
-    .fl-hero svg { width: 108px; height: 108px; flex: none; }
-    .fl-hero .trk { fill: none; stroke: var(--surface2); stroke-width: 12; }
-    .fl-hero .arc { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; filter: drop-shadow(0 0 4px var(--glow)); }
-    .fl-hero text { font: 500 24px 'Geist Mono', monospace; fill: var(--text); }
-    .fl-hero text.u { font: 400 10px 'Geist', sans-serif; fill: var(--muted); }
-    .fl-hero .l { font-size: 12px; color: var(--muted); }
-    .fl-hero .v { font-size: 22px; font-weight: 500; margin: 2px 0 4px; }
-    .fl-hero .s { font-size: 12px; color: var(--accent); margin-top: 2px; }
+    .fl-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: var(--surface); box-shadow: var(--cardSh); border-radius: 22px; padding: 10px; margin-bottom: 14px; }
+    .fl-hero > div { background: var(--surface2); box-shadow: var(--press); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+    .fl-hero .l { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fl-hero .v { font-size: 22px; font-weight: 600; margin-top: 4px; line-height: 1.1; white-space: nowrap; }
+    .fl-hero .v.sm { font-size: 17px; margin-top: 7px; }
+    .fl-hero .v.xs { font-size: 15px; margin-top: 8px; letter-spacing: -.03em; }
+    .fl-hero .u { font-size: 11px; color: var(--muted); margin-top: 2px; }
     #content > .fl-hero { break-inside: avoid; }
     /* STAT */
     .overlay { background: var(--statPage); }
@@ -792,9 +790,8 @@
       ['Fresh frozen plasma', '10–15 mL/kg', R(10, 15), 'mL'],
       ['Platelets', '5–10 mL/kg', R(5, 10), 'mL']
     ];
-    const ring = maint ? (() => { const pct = Math.min(1, maint / 100), C = 2 * Math.PI * 46;
-      return `<div class="fl-hero"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="46" class="trk"/><circle cx="60" cy="60" r="46" class="arc" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="62" text-anchor="middle">${Math.round(maint)}</text><text x="60" y="80" text-anchor="middle" class="u">mL/h</text></svg>
-        <div><div class="l">Maintenance</div><div class="v mono">${Math.round(maint)} mL/h</div><div class="s">● 4-2-1 rule${ebv ? ` · EBV <span class="mono">${Math.round(ebv)}</span> mL` : ''}</div>${def ? `<div class="s">Hour 1 <span class="mono">${Math.round(def / 2 + maint)}</span> · then <span class="mono">${Math.round(def / 4 + maint)}</span> mL/h</div>` : ''}</div></div>`; })() : '';
+    const tile = (l, v, u) => `<div><div class="l">${l}</div><div class="v mono${String(v).length > 7 ? ' xs' : String(v).length > 4 ? ' sm' : ''}">${v}</div><div class="u">${u}</div></div>`;
+    const ring = maint ? `<div class="fl-hero">${tile('Maintenance', Math.round(maint), 'mL/h')}${tile('Blood volume', ebv ? Math.round(ebv) : '—', 'mL (EBV)')}${def ? tile('Hour 1', Math.round(def / 2 + maint), 'mL') : tile('Bolus', R(10, 20), 'mL')}</div>` : '';
     return ring + `<div class="sec"><div class="hct">
         <label class="lbl" style="font-size:12px">Starting Hct (%)<input class="field" type="number" inputmode="decimal" id="hct0" value="${S.hct0 ?? ''}" placeholder="e.g. 36" /></label>
         <label class="lbl" style="font-size:12px">Lowest acceptable Hct (%)<input class="field" type="number" inputmode="decimal" id="hctT" value="${S.hctT ?? ''}" /></label></div>` +

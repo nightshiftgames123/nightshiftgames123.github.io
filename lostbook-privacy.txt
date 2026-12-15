@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — The Lost Book (الكتاب المفقود) — Nightshift Games</title>
+<style>
+  /* Same look as privacy.html and robot-escape-privacy.html. */
+  :root { --bg:#05060f; --surface:#131a35; --accent:#4fd1c5; --text:#f8f9fa; --dim:#7c86b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, sans-serif; line-height:1.7; }
+  .wrap { max-width: 760px; margin:0 auto; padding: 56px 24px 96px; }
+  h1 { font-size: 2rem; margin-bottom: 4px; }
+  .updated { color: var(--dim); font-size: 0.9rem; margin-bottom: 40px; }
+  h2 { font-size: 1.2rem; margin: 40px 0 10px; color: var(--accent); }
+  a { color: var(--accent); }
+  ul { padding-left: 20px; }
+  .back { display:inline-block; margin-bottom: 32px; color: var(--dim); text-decoration:none; }
+  .ar { direction: rtl; text-align: right; margin-top: 72px; padding-top: 40px;
+        border-top: 1px solid var(--surface); }
+  .ar ul { padding-left: 0; padding-right: 20px; }
+  footer { margin-top: 64px; color: var(--dim); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">← Nightshift Games</a>
+
+  <h1>Privacy Policy</h1>
+  <div class="updated">The Lost Book / الكتاب المفقود (Android) · Nightshift Games · Last updated: 15 December 2026</div>
+
+  <p>This policy explains what happens to information when you or your child play
+     <strong>The Lost Book (الكتاب المفقود)</strong>, an educational adventure game for
+     children. In short: the game collects nothing, shows no ads, and does not use
+     the internet at all. <a href="#ar">النسخة العربية أدناه</a>.</p>
+
+  <h2>Information the game collects</h2>
+  <p><strong>None.</strong> The game has no accounts, no sign-in, no ads, no analytics,
+     no in-app purchases, no chat, and no servers of our own. We do not collect,
+     store, share, or sell any personal information: no name, email address,
+     contacts, location, photos, voice, device identifiers, or advertising ID.</p>
+
+  <h2>No internet access</h2>
+  <p>The game is built to run fully offline. Everything it needs, including its
+     fonts, is inside the app, and the app does not request Android's internet
+     permission, so it cannot send or receive anything over the network.</p>
+
+  <h2>Game progress saved on the device</h2>
+  <p>Your progress (chapter, the hero you chose, notebook entries, experiments and
+     settings such as sound and language) is saved <em>on your device only</em>, inside the app's own storage.
+     We never see it. Uninstalling the game, or clearing its storage in Android's
+     settings, deletes it.</p>
+  <p>If Android's own backup is turned on for your Google account, your phone may
+     include this saved progress in your personal device backup, so it can come
+     back on a new phone. That backup is handled by Google under your account
+     settings; we have no access to it.</p>
+
+  <h2>Children</h2>
+  <p>The Lost Book is made for children, and it is designed so that no personal
+     information is collected from anyone, including children under 13. Because
+     nothing is collected, there is nothing for a parent to review or delete. The
+     game follows Google Play's Families Policy.</p>
+
+  <h2>Permissions</h2>
+  <p>The game requests <strong>no</strong> Android permissions.</p>
+
+  <h2>Your rights</h2>
+  <p>Because we hold no personal data about you or your child, there is nothing for
+     us to access, correct, or delete. You can remove all game data at any time by
+     uninstalling the game.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If a future version of the game changes any of this, we will update this page
+     before that version is released and change the "last updated" date.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy: <a href="mailto:dr.mohjallad@gmail.com">dr.mohjallad@gmail.com</a></p>
+
+  <div class="ar" id="ar" lang="ar">
+    <h1>سياسة الخصوصية</h1>
+    <div class="updated">الكتاب المفقود (أندرويد) · Nightshift Games · آخر تحديث: ١٥ ديسمبر ٢٠٢٦</div>
+
+    <p>توضّح هذه السياسة ما يحدث للمعلومات عندما تلعب أنت أو طفلك لعبة
+       <strong>الكتاب المفقود</strong>، وهي مغامرة تعليمية للأطفال. باختصار: اللعبة
+       لا تجمع أي معلومات، ولا تعرض إعلانات، ولا تستخدم الإنترنت إطلاقاً.</p>
+
+    <h2>المعلومات التي تجمعها اللعبة</h2>
+    <p><strong>لا شيء.</strong> لا توجد في اللعبة حسابات ولا تسجيل دخول ولا إعلانات ولا
+       أدوات تحليل ولا مشتريات داخلية ولا محادثات، وليس لدينا أي خوادم. لا نجمع أي
+       معلومات شخصية ولا نخزّنها ولا نشاركها ولا نبيعها: لا الاسم ولا البريد الإلكتروني
+       ولا جهات الاتصال ولا الموقع ولا الصور ولا الصوت ولا معرّفات الجهاز ولا المعرّف الإعلاني.</p>
+
+    <h2>لا اتصال بالإنترنت</h2>
+    <p>صُمّمت اللعبة لتعمل دون إنترنت بالكامل. كل ما تحتاجه، ومنه الخطوط، موجود داخل
+       التطبيق، ولا يطلب التطبيق إذن الوصول إلى الإنترنت في أندرويد، لذلك لا يستطيع
+       إرسال أي شيء أو استقباله عبر الشبكة.</p>
+
+    <h2>حفظ التقدّم على الجهاز</h2>
+    <p>يُحفظ تقدّمك في اللعبة (الفصل، والبطل الذي اخترته، ومذكّرات الدفتر، والتجارب،
+       والإعدادات مثل الصوت واللغة) <em>على جهازك فقط</em> داخل مساحة التطبيق الخاصة، ولا نطّلع عليه أبداً.
+       ويُحذف عند إزالة اللعبة أو مسح بياناتها من إعدادات أندرويد.</p>
+    <p>إذا كان النسخ الاحتياطي في أندرويد مفعّلاً لحسابك في Google، فقد يُدرج هاتفك هذا
+       التقدّم في نسختك الاحتياطية الشخصية ليعود على هاتف جديد. تتولّى Google هذه النسخة
+       حسب إعدادات حسابك، ولا يمكننا الوصول إليها.</p>
+
+    <h2>الأطفال</h2>
+    <p>الكتاب المفقود لعبة موجّهة للأطفال، وقد صُمّمت بحيث لا تُجمع أي معلومات شخصية
+       من أي أحد، بمن فيهم الأطفال دون ١٣ عاماً. ولأنه لا يُجمع شيء، فلا يوجد ما يحتاج
+       وليّ الأمر إلى مراجعته أو حذفه. وتلتزم اللعبة بسياسة العائلات في Google Play.</p>
+
+    <h2>الأذونات</h2>
+    <p>لا تطلب اللعبة <strong>أي</strong> إذن من أذونات أندرويد.</p>
+
+    <h2>حقوقك</h2>
+    <p>بما أننا لا نحتفظ بأي بيانات شخصية عنك أو عن طفلك، فلا يوجد لدينا ما يمكن
+       الاطلاع عليه أو تصحيحه أو حذفه. ويمكنك حذف كل بيانات اللعبة في أي وقت بإزالتها.</p>
+
+    <h2>التغييرات على هذه السياسة</h2>
+    <p>إذا غيّر إصدار قادم من اللعبة أيّاً مما سبق، فسنحدّث هذه الصفحة قبل صدور ذلك
+       الإصدار ونغيّر تاريخ آخر تحديث.</p>
+
+    <h2>التواصل</h2>
+    <p>للاستفسارات حول هذه السياسة: <a href="mailto:dr.mohjallad@gmail.com">dr.mohjallad@gmail.com</a></p>
+  </div>
+
+  <footer>© 2026 Nightshift Games</footer>
+</div>
+</body>
+</html>

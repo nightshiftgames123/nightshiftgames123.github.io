@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07080c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Thornbound">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<title>Thornbound</title>
+<style>
+  :root {
+    --bg: #07080c;
+    --panel: #12131a;
+    --panel-2: #1a1b24;
+    --line: #2c2e3a;
+    --gold: #e8b65a;
+    --gold-dim: #a8803c;
+    --ink: #2a1c10;
+    --rune: #4fc3ff;
+    --text: #e9e4d8;
+    --dim: #8d8a99;
+    --bad: #ff8a7a;
+    --ok: #8fdc7a;
+    --font: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+    --display: "Cinzel", Georgia, serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--font); overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #stage {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #game { display: block; background: #000;
+          box-shadow: 0 0 0 2px #191c24, 0 12px 40px rgba(0,0,0,.6); }
+
+  /* Touch sticks */
+  .stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+           border: 2px solid rgba(232,182,90,.35); background: rgba(10,12,20,.25); pointer-events: none;
+           display: none; z-index: 5; }
+  .stick .knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px;
+                 border-radius: 50%; background: rgba(232,182,90,.45); box-shadow: 0 0 12px rgba(232,182,90,.4); }
+  .stick.aim { border-color: rgba(79,195,255,.4); }
+  .stick.aim .knob { background: rgba(79,195,255,.5); box-shadow: 0 0 12px rgba(79,195,255,.5); }
+  /* Thumb panel under the room on phones, so fingers don't cover the play area */
+  #stage.phone { flex-direction: column; justify-content: flex-start; }
+  #pads { display: none; justify-content: space-around; align-items: center; flex: none; pointer-events: none;
+          background: linear-gradient(#15161d, #0b0c11); border-top: 2px solid #3a3122;
+          box-shadow: 0 0 0 2px #191c24, inset 0 8px 18px rgba(0,0,0,.6); }
+  #stage.phone #pads { display: flex; }
+  .pad { width: 112px; height: 112px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+         border: 2px solid rgba(232,182,90,.28); background: radial-gradient(rgba(232,182,90,.10), rgba(10,12,20,.2) 70%);
+         font-family: var(--display); font-size: 13px; letter-spacing: .14em; color: rgba(232,182,90,.6); }
+  .pad.aim { border-color: rgba(79,195,255,.3); background: radial-gradient(rgba(79,195,255,.10), rgba(10,12,20,.2) 70%); color: rgba(79,195,255,.65); }
+
+  /* Overlays */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: center;
+             background: rgba(4,5,9,.78); overflow-y: auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+             touch-action: pan-y; }
+  .overlay.hidden { display: none; }
+  .card { text-align: center; max-width: 420px; width: 100%; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .card h1 { font-family: var(--display); font-size: clamp(34px, 10vw, 54px); margin: 0; letter-spacing: .04em; color: var(--gold); line-height: 1;
+             text-shadow: 0 3px 0 #5a3a12, 0 0 24px rgba(232,182,90,.35); }
+  .card h2 { font-family: var(--display); font-size: 28px; margin: 0; color: var(--gold); text-wrap: balance; }
+  .card .tag { color: var(--rune); letter-spacing: .3em; font-size: 13px; margin: 0 0 6px; }
+  .card p { color: var(--dim); line-height: 1.5; margin: 0; }
+  .btn { font-family: var(--display); font-size: 19px; font-weight: 700; color: #f6dfae; cursor: pointer;
+         background: linear-gradient(#3a2f2a, #221a17); border: 2px solid var(--gold-dim); border-radius: 6px;
+         padding: 12px 34px; box-shadow: 0 0 0 2px #120d0b, 0 0 18px rgba(232,182,90,.2); }
+  .btn:hover, .btn:focus-visible { border-color: var(--gold); outline: none; box-shadow: 0 0 0 2px #120d0b, 0 0 22px rgba(232,182,90,.45); }
+  .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }
+  .btn.small { font-size: 15px; padding: 8px 16px; }
+  .btn img { width: 15px; height: 15px; vertical-align: -2px; }
+  .btnrow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .controls { font-size: 14px; color: var(--dim); line-height: 1.7; }
+  .controls b { color: var(--text); font-weight: 600; }
+  .title-crystal { width: 88px; height: 88px; animation: bob 2.4s ease-in-out infinite;
+                   filter: drop-shadow(0 0 18px rgba(79,195,255,.6)); }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) { .title-crystal { animation: none; } }
+
+  /* Hero card */
+  .charsel { width: 100%; }
+  .charcard { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--panel); border: 2px solid var(--line);
+              border-radius: 8px; padding: 8px 12px; min-width: 0; min-height: 84px; }
+  .charcard canvas { width: 72px; height: 72px; flex: none; background: #0c0d13; border-radius: 4px; }
+  .charcard .cname { font-family: var(--display); font-size: 18px; font-weight: 700; color: var(--gold); }
+  .charcard .cdesc { font-size: 13px; color: var(--dim); line-height: 1.35; }
+  .xpbar { height: 6px; background: #0c0d13; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .xpbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2b8fd0, var(--rune)); }
+
+  /* Gear screen */
+  .gearcard { gap: 8px; }
+  .gearstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; width: 100%; font-size: 11px; color: var(--dim); }
+  .gearstats b { display: block; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .gearbody { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 8px; width: 100%; }
+  .gcol { display: flex; flex-direction: column; gap: 10px; }
+  .gslot, .bagitem { position: relative; width: 72px; height: 72px; border-radius: 10px; border: 3px solid var(--line);
+                    background: radial-gradient(#262733, #121319); cursor: pointer; padding: 0; }
+  .gslot canvas, .bagitem canvas { width: 100%; height: 100%; display: block; }
+  .gslot.empty { opacity: .5; cursor: default; }
+  .gslot .lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--dim); letter-spacing: .06em; }
+  .gslot.sel, .bagitem.sel { box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+  #gearHero { width: 100%; max-width: 190px; aspect-ratio: 172 / 236; justify-self: center;
+              background: radial-gradient(ellipse at 50% 75%, #2c2d38, transparent 70%); }
+  .gearinfo { width: 100%; min-height: 92px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 8px 12px;
+              text-align: left; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  .gearinfo .iname { font-weight: 700; font-size: 16px; }
+  .gearinfo .st { color: var(--text); }
+  .gearinfo .up { color: var(--ok); } .gearinfo .down { color: var(--bad); }
+  .gearinfo .acts { display: flex; gap: 8px; margin-top: 8px; }
+  .bag { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; justify-content: center; width: 100%; }
+  .bagitem { width: 64px; height: 64px; }
+  .bagitem.none { cursor: default; opacity: .3; }
+  .card h3 { font-family: var(--display); color: var(--gold); margin: 4px 0 0; font-size: 16px; }
+  .card h3 span { color: var(--dim); font-family: var(--font); font-size: 13px; }
+  .ascsel { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #ff9a7a; }
+  .ascsel button { font-family: var(--font); background: var(--panel); color: var(--gold); border: 2px solid var(--line); border-radius: 5px;
+                   width: 32px; height: 30px; cursor: pointer; }
+  .ascsel[hidden] { display: none; }
+  .ascsel b { min-width: 1.5em; display: inline-block; font-variant-numeric: tabular-nums; }
+
+  /* Shrine / feats / summaries */
+  .bank { font-size: 18px; color: var(--text); display: flex; align-items: center; gap: 6px; }
+  .bank img { width: 22px; height: 22px; }
+  .list { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; background: var(--panel);
+          border: 2px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .item .nm { font-size: 16px; font-weight: 700; color: var(--text); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .item .ds { font-size: 13px; color: var(--dim); line-height: 1.35; margin-top: 2px; }
+  .item .pips { color: var(--gold); letter-spacing: 2px; font-size: 12px; }
+  .item .rw { font-size: 12px; color: var(--rune); margin-top: 3px; }
+  .item.done { border-color: #4a3d22; }
+  .item.done .nm { color: var(--gold); }
+  .item.locked { opacity: .65; }
+  .buy { font-family: var(--font); font-size: 15px; font-weight: 700; color: #bff2ff; background: #142030; border: 2px solid #2b5a7a;
+         border-radius: 6px; padding: 6px 10px; cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+         font-variant-numeric: tabular-nums; }
+  .buy img { width: 14px; height: 14px; }
+  .buy:disabled { color: var(--dim); border-color: var(--line); background: var(--panel); cursor: default; }
+  .buy.max { color: var(--gold); border-color: #4a3d22; background: var(--panel); }
+  .badge { font-size: 18px; width: 30px; text-align: center; }
+  .summary { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; text-align: left; font-size: 15px;
+             background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 12px 14px; font-variant-numeric: tabular-nums; }
+  .summary span:nth-child(odd) { color: var(--dim); }
+  .summary span:nth-child(even) { text-align: right; }
+  .summary .total { color: var(--rune); font-weight: 700; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+  .newfeats { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .newfeats div { background: #221a10; border: 2px solid #4a3d22; border-radius: 6px; padding: 8px 10px; color: var(--gold); font-size: 14px; text-align: left; }
+  .newfeats small { display: block; color: var(--rune); font-size: 12px; }
+  .lifetime { font-size: 13px; color: var(--dim); }
+
+  /* Level-up panel: flat, like the gear screen */
+  #levelup { align-items: center; }
+  .lvl { max-width: 400px; background: linear-gradient(#1c1e28, #12131a); border: 2px solid #3a3122; border-radius: 14px;
+         padding: 14px 14px 16px; box-shadow: 0 0 0 2px #0b0c10, 0 18px 50px rgba(0,0,0,.7); gap: 10px; }
+  .lvtitle { font-family: var(--display); font-weight: 700; font-size: 34px; line-height: 1; color: var(--gold);
+             text-shadow: 0 3px 0 #5a3a12, 0 0 20px rgba(232,182,90,.35); letter-spacing: .04em; }
+  .lv-num { font-family: var(--display); font-size: 14px; color: var(--rune); letter-spacing: .3em; margin-top: -4px; }
+  .lvtop { display: grid; grid-template-columns: 112px 1fr; gap: 10px; width: 100%; }
+  .lv-portrait { width: 112px; height: 154px; background: radial-gradient(ellipse at 50% 70%, #2c2d38, #12131a 72%); border-radius: 10px; border: 2px solid var(--line); }
+  .lv-stats { background: var(--panel-2); border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto;
+              align-content: center; column-gap: 10px; row-gap: 3px; font-size: 14px; color: var(--dim); text-align: left; font-variant-numeric: tabular-nums; }
+  .lv-stats span:nth-child(even) { text-align: right; font-weight: 700; color: var(--text); }
+  .lv-stats .up { color: var(--ok) !important; }
+  .lvhead { font-family: var(--display); font-size: 13px; letter-spacing: .2em; color: var(--dim); }
+  .lv-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+  .choice { font-family: var(--font); background: var(--panel-2); border: 2px solid var(--line); border-radius: 10px; color: var(--text);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; min-height: 96px;
+            cursor: pointer; text-align: center; line-height: 1.1; }
+  .choice .ic { font-size: 26px; line-height: 1; color: var(--rune); }
+  .choice .nm { font-size: 14px; font-weight: 700; }
+  .choice .lv { font-size: 12px; color: var(--dim); }
+  .choice.sel { border-color: var(--gold); background: #2a2116; box-shadow: 0 0 16px rgba(232,182,90,.3) inset; }
+  .choice.sel .ic { color: var(--gold); }
+  .lv-preview { width: 100%; min-height: 70px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px;
+                display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; font-size: 14px; color: var(--dim); line-height: 1.3; }
+  .lv-preview b { font-family: var(--display); font-size: 16px; color: var(--gold); }
+  .lv-preview .diff { color: var(--ok); font-weight: 700; }
+  .lvfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+  .lv-xp { flex: 1; text-align: left; font-size: 13px; color: var(--rune); font-weight: 700; }
+  .lv-xp .xpbar { margin-top: 4px; }
+  .lv-reroll { display: flex; align-items: center; gap: 6px; }
+  .lv-reroll-label { font-size: 12px; color: var(--dim); margin-top: -4px; align-self: flex-end; }
+  .lv-confirm { width: 100%; }
+
+  /* The tale */
+  #story { align-items: center; }
+  .storycard { max-width: 440px; background: linear-gradient(#1c1e28, #12131a); border: 2px solid #3a3122; border-radius: 14px; padding: 18px 18px 16px;
+               box-shadow: 0 0 0 2px #0b0c10, 0 18px 50px rgba(0,0,0,.7); }
+  .storycard .tag { margin: 0; }
+  #storyBox { max-height: 58vh; overflow-y: auto; text-align: left; padding-right: 4px; touch-action: pan-y; }
+  #storyText p { color: #cfc8b8; font-size: 16px; line-height: 1.6; margin: 0 0 12px; }
+  #storyText p:first-child::first-letter { font-family: var(--display); font-size: 1.9em; color: var(--gold); float: left; line-height: .9; margin: 4px 6px 0 0; }
+  #storyText h4 { font-family: var(--display); color: var(--gold); font-size: 14px; letter-spacing: .08em; margin: 14px 0 6px; }
+  #storyText h4 + p::first-letter { font-size: 1em; float: none; margin: 0; color: inherit; font-family: inherit; }
+  #storyText .more { color: var(--dim); font-style: italic; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game"></canvas><div id="pads"><div class="pad">MOVE</div><div class="pad aim">SHOOT</div></div></div>
+
+<div class="stick" id="stickMove"><div class="knob"></div></div>
+<div class="stick aim" id="stickAim"><div class="knob"></div></div>
+
+<div class="overlay" id="title">
+  <div class="card">
+    <img class="title-crystal" src="assets/crystal160.webp" alt="">
+    <h1>THORNBOUND</h1>
+    <div class="tag">A ROGUELITE CRAWL</div>
+    <div class="charsel">
+      <div class="charcard" id="charCard">
+        <canvas id="charPortrait" width="144" height="144"></canvas>
+        <div style="flex:1;min-width:0"><div class="cname" id="charName"></div><div class="cdesc" id="charDesc"></div><div class="xpbar"><i id="charXp"></i></div></div>
+      </div>
+    </div>
+    <div class="ascsel" id="ascRow" hidden>
+      <span>Ascension</span><button id="ascPrev" aria-label="Lower ascension">◄</button><b id="ascVal">0</b><button id="ascNext" aria-label="Raise ascension">►</button>
+    </div>
+    <button class="btn" id="btnStart">BEGIN</button>
+    <div class="btnrow">
+      <button class="btn small" id="btnShrine">SHRINE · <img src="assets/crystal32.webp" alt=""> <span id="bankTitle">0</span></button>
+      <button class="btn small" id="btnFeats">FEATS <span id="featCount"></span></button>
+      <button class="btn small" id="btnTale">TALE</button>
+    </div>
+    <p id="bestLine"></p>
+    <div class="controls" id="controlsHelp">
+      <b>WASD</b> move · <b>Arrows</b> or <b>hold mouse</b> shoot<br>
+      <b>P / Esc</b> pause · <b>M</b> mute
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="shrine">
+  <div class="card">
+    <h2>THE SHRINE</h2>
+    <p>Crystals you carry out of a run are kept here. Spend them on lasting power.</p>
+    <div class="bank"><img src="assets/crystal64.webp" alt=""><b id="bankShrine">0</b></div>
+    <div class="list" id="shrineList"></div>
+    <button class="btn small" id="btnShrineBack">BACK</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="feats">
+  <div class="card">
+    <h2>FEATS</h2>
+    <div class="lifetime" id="lifetime"></div>
+    <div class="list" id="featList"></div>
+    <button class="btn small" id="btnFeatsBack">BACK</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="pause">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <div class="summary" id="pauseStats"></div>
+    <p id="pauseSkills" style="color:var(--rune)"></p>
+    <button class="btn" id="btnResume">RESUME</button>
+    <div class="btnrow">
+      <button class="btn small" id="btnGear">GEAR</button>
+      <button class="btn small" id="btnSound">SOUND: ON</button>
+      <button class="btn small" id="btnQuit">END RUN</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="story">
+  <div class="card storycard">
+    <div class="tag" id="storyTag"></div>
+    <h2 id="storyTitle"></h2>
+    <div id="storyBox"><div id="storyText"></div></div>
+    <button class="btn" id="btnStory">CONTINUE</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="gear">
+  <div class="card gearcard">
+    <h2>GEAR</h2>
+    <div class="gearstats" id="gearStats"></div>
+    <div class="gearbody">
+      <div class="gcol" id="gearLeft"></div>
+      <canvas id="gearHero" width="172" height="236"></canvas>
+      <div class="gcol" id="gearRight"></div>
+    </div>
+    <div class="gearinfo" id="gearInfo"></div>
+    <h3>BAG <span id="bagCount"></span></h3>
+    <div class="bag" id="gearBag"></div>
+    <button class="btn small" id="btnGearBack">BACK</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="dead">
+  <div class="card">
+    <h2 id="endTitle">YOU HAVE FALLEN</h2>
+    <p id="endSub"></p>
+    <div class="summary" id="endStats"></div>
+    <div class="summary" id="endBank"></div>
+    <div class="newfeats" id="endFeats"></div>
+    <button class="btn" id="btnRetry">TRY AGAIN</button>
+    <div class="btnrow">
+      <button class="btn small" id="btnEndShrine">SHRINE</button>
+      <button class="btn small" id="btnEndTitle">TITLE</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="levelup">
+  <div class="card lvl">
+    <div class="lvtitle">LEVEL UP</div>
+    <div class="lv-num" id="lvNum"></div>
+    <div class="lvtop">
+      <canvas class="lv-portrait" id="lvPortrait" width="172" height="236"></canvas>
+      <div class="lv-stats" id="lvStats"></div>
+    </div>
+    <div class="lvhead">CHOOSE ONE</div>
+    <div class="lv-choices" id="lvChoices"></div>
+    <div class="lv-preview" id="lvPreview"></div>
+    <div class="lvfoot">
+      <div class="lv-xp" id="lvXp"></div>
+      <button class="btn small lv-reroll" id="lvReroll" title="Reroll choices"></button>
+    </div>
+    <div class="lv-reroll-label" id="lvRerollLabel"></div>
+    <button class="btn lv-confirm" id="lvConfirm">CONFIRM</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>

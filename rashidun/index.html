@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Banners of the Rightly Guided</title>
-<meta name="claude:search" content="A turn-based pixel-art strategy game set in the Rashidun caliphate, 11 to 23 AH. The player moves armies named after commanders across a map of Arabia, Iraq, Syria, Egypt and Persia, offers terms or gives battle, and meets scripted historical events with cited Sunni sources. Grand strategy, historical war game, Islamic history.">
-<meta name="description" content="A turn-based strategy game of the Rashidun caliphate (11–23 AH), drawn from Sunni histories. No prophet or Companion is depicted.">
+<meta name="claude:search" content="A turn-based pixel-art strategy game set in the Rashidun caliphate, 11 to 23 AH. The player moves armies named after commanders across a map of Arabia, Iraq, Syria, Egypt and Persia, offers terms or gives battle, and meets scripted historical events with cited Sunni sources. Pixel soldiers fight in animated battle scenes to oud and ney music. Grand strategy, historical war game, Islamic history.">
+<meta name="description" content="A turn-based strategy game of the Rashidun caliphate (11–23 AH), drawn from Sunni histories. The Prophet ﷺ, the prophets and the Companions are never depicted.">
 <style>
   :root { --ink: #2a1a10; --parch: #f3e6c4; --parch2: #e7d3a2; --edge: #8a6a3a; --gold: #c8962c; --green: #2e6b3a; --night: #1c1626; }
   * { box-sizing: border-box; }
@@ -50,6 +50,10 @@
   #modal-body .loss { color: #8a2020; font-weight: bold; }
   #modal-body .hist { background: rgba(255,255,255,.35); border-radius: 6px; padding: 4px 12px 2px; margin-top: 10px; }
   #modal-body .score { font-size: 18px; }
+  #modal-body canvas.scene { width: 100%; aspect-ratio: 480 / 150; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--edge); display: block; margin-bottom: 8px; }
+  #modal-body .portrait { float: right; margin: 0 0 8px 14px; text-align: center; width: 112px; }
+  #modal-body .portrait canvas { width: 96px; height: 132px; image-rendering: pixelated; background: radial-gradient(#f8eed6, #d9c391); border: 1px solid var(--edge); border-radius: 6px; }
+  #modal-body .portrait figcaption { font-size: 11.5px; font-style: italic; color: #6b5034; }
   #modal-buttons { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
   #modal-buttons button.primary { background: var(--green); color: #fff; border-color: #1e4a28; font-weight: bold; }
   /* splash */
@@ -76,7 +80,7 @@
   <div class="ar">رايات الراشدين</div>
   <p>Guide the caliphate from 11 to 23 AH: reunite Arabia during the Ridda, then face the empires of Persia and Rome, from al-Yamāma to al-Yarmūk, al-Qādisiyya and Nahāwand. Drawn from al-Ṭabarī, Ibn Kathīr, al-Balādhurī, Ṣaḥīḥ al-Bukhārī and Ṣaḥīḥ Muslim.</p>
   <div><button id="start">Begin</button><button id="continue" class="ghost">Continue</button></div>
-  <small>Out of respect, the Prophet Muḥammad ﷺ is never depicted, and neither is any prophet, Companion or other person. Leaders appear only as names under banners. There is no music.</small>
+  <small>Out of respect, the Prophet Muḥammad ﷺ is never depicted, nor any other prophet or Companion. Muslim commanders appear only as names under banners.</small>
 </div>
 <div id="app">
   <header>
@@ -91,6 +95,7 @@
     <span id="turns" class="sub" style="color:#d8c8a8"></span>
     <button id="help">How to play</button>
     <button id="srcbtn">Sources</button>
+    <button id="music" title="Music">🎵</button>
     <button id="sound" title="Sound">🔊</button>
     <button id="end" class="end">End turn ⏎</button>
   </header>

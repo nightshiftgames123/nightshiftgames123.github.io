@@ -43,3 +43,50 @@ sfx("build", { vol: 0.55, fx: [reverb({ mix: 0.12 })] },
     tone({ wave: "sine", freq: 220, to: 120, dur: 0.05, env: [0.001, 0.06, 0, 0.05], vol: 0.4 }))))
 
 bank("sfx", ["tap", "page", "march", "battle", "victory", "defeat", "coins", "build"])
+
+// ---------------------------------------------------------------- music: maqām Ḥijāz on D, oud, ney and frame drum
+const H = ["D4", "Eb4", "F#4", "G4", "A4", "Bb4", "C5", "D5", "Eb5", "F#5", "G5"]
+const mel = (bars) => bars.map((b) => b.map((i) => (i === null ? "." : i === "-" ? "-" : H[i])).join(" ")).join(" | ")
+inst("oud", { wave: "fm", fm: { ratio: 1, index: 3.2, decay: 0.12 }, env: [0.002, 0.28, 0.1, 0.25], vol: 0.26 })
+inst("oudlow", { wave: "fm", fm: { ratio: 1, index: 2.4, decay: 0.15 }, env: [0.002, 0.4, 0.15, 0.3], vol: 0.3 })
+inst("ney", (freq, dur) => [
+  tone({ wave: "sine", freq, dur, env: [0.07, 0.1, 0.85, 0.18], vibrato: { rate: 5, depth: 0.14, delay: 0.25 }, vol: 0.2 }),
+  tone({ wave: "triangle", freq: freq * 2, dur, env: [0.09, 0.1, 0.5, 0.15], vol: 0.03 }),
+  noise({ color: "pink", dur, env: [0.05, 0.12, 0.35, 0.12], filter: { type: "bp", cutoff: freq * 2.2, q: 2.5 }, vol: 0.06 })])
+inst("dum", () => [tone({ wave: "sine", freq: 95, to: 58, slide: 0.12, dur: 0.12, env: [0.001, 0.22, 0, 0.18], vol: 0.65 }),
+  noise({ color: "brown", dur: 0.04, env: [0.001, 0.05, 0, 0.05], filter: { type: "lp", cutoff: 600 }, vol: 0.4 })])
+inst("tak", () => [noise({ dur: 0.03, env: [0.001, 0.05, 0, 0.05], filter: { type: "bp", cutoff: 2600, q: 1.4 }, vol: 0.45 }),
+  tone({ wave: "sine", freq: 420, to: 300, dur: 0.03, env: [0.001, 0.05, 0, 0.04], vol: 0.18 })])
+inst("jingle", () => noise({ dur: 0.05, env: [0.001, 0.09, 0, 0.08], filter: { type: "hp", cutoff: 6500 }, vol: 0.12 }))
+
+const ney1 = mel([
+  [4, "-", "-", "-", 5, "-", 4, "-", 3, "-", 2, "-", 3, "-", "-", "-"],
+  [4, "-", "-", "-", "-", "-", "-", "-", null, null, null, null, 2, 3, 4, 5],
+  [6, "-", "-", "-", 5, "-", 4, "-", 3, "-", 5, "-", 4, "-", "-", "-"],
+  [3, "-", 2, "-", 1, "-", "-", "-", 0, "-", "-", "-", "-", "-", null, null],
+  [0, "-", 1, "-", 2, "-", 3, "-", 4, "-", "-", "-", 5, "-", 4, "-"],
+  [3, "-", "-", "-", 2, "-", 3, "-", 4, "-", "-", "-", "-", "-", null, null],
+  [7, "-", "-", "-", 6, "-", 5, "-", 4, "-", 5, "-", 6, "-", 5, "-"],
+  [4, "-", 3, "-", 2, "-", 1, "-", 0, "-", "-", "-", "-", "-", "-", "-"]])
+const arp = { D: "D3 . A3 . D4 . A3 . F#3 . A3 . D4 . A3 .", Gm: "G2 . D3 . G3 . Bb3 . D4 . Bb3 . G3 . D3 .", Cm: "C3 . G3 . C4 . Eb4 . G3 . Eb3 . C3 . G2 ." }
+const oud1 = ["D", "D", "Gm", "D", "D", "D", "Cm", "D"].map((c) => arp[c]).join(" | ")
+const maqsum = "x . . . . . . . x . . . . . . ."
+const taks   = ". . x . . . x . . . . . x . x ."
+song("campaign", { bpm: 84, vol: 0.75, fx: [reverb({ size: 0.6, mix: 0.22 }), limiter({ ceiling: 0.9 })] },
+  track("ney", ney1),
+  track("oud", oud1),
+  track("oudlow", "D2 - - - - - - - - - - - - - - - | D2 - - - - - - - - - - - - - - - | G2 - - - - - - - - - - - - - - - | D2 - - - - - - - - - - - - - - - | D2 - - - - - - - - - - - - - - - | D2 - - - - - - - - - - - - - - - | C2 - - - - - - - - - - - - - - - | D2 - - - - - - - - - - - - - - -"),
+  track("dum", maqsum), track("tak", taks), track("jingle", ". . x . . . x . . . . . x . x .", { vol: 0.6 }))
+
+// battle: faster, a driving oud ostinato and an urgent ney
+const ost = "D3 D3 Eb3 D3 . D3 F#3 G3 A3 . G3 F#3 Eb3 . D3 ."
+const ney2 = mel([
+  [7, "-", "-", "-", 8, "-", 7, "-", 6, "-", 5, "-", 4, "-", "-", "-"],
+  [5, "-", 4, "-", 3, "-", 2, "-", 3, "-", 4, "-", "-", "-", null, null],
+  [7, "-", 8, "-", 9, "-", 10, "-", 9, "-", 8, "-", 7, "-", "-", "-"],
+  [6, "-", 5, "-", 4, "-", 2, "-", 1, "-", 0, "-", "-", "-", null, null]])
+song("battle_theme", { bpm: 132, vol: 0.75, fx: [reverb({ size: 0.45, mix: 0.16 }), limiter({ ceiling: 0.9 })] },
+  track("oud", Array(8).fill(ost).join(" | ")), track("ney", ney2 + " | " + Array(4).fill(Array(16).fill(".").join(" ")).join(" | ")),
+  track("oudlow", Array(2).fill("D2 - - - - - - - D2 - - - - - - - | D2 - - - - - - - C2 - - - - - - - | D2 - - - - - - - D2 - - - - - - - | Bb1 - - - C2 - - - D2 - - - - - - -").join(" | ")),
+  track("dum", "x . . x . . x . x . . . x . . ."), track("tak", ". . x . x . . x . x x . . x x ."),
+  track("jingle", "x . x . x . x . x . x . x . x .", { vol: 0.7 }))

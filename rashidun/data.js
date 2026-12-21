@@ -1,6 +1,6 @@
 // Historical data for "Banners of the Rightly Guided".
 // Sources (Sunni histories and hadith collections) are named on each event.
-// No person is depicted anywhere: leaders appear only as names on banners.
+// The Prophet ﷺ, the prophets and the Companions are never depicted: Muslim commanders appear only as names on banners.
 "use strict";
 
 const SRC = {

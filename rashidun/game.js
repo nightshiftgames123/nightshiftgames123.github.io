@@ -4,21 +4,25 @@ const store = { get: (k) => { try { return localStorage.getItem(k) } catch (e) {
 
 // ---------------------------------------------------------------- assets
 const IMG = {};
-const IMG_NAMES = ["map","title","city","town","arch","fort","mosque","tents","banner_caliphate","banner_persia","banner_rome","banner_ridda","camel","horse","coin","scroll"];
+const IMG_NAMES = ["people", "map","title","city","town","arch","fort","mosque","tents","banner_caliphate","banner_persia","banner_rome","banner_ridda","camel","horse","coin","scroll"];
+let PEOPLE = {};
 function loadImages() {
+  fetch("assets/people.json").then((r) => r.json()).then((j) => { PEOPLE = j }).catch(() => {});
   return Promise.all(IMG_NAMES.map((n) => new Promise((res) => {
     const im = new Image(); im.onload = () => res(); im.onerror = () => res(); im.src = "assets/" + n + ".png"; IMG[n] = im;
   })));
 }
 
-// ---------------------------------------------------------------- sound (Web Audio, no music)
+// ---------------------------------------------------------------- sound and music (Web Audio)
 const Sound = {
   ctx: null, buf: null, wind: null, sprite: null, on: store.get("rashidun.sound") !== "off", windSrc: null, gain: null,
+  musicOn: store.get("rashidun.music") !== "off", music: {}, mGain: null, track: null, trackName: null,
   async init() {
     if (this.ctx) return;
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); this.gain.gain.value = this.on ? 1 : 0;
+      this.mGain = this.ctx.createGain(); this.mGain.connect(this.gain); this.mGain.gain.value = this.musicOn ? 0.8 : 0;
       const [j, a, w] = await Promise.all([
         fetch("assets/sfx.json").then((r) => r.json()),
         fetch("assets/sfx.mp3").then((r) => r.arrayBuffer()),
@@ -28,12 +32,33 @@ const Sound = {
       this.buf = await this.ctx.decodeAudioData(a);
       this.wind = await this.ctx.decodeAudioData(w);
       this.startWind();
+      for (const [k, len] of [["campaign", 22.86], ["battle", 14.55]]) {
+        const ab = await fetch("assets/music_" + k + ".mp3").then((r) => r.arrayBuffer());
+        this.music[k] = { buf: await this.ctx.decodeAudioData(ab), len };
+      }
+      this.playMusic(this.want || "campaign");
     } catch (e) { console.warn("sound unavailable", e) }
   },
   startWind() {
     if (!this.wind || this.windSrc) return;
     const s = this.ctx.createBufferSource(); s.buffer = this.wind; s.loop = true;
-    const g = this.ctx.createGain(); g.gain.value = 0.5; s.connect(g); g.connect(this.gain); s.start(); this.windSrc = s;
+    const g = this.ctx.createGain(); g.gain.value = 0.3; s.connect(g); g.connect(this.gain); s.start(); this.windSrc = s;
+  },
+  // music: loops cross-fade; the MP3 encoder delay is skipped with loopStart
+  playMusic(name) {
+    this.want = name;
+    if (!this.ctx || !this.music[name] || this.trackName === name) return;
+    const now = this.ctx.currentTime;
+    if (this.track) { const t = this.track; t.g.gain.setTargetAtTime(0, now, 0.4); t.s.stop(now + 2) }
+    const m = this.music[name], s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = m.buf; s.loop = true; s.loopStart = 0.026; s.loopEnd = Math.min(m.buf.duration, 0.026 + m.len);
+    g.gain.value = 0; g.gain.setTargetAtTime(1, now, 0.5); s.connect(g); g.connect(this.mGain); s.start(now, 0.026);
+    this.track = { s, g }; this.trackName = name;
+  },
+  toggleMusic() {
+    this.musicOn = !this.musicOn; store.set("rashidun.music", this.musicOn ? "on" : "off");
+    if (this.mGain) this.mGain.gain.value = this.musicOn ? 0.8 : 0;
+    return this.musicOn;
   },
   play(name) {
     if (!this.buf || !this.sprite || !this.sprite[name]) return;
@@ -55,6 +80,54 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const fmt = (t) => (Math.round(t * 10) / 10).toLocaleString(undefined, { maximumFractionDigits: 1 }) + "k";
 const mx = (r) => (REGIONS[r].lon - 28) * 16, my = (r) => (38 - REGIONS[r].lat) * 16;
 const cite = (list) => list && list.length ? `<p class="src">Sources: ${list.join("; ")}.</p>` : "";
+
+// ---------------------------------------------------------------- people sprites (never the Prophet ﷺ, prophets or Companions)
+const FPS = { idle_down: 4, walk_right: 8, walk_left: 8, attack_right: 10, attack_left: 10, death: 8 };
+const OUR_KINDS = ["arab_spear", "arab_sword", "arab_archer"];
+const FOE_KINDS = { ridda: ["ridda_warrior", "ridda_warrior", "ridda_warrior"], persia: ["persian_spear", "persian_archer", "persian_spear"], rome: ["roman_spear", "roman_sword", "roman_spear"] };
+const kindOf = (a) => OUR_KINDS[a.id % 3];
+function drawPerson(ctx, who, anim, x, y, sc, t, flip) {
+  const m = PEOPLE[who] && PEOPLE[who][anim]; if (!m || !IMG.people.width) return false;
+  const [sx, sy, fw, fh, n] = m;
+  const f = anim === "death" ? Math.min(n - 1, Math.floor(t * FPS.death)) : Math.floor(t * (FPS[anim] || 4)) % n;
+  if (flip) { ctx.save(); ctx.translate(x + fw * sc, y); ctx.scale(-1, 1); ctx.drawImage(IMG.people, sx + f * fw, sy, fw, fh, 0, 0, fw * sc, fh * sc); ctx.restore() }
+  else ctx.drawImage(IMG.people, sx + f * fw, sy, fw, fh, x, y, fw * sc, fh * sc);
+  return true;
+}
+// a small battle tableau shown in battle reports
+function sceneHTML(ours, foes, ourWin) {
+  return `<canvas class="scene" width="480" height="150" data-ours="${ours.join(",")}" data-foes="${foes.join(",")}" data-win="${ourWin ? 1 : 0}"></canvas>`;
+}
+function portraitHTML(who, caption) {
+  return `<figure class="portrait"><canvas data-who="${who}" width="64" height="88"></canvas><figcaption>${caption}</figcaption></figure>`;
+}
+let sceneTimer = null;
+function startScenes() {
+  clearInterval(sceneTimer);
+  const scenes = [...document.querySelectorAll("#modal canvas.scene, #modal .portrait canvas")];
+  if (!scenes.length) return;
+  const t0 = performance.now();
+  const tick = () => {
+    const t = (performance.now() - t0) / 1000;
+    for (const c of scenes) {
+      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.clearRect(0, 0, c.width, c.height);
+      if (c.dataset.who) { drawPerson(x, c.dataset.who, "idle_down", 0, 0, 2, t); continue }
+      if (IMG.title.width) x.drawImage(IMG.title, 0, 50, 240, 75, 0, 0, 480, 150);
+      const ours = c.dataset.ours.split(","), foes = c.dataset.foes.split(","), win = c.dataset.win === "1";
+      const walk = Math.min(1, t / 1.1), fight = t > 1.1 && t < 2.8, done = t >= 2.8;
+      const row = (list, left) => list.forEach((who, i) => {
+        const lost = done && (left ? !win : win);
+        const bx = left ? 20 + walk * 120 - i * 34 : 412 - walk * 120 + i * 34, by = 56 + (i % 2) * 14;
+        if (lost) { drawPerson(x, who, "death", bx - 14, by, 1.5, t - 2.8, left); return }
+        const anim = done ? "idle_down" : fight ? (left ? "attack_right" : "attack_left") : (left ? "walk_right" : "walk_left");
+        drawPerson(x, who, anim, bx, by, 1.5, t + i * 0.13);
+      });
+      row(foes, false); row(ours, true);
+    }
+    if (t > 6) clearInterval(sceneTimer);
+  };
+  tick(); sceneTimer = setInterval(tick, 50);
+}
 
 const ADJ = {};
 for (const id in REGIONS) ADJ[id] = [];
@@ -154,11 +227,12 @@ let modalOpen = false;
 function modal(opts) { modalQueue.push(opts); if (!modalOpen) nextModal() }
 function nextModal() {
   const m = modalQueue.shift(); const el = $("#modal");
-  if (!m) { el.classList.remove("show"); modalOpen = false; render(); return }
+  if (!m) { el.classList.remove("show"); modalOpen = false; clearInterval(sceneTimer); Sound.playMusic("campaign"); render(); return }
   modalOpen = true;
   $("#modal-title").innerHTML = m.title;
   $("#modal-kicker").textContent = m.kicker || dateStr(S.turn);
-  $("#modal-body").innerHTML = m.body + cite(m.src);
+  $("#modal-body").innerHTML = (m.portrait ? portraitHTML(m.portrait[0], m.portrait[1]) : "") + m.body + cite(m.src);
+  if (m.music) Sound.playMusic(m.music);
   const btns = $("#modal-buttons"); btns.innerHTML = "";
   for (const c of (m.choices || [{ label: "Continue" }])) {
     const b = document.createElement("button"); b.innerHTML = c.label; if (c.hint) b.title = c.hint;
@@ -167,6 +241,7 @@ function nextModal() {
     btns.appendChild(b);
   }
   el.classList.add("show");
+  startScenes();
   Sound.play("page");
 }
 
@@ -218,7 +293,7 @@ const EVENTS = {
     spawnEnemy({ name: "Roman army of Palestine", faction: "rome", troops: 10, at: ["jerusalem", "bosra"], target: "tabuk", tag: "jerusalem_ajnadayn" });
     const kh = S.armies.find((a) => a.cmd === "khalid");
     const iraq = kh && ["hira", "anbar", "ubulla", "ctesiphon"].includes(kh.loc);
-    modal({ title: "The Armies Go to al-Shām",
+    modal({ title: "The Armies Go to al-Shām", portrait: ["heraclius", "Heraclius, emperor of Rome"],
       body: `<p>Abū Bakr sends four armies to Syria under <b>Yazīd ibn Abī Sufyān</b>, <b>Shuraḥbīl ibn Ḥasana</b>, <b>ʿAmr ibn al-ʿĀṣ</b> and <b>Abū ʿUbayda ibn al-Jarrāḥ</b>. Heraclius gathers his forces.</p>
       <p>Then he writes to Khālid: go to Syria. ${iraq ? "Khālid takes guides across the waterless desert, a march of several days with little water. <b>Khālid may now cross the desert from al-Anbār straight to Damascus or Buṣrā.</b>" : "When Khālid reaches al-Anbār in Iraq, he can cross the desert straight to Damascus or Buṣrā."}</p>`,
       src: [SRC.tabari, SRC.ibnkathir, SRC.baladhuri] });
@@ -248,7 +323,7 @@ const EVENTS = {
   7: () => {
     S.men += 6;
     spawnEnemy({ name: "Heraclius' imperial army under Vahan", faction: "rome", troops: 32, at: ["hims", "antioch", "aleppo", "damascus"], target: "damascus", tag: "yarmuk" });
-    modal({ title: "Heraclius Gathers His Army",
+    modal({ title: "Heraclius Gathers His Army", portrait: ["heraclius", "Heraclius, emperor of Rome"],
       body: `<p>From Antioch, Heraclius sends a huge army of Romans, Armenians and Christian Arabs south against the Muslims in Syria. The Muslim commanders gather their forces together.</p>
       <p>ʿUmar calls the tribes to the frontiers: <b>+6k manpower</b>. Pull your Syrian armies together before the Romans arrive.</p>`,
       src: [SRC.tabari, SRC.baladhuri] });
@@ -258,7 +333,7 @@ const EVENTS = {
     const sad = S.armies.find((a) => a.cmd === "sad");
     addArmy("qaqa", 4, sad ? sad.loc : "medina");
     S.men += 4;
-    modal({ title: "Rustam Marches",
+    modal({ title: "Rustam Marches", portrait: ["rustam", "Rustam Farrukhzād"],
       body: `<p>Yazdagird III sends his greatest general, <b>Rustam</b>, with the imperial army and its elephants. Saʿd sends envoys to the Persian court, among them <b>Ribʿī ibn ʿĀmir</b>, who tells Rustam:</p>
       <blockquote>“Allah has sent us to bring whoever He wills from the worship of servants to the worship of Allah, from the narrowness of this world to its breadth, and from the injustice of religions to the justice of Islam.”</blockquote>
       <p>al-Qaʿqāʿ ibn ʿAmr arrives from Syria with reinforcements. <b>+4k manpower.</b></p>`,
@@ -330,7 +405,7 @@ const EVENTS = {
     const kufa = S.regions.hira.owner === "caliphate" ? "hira" : "medina";
     addArmy("numan", 6, kufa); S.men += 5;
     spawnEnemy({ name: "Fīrūzān's last imperial army", faction: "persia", troops: 30, at: ["nahavand", "isfahan", "jalula", "ahwaz"], target: "ctesiphon", tag: "nahavand" });
-    modal({ title: "The Persians Gather at Nahāwand",
+    modal({ title: "The Persians Gather at Nahāwand", portrait: ["yazdagird", "Yazdagird III, king of Persia"],
       body: `<p>Yazdagird gathers a last great army at Nahāwand. ʿUmar again wants to lead in person and is advised to stay. He appoints <b>al-Nuʿmān ibn Muqarrin</b> and names who should take the banner after him if he falls. <b>+5k manpower.</b></p>`,
       src: [SRC.tabari, SRC.ibnkathir] });
   },
@@ -490,7 +565,9 @@ function battle(a, others, to) {
   const B = key ? BATTLES[key] : null;
   const result = `<p class="${win ? "win" : "loss"}">${win ? "Victory" : "Defeat"}. You lost ${fmt(ourLoss)} men; the enemy lost about ${fmt(theirLoss)}.</p>`;
   const hist = B ? `<div class="hist"><h4>In history</h4><p>${B.text}</p>${!win ? "<p><i>This time the day went the other way.</i></p>" : ""}${cite(B.src)}</div>` : "";
-  modal({ title: B ? B.title : (win ? "Victory at " : "Defeat at ") + reg.name, body: result + extra + hist });
+  const foeKinds = FOE_KINDS[REGIONS[to].owner] || FOE_KINDS.rome;
+  const ourKinds = [...force.map(kindOf), ...OUR_KINDS].slice(0, 3);
+  modal({ title: B ? B.title : (win ? "Victory at " : "Defeat at ") + reg.name, body: sceneHTML(ourKinds, foeKinds, win) + result + extra + hist, music: "battle" });
   if (win && REGIONS[to].owner !== "ridda") afterConquest(to);
   if (win && to === "jerusalem") { S.justice += 6; S.flags.jerusalem = true }
 }
@@ -607,8 +684,8 @@ function enemyAttack(e, to, P, D) {
     Sound.play("defeat");
   }
   const B = key ? BATTLES[key] : null;
-  modal({ title: B ? B.title : (win ? `${reg.name} Holds` : `${reg.name} Falls`), kicker: `${e.name} attacks · ${dateStr(S.turn)}`,
-    body: `<p class="${win ? "win" : "loss"}">${win ? "Your defenders held." : "Your defenders were overwhelmed."} You lost ${fmt(ourLoss)} men; the enemy lost about ${fmt(theirLoss)}.</p>` +
+  modal({ title: B ? B.title : (win ? `${reg.name} Holds` : `${reg.name} Falls`), kicker: `${e.name} attacks · ${dateStr(S.turn)}`, music: "battle",
+    body: sceneHTML([...def.map(kindOf), ...OUR_KINDS].slice(0, 3), FOE_KINDS[e.faction], win) + `<p class="${win ? "win" : "loss"}">${win ? "Your defenders held." : "Your defenders were overwhelmed."} You lost ${fmt(ourLoss)} men; the enemy lost about ${fmt(theirLoss)}.</p>` +
       (B ? `<div class="hist"><h4>In history</h4><p>${B.text}</p>${key === "bridge" ? (win ? "<p><i>This time the line held.</i></p>" : "") : (!win ? "<p><i>This time the day went the other way.</i></p>" : "")}${cite(B.src)}</div>` : "") });
 }
 
@@ -734,7 +811,7 @@ function draw() {
   for (const e of S.enemies) {
     const k = e.loc; const n = stackCount[k] = (stackCount[k] || 0) + 1;
     const x = mx(k) - 30, y = my(k) - 4 + (n - 1) * 11;
-    drawToken(x, y, FACTIONS[e.faction], e.faction === "persia" || e.faction === "rome" ? "horse" : "camel", e.troops, false);
+    drawToken(x, y, FACTIONS[e.faction], FOE_KINDS[e.faction][e.id % 3], e.troops, false);
     hits.push({ kind: "enemy", id: e.id, x, y: y - 2, w: 22, h: 12 });
   }
   // our armies
@@ -743,14 +820,14 @@ function draw() {
     if (a.away) continue;
     const n = ourCount[a.loc] = (ourCount[a.loc] || 0) + 1;
     const x = mx(a.loc) + 12 + Math.floor((n - 1) / 3) * 27, y = my(a.loc) - 10 + ((n - 1) % 3) * 11;
-    drawToken(x, y, FACTIONS.caliphate, COMMANDERS[a.cmd].mount, a.troops, a.id === S.selected, a.moves > 0);
+    drawToken(x, y, FACTIONS.caliphate, kindOf(a), a.troops, a.id === S.selected, a.moves > 0);
     hits.push({ kind: "army", id: a.id, x, y: y - 2, w: 24, h: 12 });
   }
 }
 function drawToken(x, y, F, mount, troops, selected, ready) {
   g.fillStyle = selected ? "#ffd166" : "rgba(30,20,15,0.75)"; g.fillRect(x - 1, y - 1, 26, 12);
   g.fillStyle = selected ? "#2a1a10" : (ready === false ? "#aaa" : "#fff");
-  const im = IMG[mount]; if (im && im.width) g.drawImage(im, x, y, 13, 8);
+  if (!drawPerson(g, mount, "idle_down", x + 1, y - 5, 0.34, performance.now() / 1000 + x * 0.01)) { const im = IMG.camel; if (im && im.width) g.drawImage(im, x, y, 13, 8) }
   g.font = "bold 6px sans-serif"; g.textAlign = "left";
   g.fillText(String(Math.round(troops * 10) / 10), x + 14, y + 7);
   g.fillStyle = F.color; g.fillRect(x - 1, y - 1, 2, 12);
@@ -768,6 +845,7 @@ function render() {
   $("#unity").textContent = Math.round(S.unity);
   $("#turns").textContent = `${LAST_TURN - S.turn + 1} turns left`;
   $("#sound").textContent = Sound.on ? "🔊" : "🔈";
+  $("#music").style.opacity = Sound.musicOn ? 1 : 0.45;
   panel();
 }
 
@@ -862,7 +940,7 @@ function howTo() {
     <li><b>Gold</b> comes from your regions. Armies cost pay every turn. Recruit in Madīna, Makka or a garrison city (Baṣra, Kūfa, Fusṭāṭ).</li>
     <li>History arrives on its own schedule: new commanders, imperial armies, plague and famine. Every event names the Sunni histories and ḥadīth collections it draws on.</li>
     </ul>
-    <p class="hint">Out of respect, no prophet, Companion or other person is ever shown. Leaders appear only as names under banners. There is no music; the sounds are wind, hooves and steel.</p>` });
+    <p class="hint">Out of respect, the Prophet Muḥammad ﷺ, the other prophets and the Companions are never shown. Muslim commanders appear only as names under banners. The soldiers you see are unnamed. The music is in maqām Ḥijāz, played on oud, ney and frame drum; the 🎵 button turns it off.</p>` });
 }
 
 function sources() {
@@ -877,6 +955,8 @@ async function boot() {
   $("#title-img").src = "assets/title.png";
   window.addEventListener("resize", resize);
   $("#end").onclick = endTurn;
+  setInterval(() => { if (S && !document.hidden && $("#splash").classList.contains("hide")) draw() }, 125);
+  $("#music").onclick = () => { Sound.init(); Sound.toggleMusic(); render() };
   $("#zin").onclick = () => zoomAt(1.4, cw / 2, ch / 2);
   $("#zout").onclick = () => zoomAt(1 / 1.4, cw / 2, ch / 2);
   $("#help").onclick = () => { Sound.play("tap"); howTo() };

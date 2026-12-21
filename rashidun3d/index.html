@@ -120,5 +120,9 @@
 </div>
 <div id="menu"><div id="menu-body"></div></div>
 <script type="module" src="game.js"></script>
+<script>
+  // If the game script itself fails to load (for example the 3D library), say so instead of waiting forever.
+  setTimeout(function () { var l = document.getElementById("loading"); if (l && !window.__rtsReady && !l.querySelector("button")) { var b = l.querySelector("#loadbar i"); if (b && b.style.width === "") l.insertAdjacentHTML("beforeend", '<small style="font:14px Inter,sans-serif;color:#d9c49a;max-width:80vw;text-align:center">Still loading. If nothing happens, check your connection and <a href="" onclick="location.reload();return false" style="color:#e9c98c">try again</a>.</small>') } }, 20000);
+</script>
 </body>
 </html>

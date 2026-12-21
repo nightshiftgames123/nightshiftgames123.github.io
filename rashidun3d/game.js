@@ -75,10 +75,25 @@ const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "pers
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
   "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"];
 const TEAM_MAT = {};
+// Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
+// data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
+async function fetchModel(n) {
+  const r = await fetch(`assets/models/${n}.json`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const json = await r.json(), uri = json.buffers[0].uri || "";
+  const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+  delete json.buffers[0].uri;
+  const pad = (n) => (n + 3) & ~3;
+  const js = new TextEncoder().encode(JSON.stringify(json)), jl = pad(js.length), bl = pad(bin.length);
+  const out = new Uint8Array(12 + 8 + jl + 8 + bl), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(js, 20);
+  const o = 20 + jl; dv.setUint32(o, bl, true); dv.setUint32(o + 4, 0x004E4942, true); out.set(bin, o + 8);
+  return out.buffer;
+}
 async function loadModels(progress) {
   const loader = new GLTFLoader(); let done = 0;
   await Promise.all(MODEL_NAMES.map(async (n) => {
-    const g = await loader.loadAsync(`assets/models/${n}.json`);
+    const g = await loader.parseAsync(await fetchModel(n), "");
     MODELS[n] = g.scene; progress(++done / MODEL_NAMES.length);
   }));
   for (const t in TEAMS) TEAM_MAT[t] = new THREE.MeshStandardMaterial({ color: TEAMS[t].color, roughness: 0.8, name: "team" });
@@ -903,6 +918,10 @@ $("#soundbtn").style.opacity = Sound.on ? 1 : 0.45; $("#musicbtn").style.opacity
 
 // ------------------------------------------------------------------ boot
 window.addEventListener("resize", resize);
+function showLoadError(e) {
+  console.error(e); const l = $("#loading");
+  if (l) l.innerHTML = `<div>The game could not load.</div><small style="font:14px Inter,sans-serif;color:#d9c49a;max-width:80vw;text-align:center">${String(e && e.message || e).replace(/</g, "&lt;")}</small><button onclick="location.reload()" style="font:600 15px Inter,sans-serif;padding:8px 18px;border-radius:6px;border:1px solid #c99a3e;background:#3e2b18;color:#f3e6cc">Try again</button>`;
+}
 (async () => {
   resize(); placeCamera();
   await loadModels((p) => { $("#loadbar i").style.width = (p * 100) + "%" });
@@ -915,5 +934,6 @@ window.addEventListener("resize", resize);
   cam.x = 0; cam.z = 4; cam.dist = 55;
   requestAnimationFrame(frame);
   mainMenu();
+  window.__rtsReady = true;
   if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel };
-})();
+})().catch(showLoadError);

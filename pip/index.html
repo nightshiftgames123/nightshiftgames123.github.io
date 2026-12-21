@@ -136,7 +136,19 @@ const del=(s,k)=>new Promise(r=>{const q=tx(s,'readwrite').delete(k);q.onsuccess
 const kv=k=>new Promise(r=>{const q=tx('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
-let mems=[],exs=[],chat=[],chats=0,engine=null,busy=false;
+let mems=[],exs=[],chat=[],chats=0,engine=null,busy=false,W=null;
+const phone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const lost=e=>/dispos|device.*lost|lost.*device|GPUDevice|out of memory|OOM/i.test(String(e?.message||e));
+// (Re)build the brain. A smaller context window uses less GPU memory, which keeps phones from crashing.
+async function makeEngine(id,onP){
+ try{await engine?.unload()}catch{}
+ engine=null;
+ engine=await W.CreateMLCEngine(id,{initProgressCallback:onP||(()=>{})},{context_window_size:phone?1024:2048});
+}
+async function recover(){
+ $('status').textContent='Pip lost its brain for a moment (the device reclaimed its memory). Reloading…';
+ await makeEngine($('model').value);
+}
 
 /* ---------- Retrieval: pick the most relevant memories/lessons ---------- */
 const STOP=new Set('the a an and or of to in on is are was were be i you my your me it this that what who how for with do does did can about'.split(' '));
@@ -178,9 +190,9 @@ async function wake(){
  $('wake').disabled=true;$('model').disabled=true;
  try{
   $('ltext').textContent='Loading the brain engine…';
-  const webllm=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
+  W=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
   const id=$('model').value;await put('kv',id,'model');
-  engine=await webllm.CreateMLCEngine(id,{initProgressCallback:p=>{$('lbar').style.width=Math.round(p.progress*100)+'%';$('ltext').textContent=p.text}});
+  await makeEngine(id,p=>{$('lbar').style.width=Math.round(p.progress*100)+'%';$('ltext').textContent=p.text});
   $('loader').hidden=true;log.hidden=false;$('f').hidden=false;$('model').disabled=false;
   if(!chat.length)add('assistant',"Hi, I'm Pip! I'm your own AI. I live on this device and I learn from you. Tell me about yourself, teach me things, and rate my answers with 👍 or 👎 so I get better.");
   else{add('note','Continuing our last conversation');chat.slice(-10).forEach(m=>add(m.role,m.content))}
@@ -190,7 +202,7 @@ async function wake(){
 $('model').addEventListener('change',async()=>{
  await put('kv',$('model').value,'model');
  if(engine){busy=true;$('status').textContent='Switching brains…';orb.classList.add('think');
-  try{await engine.reload($('model').value,)}catch(e){add('note','Could not switch: '+(e?.message||e))}
+  try{await makeEngine($('model').value)}catch(e){add('note','Could not switch: '+(e?.message||e))}
   busy=false;orb.classList.remove('think');$('status').textContent='Your own AI. Runs on this device, learns from you.'}
 });
 
@@ -210,14 +222,18 @@ async function send(text){
  add('user',text);chat.push({role:'user',content:text});
  const bubble=add('assistant','…');let out='';
  try{
-  const stream=await engine.chat.completions.create({messages:prompt(text),stream:true,temperature:0.7,max_tokens:400});
+  let stream;
+  try{stream=await engine.chat.completions.create({messages:prompt(text),stream:true,temperature:0.7,max_tokens:phone?250:400})}
+  catch(e){if(!lost(e))throw e;await recover();stream=await engine.chat.completions.create({messages:prompt(text),stream:true,temperature:0.7,max_tokens:phone?250:400})}
   for await(const c of stream){out+=c.choices[0]?.delta?.content||'';bubble.textContent=out;log.scrollTop=log.scrollHeight}
   out=out.trim()||'…';bubble.textContent=out;
   chat.push({role:'assistant',content:out});chat=chat.slice(-40);chats++;
   await put('kv',chat,'chat');await put('kv',chats,'chats');
   feedback(bubble,text,out);render();
   if(!rm)await learn(text);
- }catch(e){chat.pop();bubble.textContent='My brain hiccuped: '+(e?.message||e)}
+ }catch(e){chat.pop();
+  if(lost(e)){bubble.textContent="My brain got knocked out (this device ran short of graphics memory). Send your message again; I'll reload myself."+(($('model').value.includes('0.5B'))?'':' If it keeps happening, pick the Small brain at the top.');try{await recover()}catch{}}
+  else bubble.textContent='My brain hiccuped: '+(e?.message||e)}
  busy=false;$('send').disabled=false;orb.classList.remove('think');$('status').textContent='Your own AI. Runs on this device, learns from you.';
 }
 
@@ -233,7 +249,7 @@ async function learn(text){
   const raw=r.choices[0]?.message?.content||'';
   const arr=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1)||'[]');
   for(const f of arr.slice(0,4))if(typeof f==='string'&&f.length>8){const m=await remember(f);if(m)add('note','Pip learned: '+m.text)}
- }catch{}
+ }catch(e){if(lost(e))try{await recover()}catch{}}
 }
 
 let fixing=null;
@@ -275,7 +291,7 @@ async function boot(){
  try{idb=await open()}catch{$('ltext').textContent='This browser blocks storage, so Pip cannot learn here. Try a normal (not private) window.';return}
  mems=await all('mem');exs=await all('ex');chat=(await kv('chat'))||[];chats=(await kv('chats'))||0;
  if(!(await kv('seeded'))){for(const c of CORE)await remember(c,true);await put('kv',true,'seeded');}
- const mdl=await kv('model');if(mdl)$('model').value=mdl;
+ const mdl=await kv('model');if(mdl)$('model').value=mdl;else if(phone)$('model').value='Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
  render();
 }
 boot();

@@ -1,5 +1,6 @@
 // Banners of the Rightly Guided: a turn-based strategy game of the Rashidun era (11–23 AH).
 "use strict";
+const store = { get: (k) => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
 
 // ---------------------------------------------------------------- assets
 const IMG = {};
@@ -12,7 +13,7 @@ function loadImages() {
 
 // ---------------------------------------------------------------- sound (Web Audio, no music)
 const Sound = {
-  ctx: null, buf: null, wind: null, sprite: null, on: localStorage.getItem("rashidun.sound") !== "off", windSrc: null, gain: null,
+  ctx: null, buf: null, wind: null, sprite: null, on: store.get("rashidun.sound") !== "off", windSrc: null, gain: null,
   async init() {
     if (this.ctx) return;
     try {
@@ -41,7 +42,7 @@ const Sound = {
     s.start(0, st / 1000, len / 1000);
   },
   toggle() {
-    this.on = !this.on; localStorage.setItem("rashidun.sound", this.on ? "on" : "off");
+    this.on = !this.on; store.set("rashidun.sound", this.on ? "on" : "off");
     if (this.gain) this.gain.gain.value = this.on ? 1 : 0;
     return this.on;
   },
@@ -645,9 +646,9 @@ function ending() {
 }
 
 // ---------------------------------------------------------------- save
-function save() { try { localStorage.setItem("rashidun.save", JSON.stringify({ S, uid })) } catch (e) {} }
+function save() { store.set("rashidun.save", JSON.stringify({ S, uid })) }
 function load() {
-  try { const d = JSON.parse(localStorage.getItem("rashidun.save")); if (d && d.S && !d.S.over) { S = d.S; uid = d.uid; return true } } catch (e) {}
+  try { const d = JSON.parse(store.get("rashidun.save")); if (d && d.S && !d.S.over) { S = d.S; uid = d.uid; return true } } catch (e) {}
   return false;
 }
 
@@ -881,7 +882,7 @@ async function boot() {
   $("#help").onclick = () => { Sound.play("tap"); howTo() };
   $("#srcbtn").onclick = () => { Sound.play("tap"); sources() };
   $("#sound").onclick = () => { Sound.init(); Sound.toggle(); render() };
-  const hasSave = !!localStorage.getItem("rashidun.save") && (() => { try { return !JSON.parse(localStorage.getItem("rashidun.save")).S.over } catch (e) { return false } })();
+  const hasSave = (() => { try { return !JSON.parse(store.get("rashidun.save")).S.over } catch (e) { return false } })();
   $("#continue").style.display = hasSave ? "" : "none";
   $("#start").onclick = () => { Sound.init(); $("#splash").classList.add("hide"); newGame(); resize(); EVENTS[0](); howTo() };
   $("#continue").onclick = () => { Sound.init(); $("#splash").classList.add("hide"); load(); resize() };

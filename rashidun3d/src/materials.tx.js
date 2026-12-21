@@ -1,18 +1,19 @@
 // Ground and wall textures for "Banners of the Rightly Guided: Real-Time" (loom).
-pal({ sandD: "#b88c56", sand: "#d8b27a", sandL: "#ecd2a0", pebble: "#8a6c4c",
+pal({ sandD: "#bda47f", sand: "#d9c5a3", sandL: "#ebdfc6", pebble: "#857563", grit: "#a8927a",
   mudD: "#9a7046", mud: "#c39a66", mudL: "#ddbb88", straw: "#e3c98e", stoneD: "#7c7264", stone: "#a89c88", stoneL: "#c9bea8",
   woodD: "#5a3c26", wood: "#8a6040", woodL: "#a8794f" })
 
 // wind-blown sand: ripples, soft dunes and a few pebbles
 {
-  const rip = waves({ count: 18, dir: "h", warp: 1.2, scale: 4, seed: 4 }).mul(noise({ scale: 3, seed: 13 }).levels(0.35, 0.7)).as("ripples")
+  const rip = waves({ count: 30, dir: "h", warp: 1.6, scale: 6, seed: 4 }).mul(noise({ scale: 3, seed: 13 }).levels(0.45, 0.8)).as("ripples")
   const big = noise({ scale: 3, octaves: 3, seed: 2 })
   const fine = noise({ scale: 64, octaves: 2, seed: 9 })
   const peb = dots({ scale: 14, radius: 0.12, jitter: 1, soft: 0.3, seed: 5 }).mul(noise({ scale: 5, seed: 6 }).threshold(0.6)).as("pebbles")
-  const height = rip.mul(0.22).add(big.mul(0.6)).add(fine.mul(0.08)).add(peb.mul(0.3))
+  const grit = dots({ scale: 48, radius: 0.18, jitter: 1, soft: 0.4, seed: 8 }).mul(noise({ scale: 4, seed: 21 }).levels(0.45, 0.7)).as("grit")
+  const height = rip.mul(0.1).add(big.mul(0.6)).add(fine.mul(0.1)).add(peb.mul(0.3)).add(grit.mul(0.12))
   material("sand", { size: 512, depth: 0.012 }, {
     height,
-    color: ramp(big.mix(rip, 0.15).mix(fine, 0.3), ["sandD", "sand", "sandL"]).mix("pebble", peb.mul(0.8)),
+    color: ramp(big.mix(rip, 0.08).mix(fine, 0.35), ["sandD", "sand", "sandL"]).mix("grit", grit.mul(0.6)).mix("pebble", peb.mul(0.8)),
     rough: fine.levels(0, 1, 0.85, 0.97),
   })
 }

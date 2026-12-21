@@ -89,21 +89,34 @@ function loadTex(name, rep = 1) {
 }
 
 // ground: textured sand with colour drift, dunes at the edges, distant hills, grass and stones scattered over it
-function makeGround(river) {
+// the river, if the battlefield has one: centre line x = x0 + z·tan(ang), width w, shallow fords at the given z
+let RIVER = null;
+const riverD = (x, z) => RIVER ? Math.abs(x - RIVER.x0 - z * Math.tan(RIVER.ang)) * Math.cos(RIVER.ang) : 1e9;
+const nearFord = (z) => RIVER && RIVER.fords.some((f) => Math.abs(z - f) < 9);
+const waterMats = [];
+function makeGround() {
   const S = MAP + 260, geo = new THREE.PlaneGeometry(S, S, 200, 200); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = [], uv = geo.attributes.uv;
   const c1 = new THREE.Color("#f7f0e4"), c2 = new THREE.Color("#e0d3bd"), c3 = new THREE.Color("#b5ab94"), tmp = new THREE.Color();
+  const cBank = new THREE.Color("#9aa064"), cWet = new THREE.Color("#7d6a50");
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), y = groundH(x, z);
     pos.setY(i, y);
     const n = Math.sin(x * 0.03) * Math.cos(z * 0.025) * 0.5 + Math.sin(x * 0.09 + z * 0.05) * 0.3 + 0.5;
     tmp.copy(c1).lerp(c2, clamp(n, 0, 1)); if (y > 3) tmp.lerp(c1, clamp((y - 3) / 10, 0, 0.6));
     if (Math.sin(x * 0.17 + z * 0.11) * Math.cos(z * 0.13) > 0.75) tmp.lerp(c3, 0.35);
+    if (RIVER) {
+      // a sunken bed under the water, dark wet sand at the edge, a green margin of grass and reeds beyond
+      const d = riverD(x, z), hw = RIVER.w / 2, wob = Math.sin(z * 0.21 + x * 0.05) * 1.2 + Math.sin(z * 0.07) * 1.5;
+      if (d < hw + 0.6 && !nearFord(z)) pos.setY(i, Math.min(y, 0.56 - 0.9 * clamp((hw + 0.6 - d) / 2, 0, 1)));
+      const g = clamp(1 - (d - hw - 1.5 - wob) / 7, 0, 1); tmp.lerp(cBank, g * 0.75);
+      tmp.lerp(cWet, clamp(1 - (d - hw) / 2.2, 0, 1) * 0.85);
+    }
     col.push(tmp.r, tmp.g, tmp.b);
     uv.setXY(i, x / 9, z / 9);
   }
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const t = TEX.sand, m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#e2e6f2", roughness: 0.95, map: t && t.map, normalMap: t && t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9) }));
+  const t = TEX.sand, m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#f2f0ee", roughness: 0.95, map: t && t.map, normalMap: t && t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9) }));
   m.receiveShadow = true; scene.add(m);
   // far hills: a ring of hazy rocky ridges
   const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: "#b8926a", roughness: 1, flatShading: true });
@@ -115,29 +128,45 @@ function makeGround(river) {
     const c = new THREE.Mesh(g, hm); c.position.set(Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r); c.rotation.y = rand(0, 6); hills.add(c);
   }
   hills.traverse((o) => { if (o.isMesh) o.userData.decor = true }); scene.add(hills);
-  if (river) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(14, MAP + 80, 1, 40), new THREE.MeshStandardMaterial({ color: "#4a7f9e", roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88 }));
-    w.rotateX(-Math.PI / 2); w.position.set(river, 0.56, 0); scene.add(w);
-    const bank = new THREE.Mesh(new THREE.PlaneGeometry(26, MAP + 80), new THREE.MeshStandardMaterial({ color: "#7f9c58", roughness: 1 }));
-    bank.rotateX(-Math.PI / 2); bank.position.set(river, 0.52, 0); scene.add(bank);
+  if (RIVER) {
+    // moving water: a glossy surface whose ripples drift downstream
+    const nm = TEX.sand ? TEX.sand.normalMap.clone() : null; if (nm) { nm.repeat.set(2, 30); nm.needsUpdate = true }
+    const wm = new THREE.MeshStandardMaterial({ color: "#4f8ba5", roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.88, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
+    waterMats.length = 0; waterMats.push(wm);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(RIVER.w + 1.2, (MAP + 260) / Math.cos(RIVER.ang), 1, 1), wm);
+    w.rotateX(-Math.PI / 2); w.position.set(RIVER.x0, 0.56, 0); w.rotation.z = 0; w.userData.decor = true;
+    const pivot = new THREE.Group(); pivot.add(w); pivot.rotation.y = RIVER.ang; w.position.set(0, 0.56, 0); pivot.position.x = RIVER.x0; w.receiveShadow = true;
+    // fords: pale shallows with stones along their edges, so the crossings read at a glance
+    const ac = document.createElement("canvas"); ac.width = ac.height = 64; const ag = ac.getContext("2d"), gr = ag.createRadialGradient(32, 32, 4, 32, 32, 32);
+    gr.addColorStop(0, "#fff"); gr.addColorStop(0.55, "#ccc"); gr.addColorStop(1, "#000"); ag.fillStyle = gr; ag.fillRect(0, 0, 64, 64);
+    const fm = new THREE.MeshStandardMaterial({ color: "#c7b08a", roughness: 0.4, transparent: true, opacity: 0.9, alphaMap: new THREE.CanvasTexture(ac), depthWrite: false });
+    for (const fz of RIVER.fords) {
+      const f = new THREE.Mesh(new THREE.CircleGeometry(1, 28), fm); f.rotation.x = -Math.PI / 2; f.scale.set(RIVER.w * 0.75, 7.5, 1);
+      const g = new THREE.Group(); g.add(f); g.position.set(RIVER.x0 + fz * Math.tan(RIVER.ang), 0.6, fz); g.rotation.y = RIVER.ang; g.traverse((o) => o.userData.decor = true); scene.add(g);
+      if (MODELS.rock_a) for (let k = 0; k < 14; k++) { const r = makeMesh("rock_a", null, true), side = k % 2 ? 1 : -1; r.position.set(rand(-RIVER.w / 2, RIVER.w / 2), 0.35, side * rand(5.6, 7)); r.scale.setScalar(rand(0.25, 0.5)); r.rotation.y = rand(0, 6); g.add(r) }
+    }
+    pivot.traverse((o) => o.userData.decor = true); scene.add(pivot);
   }
   return m;
 }
 // many copies of one small model, drawn in one call
-function scatter(name, n, s0, s1, shadow) {
+function scatter(name, n, s0, s1, shadow, where) {
   const src = MODELS[name]; if (!src) return;
   src.updateMatrixWorld(true);
+  // pick the spots once, so every part of a many-part model lands in the same places
+  const spots = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let i = 0; i < n * (where ? 40 : 3) && spots.length < n; i++) {
+    const x = rand(-HALF - 60, HALF + 60), z = rand(-HALF - 60, HALF + 60);
+    if (Math.abs(x) < HALF && Math.abs(z) < HALF && blocked[cz(z) * N + cx(x)]) continue;
+    if (where ? !where(x, z) : RIVER && riverD(x, z) < RIVER.w / 2 + 1) continue;
+    const s = rand(s0, s1); e.set(0, rand(0, 6.28), 0); q.setFromEuler(e); v.set(x, groundH(x, z) - (shadow ? s * 0.25 : 0), z); sc.set(s, s * rand(0.7, 1.2), s);
+    spots.push(new THREE.Matrix4().compose(v, q, sc));
+  }
   src.traverse((o) => {
     if (!o.isMesh) return;
-    const im = new THREE.InstancedMesh(o.geometry, o.material, n), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    let k = 0;
-    for (let i = 0; i < n * 3 && k < n; i++) {
-      const x = rand(-HALF - 60, HALF + 60), z = rand(-HALF - 60, HALF + 60);
-      if (Math.abs(x) < HALF && Math.abs(z) < HALF && blocked[cz(z) * N + cx(x)]) continue;
-      const s = rand(s0, s1); e.set(0, rand(0, 6.28), 0); q.setFromEuler(e); v.set(x, groundH(x, z) - (shadow ? s * 0.25 : 0), z); sc.set(s, s * rand(0.7, 1.2), s);
-      mt.compose(v, q, sc).multiply(o.matrixWorld); im.setMatrixAt(k++, mt);
-    }
-    im.count = k; im.castShadow = shadow; im.receiveShadow = true; im.userData.decor = true; scene.add(im);
+    const im = new THREE.InstancedMesh(o.geometry, o.material, spots.length), mt = new THREE.Matrix4();
+    spots.forEach((m, k) => im.setMatrixAt(k, mt.copy(m).multiply(o.matrixWorld)));
+    im.castShadow = shadow; im.receiveShadow = true; im.userData.decor = true; scene.add(im);
   });
 }
 
@@ -220,6 +249,34 @@ function makePortraits() {
     ps.remove(m);
   }
   rt.dispose();
+  makeIcons();
+}
+// icons of every unit and building, rendered once from their models on a clear background
+const ICON = {};
+function makeIcons() {
+  const size = 112, rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const ps = new THREE.Scene();
+  ps.add(new THREE.HemisphereLight("#fff6e4", "#8a6a44", 1.5));
+  const key = new THREE.DirectionalLight("#fff0d6", 2.8); key.position.set(-1.5, 2.2, 1.6); ps.add(key);
+  const pc = new THREE.PerspectiveCamera(26, 1, 0.05, 200), px = new Uint8Array(size * size * 4);
+  const cv = document.createElement("canvas"); cv.width = cv.height = size; const g = cv.getContext("2d");
+  const old = renderer.getClearAlpha(), oldC = renderer.getClearColor(new THREE.Color());
+  renderer.setClearColor(0x000000, 0);
+  const jobs = [...Object.entries(UNITS).filter(([, d]) => d.model && MODELS[d.model]), ...Object.entries(BUILDINGS).filter(([, d]) => d.model && MODELS[d.model])];
+  for (const [type, d] of jobs) {
+    const m = makeMesh(d.model, "player"); ps.add(m); m.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    const r = Math.max(sz.x, sz.y, sz.z) * 0.62, dist = r / Math.tan(THREE.MathUtils.degToRad(13)) * 1.02;
+    const dir = new THREE.Vector3(0.75, 0.6, 1).normalize();
+    pc.position.copy(c).addScaledVector(dir, dist); pc.lookAt(c);
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
+    const img = g.createImageData(size, size);
+    for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+    g.clearRect(0, 0, size, size); g.putImageData(img, 0, 0); ICON[type] = cv.toDataURL("image/png");
+    ps.remove(m);
+  }
+  renderer.setClearColor(oldC, old); rt.dispose();
+  const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u}),linear-gradient(#5e4428,#3a2815 60%,#2e1f10)}`).join("\n"); document.head.appendChild(st);
 }
 const PART_NAMES = ["legL", "legR", "armL", "armR", "legsA", "flag", "head"];
 function makeMesh(name, team, shadow = true) {
@@ -648,8 +705,9 @@ function checkEnd() {
 function setupMission(mission) {
   newGameState(mission);
   const river = mission.id === "yarmuk" ? 0 : mission.id === "qadisiyya" ? -96 : null;
-  scene.children.filter((o) => o.isMesh && !o.userData.keep && !ents.some((e) => e.mesh === o)).forEach((o) => scene.remove(o));
-  makeGround(river === 0 ? null : river);
+  scene.children.filter((o) => (o.isMesh || o.isGroup) && !o.userData.keep && !ents.some((e) => e.mesh === o)).forEach((o) => scene.remove(o));
+  RIVER = river === null ? null : river === 0 ? { x0: 0, ang: 0.5, w: 8, fords: [30, -40] } : { x0: river, ang: 0, w: 14, fords: [] };
+  makeGround();
   const P = [-62, 58], E = [62, -60];
   spawnBuilding("town_center", "player", P[0], P[1]);
   // enough houses for the starting host, with room for five more
@@ -675,15 +733,13 @@ function setupMission(mission) {
   for (const [type, n] of Object.entries(mission.enemyArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, mission.enemy, E[0] - 14 + (k % 7) * 2.4, E[1] + 16 + Math.floor(k / 7) * 2.6);
   // scenery
   scatter("dune_grass", 520, 0.8, 2.2, false); scatter("rock_a", 90, 0.15, 0.55, true);
+  if (RIVER) { scatter("dune_grass", 900, 1.4, 2.4, false, (x, z) => { const d = riverD(x, z) - RIVER.w / 2; return d > 0.4 && d < 4.5 && !nearFord(z) }); scatter("tamarisk", 40, 0.8, 1.2, true, (x, z) => { const d = riverD(x, z) - RIVER.w / 2; return d > 3 && d < 9 && !nearFord(z) && (Math.abs(x) > HALF || Math.abs(z) > HALF || !blocked[cz(z) * N + cx(x)]) }) }
   for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)]) { decor("rock_a", x, z, rand(0.8, 2)); markRect(x, z, 2, 1) } }
   cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 70 : 48;
 }
 function addRiver(x0) {
   // the Yarmūk: a river between the armies with two fords
-  const ang = 0.5, mat = new THREE.MeshLambertMaterial({ color: "#4f86a8" }), ford = new THREE.MeshLambertMaterial({ color: "#c9a874" });
-  const geo = new THREE.PlaneGeometry(8, MAP * 1.3); geo.rotateX(-Math.PI / 2);
-  const w = new THREE.Mesh(geo, mat); w.position.set(x0, 0.56, 0); w.rotation.y = ang; w.userData.decor = true; scene.add(w);
-  for (const fz of [30, -40]) { const g = new THREE.PlaneGeometry(10, 14); g.rotateX(-Math.PI / 2); const f = new THREE.Mesh(g, ford); f.position.set(x0 + fz * Math.tan(ang), 0.6, fz); f.rotation.y = ang; f.userData.decor = true; scene.add(f) }
+  const ang = 0.5;
   for (let z = -HALF; z <= HALF; z += CELL / 2) {
     if (Math.abs(z - 30) < 6 || Math.abs(z + 40) < 6) continue;
     const xi = x0 + z * Math.tan(ang);
@@ -849,6 +905,7 @@ function panel() {
     const name = e.d.name;
     const team = e.team ? TEAMS[e.team].name : "Resource";
     if (e.d.hero && PORTRAIT[e.type]) h += `<img class="portrait" src="${PORTRAIT[e.type]}" alt="">`;
+    else if (ICON[e.type]) h += `<i class="portrait icon3d i-${e.type}"></i>`;
     h += `<h3>${name}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
     else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
@@ -857,7 +914,7 @@ function panel() {
     if (e.cat === "building" && e.built < 1) h += `<div class="dim">Under construction: ${Math.round(e.built * 100)}%</div>`;
   } else {
     const counts = {}; for (const e of sel) counts[e.type] = (counts[e.type] || 0) + 1;
-    h += `<h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span>${n} × ${(UNITS[t] || BUILDINGS[t]).name}</span>`).join("")}</div>`;
+    h += `<h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span>${ICON[t] ? `<i class="i-${t}"></i>` : ""}${n} × ${(UNITS[t] || BUILDINGS[t]).name}</span>`).join("")}</div>`;
   }
   box.innerHTML = h;
   box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund((UNITS[it] || RESEARCH[it]).cost); panel() });
@@ -868,10 +925,10 @@ function hpBar(e) { const max = e.d.hp; const p = clamp(e.hp / max, 0, 1); retur
 function cmdButtons(sel) {
   const out = [];
   const mine = sel.length && sel[0].team === "player";
-  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, d.name, d.cost, d.hot, d.tip));
+  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, d.name, d.cost, d.hot, d.tip, ICON[k]));
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
-    for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip));
+    for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip, ICON[t]));
     for (const r of b.d.research || []) if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, r === "diwan" ? "Q" : "W", RESEARCH[r].tip));
   }
   if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small>X</small></button>`);
@@ -879,9 +936,9 @@ function cmdButtons(sel) {
   out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small>Z</small></button>`);
   return out.join("");
 }
-function btn(act, arg, name, cost, hot, tip) {
+function btn(act, arg, name, cost, hot, tip, icon) {
   const ok = canPay(cost);
-  return `<button data-act="${act}" data-arg="${arg}" ${hot ? `data-hot="${hot}"` : ""} class="${ok ? "" : "poor"}" title="${tip ? tip.replace(/"/g, "&quot;") : ""}"><b>${name}</b><small>${costStr(cost)}${hot ? ` · ${hot}` : ""}</small></button>`;
+  return `<button data-act="${act}" data-arg="${arg}" ${hot ? `data-hot="${hot}"` : ""} class="${ok ? "" : "poor"}${icon ? ` ic i-${arg}` : ""}" title="${tip ? tip.replace(/"/g, "&quot;") : ""}"><b>${name}</b><small>${costStr(cost)}${hot ? ` · ${hot}` : ""}</small></button>`;
 }
 function act(a, arg) {
   sfx("tap");
@@ -922,7 +979,16 @@ function drawOverlay() {
   }
   // banner labels
   oc.font = "600 12px Amiri, Georgia, serif"; oc.textAlign = "center";
-  for (const e of ents) if (e.d && e.d.hero && e.label) { const [x, y, z] = toScreen(e.x, 6.2, e.z); if (z < 1) { oc.lineWidth = 3; oc.strokeStyle = "rgba(0,0,0,.55)"; oc.strokeText(e.label, x, y - 6); oc.fillStyle = "#fff4d0"; oc.fillText(e.label, x, y - 6) } }
+  // commander name plates: a dark plaque with a gold rule, nudged up so plates never overlap
+  const plates = [];
+  for (const e of ents) if (e.d && e.d.hero && e.label && e.hp > 0) { const [x, y, z] = toScreen(e.x, 6.2, e.z); if (z < 1) plates.push({ x, y: y - 10, w: oc.measureText(e.label).width + 14, t: e.label }) }
+  plates.sort((a, b) => b.y - a.y);
+  for (let i = 0; i < plates.length; i++) for (let j = 0; j < i; j++) { const a = plates[i], b = plates[j]; if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < 19) a.y = b.y - 19 }
+  for (const p of plates) {
+    oc.fillStyle = "rgba(28,20,12,.78)"; oc.beginPath(); oc.roundRect(p.x - p.w / 2, p.y - 9, p.w, 17, 4); oc.fill();
+    oc.strokeStyle = "rgba(226,180,64,.85)"; oc.lineWidth = 1; oc.stroke();
+    oc.fillStyle = "#fff1cc"; oc.textBaseline = "middle"; oc.fillText(p.t, p.x, p.y); oc.textBaseline = "alphabetic";
+  }
   for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.age += 1 / 60; if (f.age > 1.2) { floats.splice(i, 1); continue } const [x, y] = toScreen(f.x, 2.5 + f.age * 2, f.z); oc.globalAlpha = 1 - f.age / 1.2; oc.fillStyle = "#fff1b0"; oc.fillText(f.t, x, y); oc.globalAlpha = 1 }
   if (drag && !drag.pan && !drag.touch) { const r = canvas.getBoundingClientRect(); oc.strokeStyle = "#ffe9a0"; oc.lineWidth = 1.5; oc.fillStyle = "rgba(255,233,160,.12)"; const x = Math.min(drag.x0, drag.x) - r.left, y = Math.min(drag.y0, drag.y) - r.top, ww = Math.abs(drag.x - drag.x0), hh = Math.abs(drag.y - drag.y0); oc.fillRect(x, y, ww, hh); oc.strokeRect(x, y, ww, hh) }
 }
@@ -994,6 +1060,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
+  for (const m of waterMats) if (m.normalMap) m.normalMap.offset.y -= dt * 0.012;
   if (!G) { renderer.render(scene, camera); return }
   if (!G.paused) {
     G.time += dt;
@@ -1079,7 +1146,7 @@ function showLoadError(e) {
   makePortraits();
   $("#loading").remove();
   // a quiet scene behind the menu
-  makeGround(null);
+  RIVER = null; makeGround();
   for (let i = 0; i < 14; i++) decor(["palm_0", "palm_1", "palm_2"][i % 3], rand(-40, 40), rand(-40, 20));
   decor("town_center", 0, -6); decor("mosque", 14, -10); decor("house", -12, 2); decor("tent", 10, 8); decor("raya", -4, 8);
   scatter("dune_grass", 300, 0.8, 2.2, false); scatter("rock_a", 40, 0.15, 0.55, true);
@@ -1087,5 +1154,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel };
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS };
 })().catch(showLoadError);

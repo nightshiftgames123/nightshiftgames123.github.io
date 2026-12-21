@@ -39,7 +39,7 @@
   .chips span { background: rgba(255,255,255,.08); border-radius: 4px; padding: 2px 6px; font-size: 12px }
   .queue { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px }
   .queue button { background: #4a3520; border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; padding: 2px 6px }
-  #cmds { width: 430px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; align-content: start; overflow: auto }
+  #cmds { width: 540px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; align-content: start; overflow: auto }
   #cmds button { background: linear-gradient(#5b4127, #3e2b18); border: 1px solid #8a6a3c; border-radius: 5px; padding: 4px 6px; text-align: left; min-height: 44px }
   #cmds button:hover { border-color: #ffd98a }
   #cmds button.poor { opacity: .5 }
@@ -82,6 +82,33 @@
   #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #1b130b; z-index: 20; font: 700 26px Amiri, serif; color: #e9c98c }
   #loadbar { width: 240px; height: 6px; background: #3a2a1a; border-radius: 3px; overflow: hidden }
   #loadbar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .2s }
+
+  /* ---- polished HUD: lacquered wood, gold rules, a band of eight-pointed stars ---- */
+  #top { height: 42px; background: linear-gradient(#3a2814, #20150a); border-bottom: 0; box-shadow: 0 1px 0 #7a5a2a, 0 2px 0 #20150a, 0 3px 0 #c99a3e, 0 6px 14px rgba(0,0,0,.45) }
+  #top .r { background: linear-gradient(#2a1c0f, #170f07); border: 1px solid #6b4f28; border-radius: 14px; padding: 2px 10px 2px 4px; box-shadow: inset 0 1px 0 rgba(255,220,150,.12); font-variant-numeric: tabular-nums }
+  #top .r i { width: 22px; height: 22px; border-radius: 0; background: none !important; background-size: contain !important; background-repeat: no-repeat !important }
+  #top .r:nth-child(1) i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22V8' stroke='%23a5772a' stroke-width='1.6'/%3E%3Cellipse cx='9.6' cy='9' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.6 9%29'/%3E%3Cellipse cx='14.4' cy='9' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.4 9%29'/%3E%3Cellipse cx='9.6' cy='13.5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.6 13.5%29'/%3E%3Cellipse cx='14.4' cy='13.5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.4 13.5%29'/%3E%3Cellipse cx='9.8' cy='18' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.8 18%29'/%3E%3Cellipse cx='14.2' cy='18' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.2 18%29'/%3E%3Cellipse cx='12' cy='5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%280 12 5%29'/%3E%3C/svg%3E") !important }
+  #top .r:nth-child(2) i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='8' width='16' height='9' rx='4.5' fill='%239b6236' stroke='%2355331a' stroke-width='1'/%3E%3Cellipse cx='19' cy='12.5' rx='3' ry='4.5' fill='%23e2b67c' stroke='%2355331a' stroke-width='1'/%3E%3Cellipse cx='19' cy='12.5' rx='1.3' ry='2' fill='none' stroke='%23a8743e' stroke-width='.8'/%3E%3Cpath d='M6 11h8M5 14h9' stroke='%236e4222' stroke-width='.9'/%3E%3C/svg%3E") !important }
+  #top .r:nth-child(3) i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='%23f2c94c' stroke='%238a6414' stroke-width='1.4'/%3E%3Ccircle cx='12' cy='12' r='6.2' fill='none' stroke='%23b88a24' stroke-width='1'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23b88a24'/%3E%3C/svg%3E") !important }
+  #top .r:nth-child(4) i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='6.5' r='3.6' fill='%23f4efe2' stroke='%235d6f80' stroke-width='1'/%3E%3Cpath d='M4.5 21c.6-6 3.6-9 7.5-9s6.9 3 7.5 9z' fill='%237fb8e0' stroke='%233e5a72' stroke-width='1'/%3E%3C/svg%3E") !important }
+  .icon { border-color: #6b4f28; background: linear-gradient(#3e2b18, #24180c); border-radius: 7px }
+  .icon:hover { border-color: #e2b440 }
+  #bottom { background: linear-gradient(#2e2011, #1a1108 70%); border-top: 0; padding-top: 18px; box-shadow: 0 -8px 20px rgba(0,0,0,.4) }
+  #bottom::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 10'%3E%3Crect width='28' height='10' fill='%232a1c0f'/%3E%3Cg fill='none' stroke='%23b8893a' stroke-width='1'%3E%3Crect x='9' y='0.9' width='8.2' height='8.2' transform='rotate%2845 13 5%29'/%3E%3Crect x='9.1' y='1' width='8' height='8'/%3E%3C/g%3E%3Cpath d='M0 5h4M24 5h4' stroke='%237a5a2a'/%3E%3C/svg%3E") repeat-x; background-size: 28px 10px; border-top: 1px solid #c99a3e; border-bottom: 1px solid #6b4f28 }
+  #minimap { border: 2px solid #8a6a3c; border-radius: 6px; box-shadow: 0 0 0 1px #20150a, 0 0 0 3px #c99a3e55, inset 0 0 12px rgba(0,0,0,.5) }
+  #selinfo { background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.05)); border: 1px solid #4a3520; border-radius: 6px; padding: 6px 10px }
+  .portrait.icon3d { display: block; background-color: #2a1c0f; background-size: cover; background-position: center; box-shadow: inset 0 0 14px rgba(0,0,0,.6) }
+  .hp { border: 1px solid #5a4126; background: #20150a }
+  .hp i { background: linear-gradient(#7fd48f, #3f9a56) }
+  .chips span { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,230,170,.07); border: 1px solid #4a3520 }
+  .chips span i { width: 26px; height: 26px; background-size: cover; display: inline-block }
+  #cmds button { background: linear-gradient(#5e4428, #3a2815 60%, #2e1f10); border: 1px solid #8a6a3c; border-radius: 6px; box-shadow: inset 0 1px 0 rgba(255,220,150,.18), 0 2px 3px rgba(0,0,0,.4); transition: transform .06s, border-color .1s }
+  #cmds button:hover { border-color: #f2c94c; box-shadow: inset 0 1px 0 rgba(255,220,150,.25), 0 0 8px rgba(242,201,76,.35) }
+  #cmds button:active { transform: translateY(1px) }
+  #cmds button.ic { padding-left: 46px; background-repeat: no-repeat, no-repeat; background-size: 42px 42px, auto; background-position: 2px center, 0 0 }
+  #camctl button { background: radial-gradient(circle at 50% 35%, #4a3520, #20150a); border: 1px solid #c99a3e; color: #f2dca8; box-shadow: 0 2px 6px rgba(0,0,0,.45) }
+  #camctl button:hover { border-color: #f2c94c }
+  .msg { background: linear-gradient(90deg, rgba(32,22,12,.9), rgba(32,22,12,.65)); border-left-color: #c99a3e }
   @media (max-width: 820px) {
     #bottom { height: auto; flex-wrap: wrap; padding: 6px }
     #minimap { width: 96px; height: 96px }
@@ -93,10 +120,13 @@
     .icon { padding: 2px 7px }
     .missions { grid-template-columns: 1fr }
     #menu-body { padding: 18px }
-    #camctl { position: fixed; right: 10px; top: 50px; z-index: 5; flex-direction: column; gap: 6px }
-  #camctl button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); font-size: 20px; line-height: 1 }
-  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(40, 22, 6, .32) 100%) }
-  #msgs { top: 46px; font-size: 12.5px }
+    #msgs { top: 46px; font-size: 12.5px }
+    #top { gap: 5px; padding: 0 6px }
+    #top .r { padding: 1px 6px 1px 2px; gap: 3px }
+    #top .r i { width: 16px; height: 16px }
+    #wave { font-size: 11.5px }
+    #bottom { padding-top: 14px }
+    #cmds button.ic { padding-left: 40px; background-size: 36px 36px, auto }
   }
 </style>
 </head>

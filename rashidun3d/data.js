@@ -1,6 +1,6 @@
 // Data for "Banners of the Rightly Guided: Real-Time".
-// The Prophet ﷺ, the prophets and the Companions are never shown. A commander appears only as his banner (rāya),
-// carried by no one, which strengthens the troops around it.
+// The Prophet ﷺ and the other prophets are never shown. Each commander carries his own banner (rāya),
+// which strengthens and heals the troops around him.
 
 export const SRC = {
   tabari: "al-Ṭabarī, Tārīkh al-Rusul wa al-Mulūk",
@@ -31,8 +31,15 @@ export const UNITS = {
                  tip: "Fast. Rides down archers." },
   camel_rider: { name: "Camel rider", model: "camel_rider", hp: 115, speed: 6.4, atk: 10, range: 1.7, cd: 1.3, armor: 1, cost: { f: 60, g: 35 }, time: 13, pop: 2, kind: "cav", bonus: { cav: 1.6, ele: 1.8 }, hot: "W",
                  tip: "Horses fear camels. Strong against horsemen and elephants." },
-  raya:        { name: "Rāya", model: "raya", hp: 350, speed: 3.6, atk: 0, range: 0, cd: 99, armor: 4, pop: 0, kind: "banner", aura: 14,
-                 tip: "A commander's banner. Troops near it fight harder and slowly heal." },
+  // commanders: one of each, not trainable. If one falls in battle he is carried from the field, wounded.
+  khalid:      { name: "Khālid ibn al-Walīd", model: "khalid", hp: 460, speed: 7.0, atk: 18, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 14,
+                 tip: "Sayf Allāh, the Sword of Allah. Troops near his rāya fight harder and slowly heal." },
+  abu_ubayda:  { name: "Abū ʿUbayda ibn al-Jarrāḥ", model: "abu_ubayda", hp: 420, speed: 6.8, atk: 15, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 17,
+                 tip: "“Every nation has its trustworthy one, and the trustworthy one of this nation is Abū ʿUbayda” (al-Bukhārī). His rāya reaches further." },
+  qaqa:        { name: "al-Qaʿqāʿ ibn ʿAmr", model: "qaqa", hp: 440, speed: 7.0, atk: 16, range: 2.0, cd: 1.3, armor: 3, pop: 0, kind: "cav", hero: true, aura: 14, bonus: { ele: 2 },
+                 tip: "Abū Bakr said an army with al-Qaʿqāʿ in it would not be defeated (al-Ṭabarī). Deadly against elephants." },
+  sad:         { name: "Saʿd ibn Abī Waqqāṣ", model: "sad", hp: 320, speed: 3.9, atk: 14, range: 16, cd: 1.5, armor: 2, pop: 0, kind: "inf", hero: true, aura: 14, ranged: true,
+                 tip: "“I was the first of the Arabs to shoot an arrow in the path of Allah” (al-Bukhārī). Too ill to ride at al-Qādisiyya, he fights on foot." },
   // enemies
   ridda:       { name: "Ḥanīfa warrior", model: "ridda", hp: 80, speed: 4.0, atk: 8, range: 1.5, cd: 1.25, armor: 1, cost: 60, pop: 1, kind: "inf" },
   roman:       { name: "Roman infantry", model: "roman", hp: 85, speed: 3.8, atk: 8, range: 1.7, cd: 1.3, armor: 2, cost: 65, pop: 1, kind: "inf", bonus: { cav: 1.6 } },
@@ -73,7 +80,7 @@ export const RESEARCH = {
 export const MISSIONS = [
   {
     id: "yamama", title: "al-Yamāma", year: "11–12 AH · 633 CE", enemy: "ridda", hq: "ridda_fort",
-    banners: [["Khālid ibn al-Walīd", "Sayf Allāh"]],
+    banners: [["Khālid ibn al-Walīd", "Sayf Allāh", "khalid"]],
     brief: `<p>The Ridda has spread across Arabia. In al-Yamāma, Banū Ḥanīfa follow <b>Musaylima</b>, who claims prophethood, and they gather a great army at ʿAqrabāʾ.</p>
       <p>Abū Bakr sends <b>Khālid ibn al-Walīd</b>. Before the march he commands his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places.</p>
       <p><b>Goal:</b> destroy the walled garden of Banū Ḥanīfa. Build up your camp; their warriors will attack in waves.</p>`,
@@ -84,7 +91,7 @@ export const MISSIONS = [
   },
   {
     id: "yarmuk", title: "al-Yarmūk", year: "15 AH · 636 CE", enemy: "rome", hq: "roman_fort",
-    banners: [["Abū ʿUbayda ibn al-Jarrāḥ", "commander in Syria"], ["Khālid ibn al-Walīd", "the cavalry reserve"]],
+    banners: [["Abū ʿUbayda ibn al-Jarrāḥ", "commander in Syria", "abu_ubayda"], ["Khālid ibn al-Walīd", "the cavalry reserve", "khalid"]],
     brief: `<p>Heraclius has sent a huge army of Romans, Armenians and Christian Arabs into Syria. The Muslim commanders leave Damascus and Ḥimṣ and gather at the <b>Yarmūk</b>, a tributary of the Jordan.</p>
       <p>Abū ʿUbayda holds overall command and gives Khālid the cavalry reserve.</p>
       <p><b>Goal:</b> hold your line, then destroy the Roman fortress. Watch for the heavy cataphracts: meet them with spears and camels.</p>`,
@@ -95,7 +102,7 @@ export const MISSIONS = [
   },
   {
     id: "qadisiyya", title: "al-Qādisiyya", year: "15 AH · 636 CE", enemy: "persia", hq: "persian_palace",
-    banners: [["Saʿd ibn Abī Waqqāṣ", "commander in Iraq"], ["al-Qaʿqāʿ ibn ʿAmr", "reinforcements from Syria"]],
+    banners: [["Saʿd ibn Abī Waqqāṣ", "commander in Iraq", "sad"], ["al-Qaʿqāʿ ibn ʿAmr", "reinforcements from Syria", "qaqa"]],
     brief: `<p>Yazdagird III sends <b>Rustam</b> with the imperial army and its war elephants. Saʿd ibn Abī Waqqāṣ, ill and unable to ride, directs the battle from the roof of the old palace at al-Qādisiyya.</p>
       <p>Saʿd's envoy Ribʿī ibn ʿĀmir tells Rustam: <i>“Allah has sent us to bring whoever He wills from the worship of servants to the worship of Allah.”</i></p>
       <p><b>Goal:</b> destroy Rustam's camp. The elephants panic the horses: fight them with spears, and with camel riders, as al-Qaʿqāʿ did.</p>`,

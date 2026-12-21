@@ -71,7 +71,7 @@ function makeGround(river) {
 
 // ------------------------------------------------------------------ models
 const MODELS = {};
-const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya",
+const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya", "khalid", "abu_ubayda", "qaqa", "sad",
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
   "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"];
 const TEAM_MAT = {};
@@ -83,11 +83,37 @@ async function loadModels(progress) {
   }));
   for (const t in TEAMS) TEAM_MAT[t] = new THREE.MeshStandardMaterial({ color: TEAMS[t].color, roughness: 0.8, name: "team" });
 }
+// portraits of the commanders, rendered once from their models
+const PORTRAIT = {};
+function makePortraits() {
+  const size = 192, rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const ps = new THREE.Scene(); ps.background = new THREE.Color("#e9cf9c");
+  ps.add(new THREE.HemisphereLight("#fff6e4", "#8a6a44", 1.4));
+  const key = new THREE.DirectionalLight("#fff0d6", 2.6); key.position.set(1.2, 1.6, 2); ps.add(key, key.target);
+  const pc = new THREE.PerspectiveCamera(30, 1, 0.05, 50), px = new Uint8Array(size * size * 4);
+  const cv = document.createElement("canvas"); cv.width = cv.height = size; const cx2 = cv.getContext("2d");
+  for (const [type, d] of Object.entries(UNITS)) {
+    if (!d.hero) continue;
+    const m = makeMesh(d.model, "player"); ps.add(m); m.updateMatrixWorld(true);
+    const head = m.userData.parts.head || m;
+    const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3());
+    key.target.position.copy(c);
+    pc.position.set(c.x + 0.35, c.y + 0.06, c.z + 1.25); pc.lookAt(c.x, c.y - 0.04, c.z);
+    renderer.setRenderTarget(rt); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
+    const img = cx2.createImageData(size, size);
+    for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+    cx2.putImageData(img, 0, 0); PORTRAIT[type] = cv.toDataURL("image/png");
+    ps.remove(m);
+  }
+  rt.dispose();
+}
+const PART_NAMES = ["legL", "legR", "armL", "armR", "legsA", "flag", "head"];
 function makeMesh(name, team, shadow = true) {
   const o = MODELS[name].clone(true); const parts = {};
   o.traverse((c) => {
     if (c.isMesh) { c.castShadow = shadow; c.receiveShadow = true; if (team && c.material.name === "team") c.material = TEAM_MAT[team] }
-    const k = c.name.split(".").pop(); if (["legL", "legR", "armL", "armR", "legsA", "flag"].includes(k)) parts[k] = c;
+    const k = c.name.startsWith(name) ? c.name.slice(name.length).replace(/^[._]/, "") : ""; if (PART_NAMES.includes(k)) parts[k] = c;  // three.js strips the dot from "model.part"
   });
   for (const k in parts) parts[k].userData.rest = parts[k].rotation.clone();
   o.userData.parts = parts; return o;
@@ -228,7 +254,7 @@ function nearestEnemy(u, radius, unitsOnly) {
 }
 function aura(u) {
   if (u.team !== "player") return 1;
-  for (const e of ents) if (e.type === "raya" && Math.hypot(e.x - u.x, e.z - u.z) < UNITS.raya.aura) return 1.25;
+  for (const e of ents) if (e.d.hero && e.team === "player" && Math.hypot(e.x - u.x, e.z - u.z) < e.d.aura) return 1.25;
   return 1;
 }
 function armourOf(u) { return u.d.armor + (u.team === "player" && G.research.armour && u.type !== "worker" ? 2 : 0) }
@@ -250,7 +276,7 @@ function kill(e, by) {
   if (e.dead) return;
   if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
-  if (e.type === "raya") msg("A banner has fallen. Its troops lose heart.", "bad");
+  if (e.d.hero) msg(`${e.d.name} is wounded and carried from the field. His rāya is lowered.`, "bad");
   removeEnt(e); sfx(e.cat === "building" ? "build" : "tap");
   checkEnd();
 }
@@ -297,7 +323,7 @@ function updateUnit(u, dt) {
   const o = u.order;
   // healing near a mosque or a banner
   if (u.team === "player" && u.hp < u.d.hp) {
-    for (const b of ents) if (b.team === "player" && ((b.type === "mosque" && b.built >= 1 && Math.hypot(b.x - u.x, b.z - u.z) < 14) || (b.type === "raya" && Math.hypot(b.x - u.x, b.z - u.z) < UNITS.raya.aura))) { u.hp = Math.min(u.d.hp, u.hp + dt * (b.type === "mosque" ? 2.5 : 0.8)); break }
+    for (const b of ents) if (b.team === "player" && ((b.type === "mosque" && b.built >= 1 && Math.hypot(b.x - u.x, b.z - u.z) < 14) || (b.d.hero && Math.hypot(b.x - u.x, b.z - u.z) < b.d.aura))) { u.hp = Math.min(u.d.hp, u.hp + dt * (b.type === "mosque" ? 2.5 : 0.8)); break }
   }
   if (!o) {
     // idle: soldiers look for enemies nearby
@@ -451,14 +477,14 @@ function updateAI(dt) {
 }
 function nearestPlayerTarget(from) {
   let best = null, bd = 1e9;
-  for (const e of ents) if (e.team === "player" && e.type !== "raya") { const d = Math.hypot(e.x - from.x, e.z - from.z) + (e.cat === "building" ? -20 : 0); if (d < bd) { bd = d; best = e } }
+  for (const e of ents) if (e.team === "player") { const d = Math.hypot(e.x - from.x, e.z - from.z) + (e.cat === "building" ? -20 : 0); if (d < bd) { bd = d; best = e } }
   return best;
 }
 
 function checkEnd() {
   if (G.over) return;
   if (!enemyHQ()) { G.over = true; setTimeout(() => endScreen(true), 1200); return }
-  const mine = own("player").filter((e) => e.type !== "raya");
+  const mine = own("player").filter((e) => !e.d.hero);
   if (!mine.some((e) => e.cat === "building") && !mine.some((e) => e.type === "worker") || !mine.length) { G.over = true; setTimeout(() => endScreen(false), 1200) }
 }
 
@@ -477,7 +503,7 @@ function setupMission(mission) {
   for (let i = 0; i < mission.workers; i++) spawnUnit("worker", "player", P[0] + 6 + (i % 3) * 1.6, P[1] - 7 - (i / 3 | 0) * 1.6);
   let k = 0;
   for (const [type, n] of Object.entries(mission.startArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, "player", P[0] + 14 + (k % 6) * 1.9, P[1] - 14 - Math.floor(k / 6) * 2.2);
-  mission.banners.forEach((b, i) => { const r = spawnUnit("raya", "player", P[0] + 18 + i * 5, P[1] - 10); r.label = b[0]; r.sub = b[1] });
+  mission.banners.forEach((b, i) => { const r = spawnUnit(b[2], "player", P[0] + 18 + i * 5, P[1] - 10); r.label = b[0]; r.sub = b[1] });
   // resources near the player
   if (river === 0) addRiver(0);
   const clump = (type, x, z, n, spread) => { for (let i = 0; i < n; i++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (!blocked[cz(pz) * N + cx(px)]) spawnResource(type, px, pz) } };
@@ -596,7 +622,7 @@ function onScreen(e) { const [x, y, z] = toScreen(e.x, 1, e.z); return z < 1 && 
 function boxSelect(x0, y0, x1, y1, add) {
   const r = canvas.getBoundingClientRect(); const [ax, bx] = [Math.min(x0, x1) - r.left, Math.max(x0, x1) - r.left], [ay, by] = [Math.min(y0, y1) - r.top, Math.max(y0, y1) - r.top];
   let list = ents.filter((e) => e.team === "player" && e.cat === "unit" && (() => { const [x, y] = toScreen(e.x, 1, e.z); return x >= ax && x <= bx && y >= ay && y <= by })());
-  if (list.some((e) => e.type !== "worker" && e.type !== "raya")) list = list.filter((e) => e.type !== "worker" || list.every((x) => x.type === "worker"));
+  if (list.some((e) => e.type !== "worker")) list = list.filter((e) => e.type !== "worker" || list.every((x) => x.type === "worker"));
   setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) sfx("tap");
 }
 function rightClick(px, py, shift) {
@@ -660,8 +686,9 @@ function panel() {
   if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; cmds.innerHTML = cmdButtons([]); return }
   if (sel.length === 1) {
     const e = sel[0];
-    const name = e.label ? `Rāya of ${e.label}` : e.cat === "res" ? e.d.name : e.d.name;
+    const name = e.d.name;
     const team = e.team ? TEAMS[e.team].name : "Resource";
+    if (e.d.hero && PORTRAIT[e.type]) h += `<img class="portrait" src="${PORTRAIT[e.type]}" alt="">`;
     h += `<h3>${name}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
     else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
@@ -725,7 +752,7 @@ function drawOverlay() {
   // health bars for damaged or selected things
   for (const e of ents) {
     if (e.cat === "res" || !(e.ring.visible || e.hp < e.d.hp)) continue;
-    const top = e.cat === "unit" ? (e.d.kind === "ele" ? 4.6 : e.d.kind === "cav" ? 3.2 : e.type === "raya" ? 4.8 : 2.3) : 5.5;
+    const top = e.cat === "unit" ? (e.d.kind === "ele" ? 4.6 : e.d.kind === "cav" ? 3.2 : e.d.hero ? 5.6 : 2.3) : 5.5;
     const [x, y, z] = toScreen(e.x, top, e.z); if (z > 1) continue;
     const bw = e.cat === "building" ? 46 : 22, p = clamp(e.hp / e.d.hp, 0, 1);
     oc.fillStyle = "rgba(0,0,0,.6)"; oc.fillRect(x - bw / 2 - 1, y - 1, bw + 2, 5);
@@ -735,7 +762,7 @@ function drawOverlay() {
   }
   // banner labels
   oc.font = "600 12px Amiri, Georgia, serif"; oc.textAlign = "center";
-  for (const e of ents) if (e.type === "raya" && e.label) { const [x, y, z] = toScreen(e.x, 5.4, e.z); if (z < 1) { oc.lineWidth = 3; oc.strokeStyle = "rgba(0,0,0,.55)"; oc.strokeText(e.label, x, y - 6); oc.fillStyle = "#fff4d0"; oc.fillText(e.label, x, y - 6) } }
+  for (const e of ents) if (e.d && e.d.hero && e.label) { const [x, y, z] = toScreen(e.x, 6.2, e.z); if (z < 1) { oc.lineWidth = 3; oc.strokeStyle = "rgba(0,0,0,.55)"; oc.strokeText(e.label, x, y - 6); oc.fillStyle = "#fff4d0"; oc.fillText(e.label, x, y - 6) } }
   for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.age += 1 / 60; if (f.age > 1.2) { floats.splice(i, 1); continue } const [x, y] = toScreen(f.x, 2.5 + f.age * 2, f.z); oc.globalAlpha = 1 - f.age / 1.2; oc.fillStyle = "#fff1b0"; oc.fillText(f.t, x, y); oc.globalAlpha = 1 }
   if (drag && !drag.pan && !drag.touch) { const r = canvas.getBoundingClientRect(); oc.strokeStyle = "#ffe9a0"; oc.lineWidth = 1.5; oc.fillStyle = "rgba(255,233,160,.12)"; const x = Math.min(drag.x0, drag.x) - r.left, y = Math.min(drag.y0, drag.y) - r.top, ww = Math.abs(drag.x - drag.x0), hh = Math.abs(drag.y - drag.y0); oc.fillRect(x, y, ww, hh); oc.strokeRect(x, y, ww, hh) }
 }
@@ -747,7 +774,7 @@ function drawMinimap() {
     const x = (e.x + HALF) * s, y = (e.z + HALF) * s;
     if (e.cat === "res") { mc.fillStyle = e.d.res === "g" ? "#f0c040" : e.d.res === "f" ? "#4f8a3c" : "#36652a"; mc.fillRect(x - 1, y - 1, 2, 2); continue }
     mc.fillStyle = e.team === "player" ? "#2e8b4a" : TEAMS[e.team].css;
-    const z = e.cat === "building" ? e.d.size * s : e.type === "raya" ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
+    const z = e.cat === "building" ? e.d.size * s : e.d.hero ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
   }
   // the view on the minimap
   const corners = [[0, 0], [canvas.clientWidth, 0], [canvas.clientWidth, canvas.clientHeight], [0, canvas.clientHeight]].map(([px, py]) => { const r = canvas.getBoundingClientRect(); return groundAt(px + r.left, py + r.top) });
@@ -836,7 +863,7 @@ function mainMenu() {
   showMenu(`<h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
     <p class="lead">A real-time strategy game of the early conquests. Gather dates, wood and gold, raise a camp and lead the armies of the caliphate.</p>
     <div class="missions">${MISSIONS.map((m, i) => `<button data-m="${i}"><b>${m.title}</b><span>${m.year}</span><span class="vs">against ${TEAMS[m.enemy].name}</span>${done[m.id] ? `<em>won</em>` : ""}</button>`).join("")}</div>
-    <p class="note">Out of respect, the Prophet Muḥammad ﷺ, the other prophets and the Companions are never shown. Each commander appears only as his banner, the <b>rāya</b>, which no one holds; troops near it fight harder.</p>
+    <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
@@ -846,7 +873,8 @@ function mainMenu() {
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => { Sound.init(); briefing(MISSIONS[+b.dataset.m]) });
 }
 function briefing(m) {
-  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2>${m.brief}
+  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt=""><figcaption><b>${n}</b>${sub}</figcaption></figure>`).join("");
+  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
   $("#go").onclick = () => { hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
@@ -878,6 +906,7 @@ window.addEventListener("resize", resize);
 (async () => {
   resize(); placeCamera();
   await loadModels((p) => { $("#loadbar i").style.width = (p * 100) + "%" });
+  makePortraits();
   $("#loading").remove();
   // a quiet scene behind the menu
   makeGround(null);

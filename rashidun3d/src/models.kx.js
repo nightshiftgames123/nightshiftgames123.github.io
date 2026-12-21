@@ -1,6 +1,5 @@
 // 3D models for "Banners of the Rightly Guided: Real-Time".
-// Unnamed soldiers and workers only. The Prophet ﷺ, the prophets and the Companions are never modelled:
-// a commander is shown as his banner (rāya), with no one holding it.
+// The Prophet ﷺ and the other prophets are never modelled. Commanders carry their own banner (rāya).
 pal({
   skin: "#b07a52", skinL: "#d6a57a", eye: "#1e1612",
   cloth: "#efe6cf", clothD: "#c9b996", wrap: "#f4efe2", black: "#262321",
@@ -14,7 +13,9 @@ pal({
   rock: "#a08a6a", rockD: "#7a684e", ore: { color: "#f0c040", metal: 0.6, rough: 0.3, emit: "#6a4a00", glow: 0.4 },
   soil: "#8a6a44", soilD: "#6e5232", wheat: "#d8c060", wheatD: "#b09a40",
   horse: "#6e4a30", horseD: "#4a3020", camel: "#c49a5e", camelD: "#9a7442", ele: "#8a8a8e", eleD: "#6a6a70", tusk: "#efe8d8",
-  flag: "#1b1b1b", flagW: "#f4f0e6", tent: "#e6dcc4", tentD: "#bfb294",
+  flag: "#1b1b1b", flagW: "#f4f0e6",
+  skinD: "#8e5e3a", brow: "#1a1210", eyeW: "#f2ede4", lip: "#7a4232", grey: "#8a8580", red: "#a8282c", redD: "#7e1c20",
+  horseG: "#a9a59c", horseGD: "#7c786f", horseB: "#3a2a20", horseBD: "#251a14", tent: "#e6dcc4", tentD: "#bfb294",
 })
 
 // ---------- people ----------
@@ -93,11 +94,71 @@ model("elephant", { smooth: 40 },
   box(1.6, 0.06, 2.0, { mat: "team", pos: [0, 2.72, 0] }),
   tf({ pos: [0, 3.0, -0.2] }, sphere(0.16, { mat: "skin", detail: 1, pos: [0, 0.8, 0] }), cone(0.18, 0.3, { mat: "gold", sides: 8, pos: [0, 0.84, 0] })))
 
-// ---------- the banner: a commander, shown only as his rāya ----------
+// ---------- a planted banner (menu scenery) ----------
 model("raya", { smooth: 30 },
   cyl(0.5, 0.15, { mat: "stoneD", sides: 8 }),
   cyl(0.05, 4.2, { mat: "woodD", sides: 6, pos: [0, 0.15, 0] }), sphere(0.1, { mat: "gold", pos: [0, 4.4, 0] }),
   part("flag", { pivot: [0, 3.9, 0] }, box(1.6, 1.1, 0.04, { mat: "flag", pos: [0.82, 2.8, 0] }), box(1.2, 0.08, 0.05, { mat: "flagW", pos: [0.82, 3.4, 0] }), box(0.8, 0.08, 0.05, { mat: "flagW", pos: [0.82, 3.2, 0] })))
+
+
+// ---------- the commanders: each with a face, carrying his own black rāya ----------
+function face({ skin = "skin", beard = "black", beardLen = 0.14 } = {}) {
+  return [
+    sphere(0.17, { mat: skin, detail: 2, pos: [0, 0, 0], scale: [0.95, 1.05, 1] }),
+    sym("x", box(0.05, 0.035, 0.02, { mat: "eyeW", pos: [0.062, 0.03, 0.155] }), box(0.025, 0.03, 0.02, { mat: "eye", pos: [0.062, 0.03, 0.163] }),
+      box(0.065, 0.02, 0.03, { mat: "brow", pos: [0.064, 0.075, 0.155], rot: [0, 0, -8] }), sphere(0.035, { mat: skin, pos: [0.165, 0.0, 0] })),
+    box(0.04, 0.075, 0.05, { mat: skin, pos: [0, -0.02, 0.17] }),                                  // nose
+    box(0.07, 0.015, 0.02, { mat: "lip", pos: [0, -0.085, 0.158] }),
+    box(0.26, beardLen, 0.12, { mat: beard, pos: [0, -0.12 - beardLen / 2 + 0.07, 0.09], bevel: 0.03 }),   // beard
+    box(0.12, 0.03, 0.03, { mat: beard, pos: [0, -0.06, 0.16] }),                                  // moustache
+  ]
+}
+function headgear(kind) {
+  if (kind === "redcap") return [cyl(0.15, 0.2, { mat: "red", sides: 10, top: 0.12, pos: [0, 0.08, -0.01] }), torus(0.155, 0.045, { mat: "black", pos: [0, 0.1, -0.01] })]
+  if (kind === "white") return [sphere(0.2, { mat: "wrap", detail: 1, pos: [0, 0.1, -0.02], scale: [1, 0.75, 1] }), box(0.13, 0.38, 0.05, { mat: "wrap", pos: [0, -0.3, -0.17] })]
+  if (kind === "black") return [sphere(0.2, { mat: "black", detail: 1, pos: [0, 0.1, -0.02], scale: [1, 0.75, 1] }), box(0.13, 0.38, 0.05, { mat: "black", pos: [0, -0.3, -0.17] })]
+  if (kind === "helmet") return [sphere(0.185, { mat: "iron", detail: 1, pos: [0, 0.08, -0.01], scale: [1, 0.85, 1] }), cone(0.04, 0.14, { mat: "iron", sides: 5, pos: [0, 0.22, -0.01] }),
+    torus(0.18, 0.035, { mat: "black", pos: [0, 0.04, -0.01] }), box(0.34, 0.22, 0.04, { mat: "ironD", pos: [0, -0.12, -0.17] })]
+  return []
+}
+function banner(x, y0, h, z = 0.15) {
+  return [cyl(0.03, h, { mat: "woodD", sides: 6, pos: [x, y0, z] }), sphere(0.06, { mat: "gold", pos: [x, y0 + h + 0.05, z] }),
+    part("flag", { pivot: [x, y0 + h - 0.1, z] }, box(1.05, 0.72, 0.03, { mat: "flag", pos: [x + 0.54, y0 + h - 0.48, z] }),
+      box(0.8, 0.05, 0.04, { mat: "flagW", pos: [x + 0.54, y0 + h - 0.3, z] }), box(0.55, 0.05, 0.04, { mat: "flagW", pos: [x + 0.54, y0 + h - 0.42, z] }))]
+}
+function heroRider({ y = 1.5, z = 0, head, skin = "skin", beard = "black", beardLen = 0.14, torso = "iron", cloak = "team", weapon = "sword" }) {
+  return tf({ pos: [0, y, z] },
+    box(0.46, 0.52, 0.28, { mat: torso, pos: [0, 0.1, 0], bevel: 0.04 }), box(0.48, 0.08, 0.3, { mat: "gold", pos: [0, 0.14, 0] }),
+    box(0.56, 0.75, 0.05, { mat: cloak, pos: [0, -0.15, -0.17], rot: [-12, 0, 0] }),                  // cloak
+    box(0.12, 0.18, 0.12, { mat: skin, pos: [0, 0.6, 0] }),
+    part("head", { pivot: [0, 0.82, 0] }, tf({ pos: [0, 0.82, 0] }, face({ skin, beard, beardLen }), headgear(head))),
+    sym("x", box(0.12, 0.55, 0.14, { mat: "leatherD", pos: [0.26, -0.45, 0.05], rot: [-20, 0, 0] })),
+    box(0.11, 0.42, 0.13, { mat: torso, pos: [-0.3, 0.12, 0.08], rot: [-35, 0, 0] }), sphere(0.06, { mat: skin, pos: [-0.32, 0.0, 0.22] }),   // left arm holds the rāya
+    banner(-0.32, -0.9, 3.3, 0.22),
+    part("armR", { pivot: [0.29, 0.56, 0] }, box(0.11, 0.5, 0.13, { mat: torso, pos: [0.29, 0.06, 0] }), sphere(0.06, { mat: skin, pos: [0.29, 0.03, 0] }),
+      weapon === "lance" ? [cyl(0.025, 2.8, { mat: "wood", sides: 5, pos: [0.29, -0.5, 0.1], rot: [15, 0, 0] }), cone(0.05, 0.25, { mat: "iron", sides: 4, pos: [0.29, 2.2, 0.8], rot: [15, 0, 0] })] :
+      [box(0.07, 0.8, 0.02, { mat: "iron", pos: [0.29, 0.05, 0.15], rot: [70, 0, 0] }), box(0.2, 0.04, 0.05, { mat: "gold", pos: [0.29, 0.02, 0.12] })]))
+}
+model("khalid", { smooth: 40 }, ...quad("horseB", "horseBD", { len: 1.75, h: 1.0, girth: 0.64 }),
+  heroRider({ y: 1.55, head: "redcap", torso: "iron", cloak: "redD", beardLen: 0.16 }))
+model("abu_ubayda", { smooth: 40 }, ...quad("horseG", "horseGD", { len: 1.7, h: 0.98, girth: 0.6 }),
+  heroRider({ y: 1.53, head: "white", skin: "skinL", torso: "cloth", cloak: "team", beard: "brow", beardLen: 0.1 }))
+model("qaqa", { smooth: 40 }, ...quad("horse", "horseD", { len: 1.75, h: 1.0, girth: 0.64 }),
+  heroRider({ y: 1.55, head: "helmet", torso: "iron", cloak: "black", weapon: "lance", beardLen: 0.18 }))
+// Saʿd ibn Abī Waqqāṣ: on foot, the famous archer of the Companions
+model("sad", { smooth: 40 },
+  part("legL", { pivot: [-0.1, 0.8, 0] }, box(0.14, 0.8, 0.16, { mat: "leatherD", pos: [-0.1, 0, 0], bevel: 0.02 })),
+  part("legR", { pivot: [0.1, 0.8, 0] }, box(0.14, 0.8, 0.16, { mat: "leatherD", pos: [0.1, 0, 0], bevel: 0.02 })),
+  cyl(0.27, 0.48, { mat: "clothD", sides: 8, top: 0.23, pos: [0, 0.6, 0] }),
+  box(0.48, 0.52, 0.28, { mat: "leather", pos: [0, 0.98, 0], bevel: 0.04 }), box(0.5, 0.08, 0.3, { mat: "gold", pos: [0, 1.02, 0] }),
+  box(0.58, 0.95, 0.05, { mat: "team", pos: [0, 0.6, -0.17], rot: [-6, 0, 0] }),
+  box(0.12, 0.18, 0.12, { mat: "skinD", pos: [0, 1.44, 0] }),
+  part("head", { pivot: [0, 1.68, 0] }, tf({ pos: [0, 1.68, 0] }, face({ skin: "skinD", beardLen: 0.16 }), headgear("black"))),
+  part("armL", { pivot: [-0.3, 1.42, 0] }, box(0.11, 0.56, 0.13, { mat: "leather", pos: [-0.3, 0.88, 0] }), sphere(0.06, { mat: "skinD", pos: [-0.3, 0.86, 0] }),
+    tube([-0.31, 1.55, 0.12, -0.31, 1.0, 0.3, -0.31, 0.45, 0.12], 0.022, { mat: "wood" }), tube([-0.31, 1.55, 0.12, -0.31, 0.45, 0.12], 0.006, { mat: "cloth" })),
+  part("armR", { pivot: [0.3, 1.42, 0] }, box(0.11, 0.56, 0.13, { mat: "leather", pos: [0.3, 0.88, 0] }), sphere(0.06, { mat: "skinD", pos: [0.3, 0.86, 0] })),
+  cyl(0.09, 0.55, { mat: "leatherD", sides: 6, pos: [0.18, 0.95, -0.2], rot: [0, 0, -20] }),        // quiver
+  banner(0.0, 0.7, 3.0, -0.26))                                                                     // rāya strapped to his back
 
 // ---------- buildings (mud brick and palm wood, after Arabian and Iraqi building) ----------
 const crenel = (w, d, y, mat) => [-1, 1].flatMap((s) => [...Array(Math.floor(w / 0.8))].map((_, i) => box(0.35, 0.3, 0.3, { mat, pos: [-w / 2 + 0.4 + i * 0.8, y, s * (d / 2 - 0.15)] })))
@@ -185,6 +246,6 @@ model("gold_mine",
 model("rock_a", rock(0.9, { mat: "rock", seed: 9, squash: 0.7 }))
 model("dune_grass", [0, 1, 2, 3].map((i) => cone(0.05, 0.5, { mat: "leafD", sides: 3, pos: [i * 0.1 - 0.15, 0, (i % 2) * 0.1], rot: [0, 0, (i - 1.5) * 12] })))
 
-pack("rts", ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya",
+pack("rts", ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya", "khalid", "abu_ubayda", "qaqa", "sad",
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
   "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"])

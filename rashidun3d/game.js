@@ -1,0 +1,890 @@
+// Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS } from "./data.js";
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const store = { get: (k) => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
+const RES_NAME = { f: "food", w: "wood", g: "gold" };
+const costStr = (c) => Object.entries(c || {}).map(([k, v]) => `${v} ${RES_NAME[k]}`).join(", ");
+
+// ------------------------------------------------------------------ renderer and scene
+const canvas = $("#view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#e9c995");
+scene.fog = new THREE.Fog("#e9c995", 120, 260);
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 600);
+const hemi = new THREE.HemisphereLight("#fff4dc", "#b08a58", 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#fff0d0", 2.3);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
+sun.shadow.bias = -0.0006;
+scene.add(sun, sun.target);
+
+const MAP = 220, HALF = MAP / 2;
+const cam = { x: 0, z: 0, dist: 70, yaw: 0 };
+function placeCamera() {
+  const d = cam.dist;
+  camera.position.set(cam.x + Math.sin(cam.yaw) * d * 0.62, d * 0.95, cam.z + Math.cos(cam.yaw) * d * 0.62);
+  camera.lookAt(cam.x, 0, cam.z);
+  sun.position.set(cam.x - 40, 90, cam.z + 30); sun.target.position.set(cam.x, 0, cam.z);
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  overlay.width = w * devicePixelRatio; overlay.height = h * devicePixelRatio;
+}
+
+// ground: sand with soft colour variation, plus a strip of river for some maps
+function makeGround(river) {
+  const geo = new THREE.PlaneGeometry(MAP + 80, MAP + 80, 120, 120); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, col = [];
+  const c1 = new THREE.Color("#e3c58e"), c2 = new THREE.Color("#cfa96c"), c3 = new THREE.Color("#b9955e"), tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const n = Math.sin(x * 0.07) * Math.cos(z * 0.05) * 0.5 + Math.sin(x * 0.21 + z * 0.13) * 0.25 + 0.5;
+    tmp.copy(c1).lerp(c2, clamp(n, 0, 1)); if (Math.sin(x * 0.5 + z * 0.3) > 0.97) tmp.lerp(c3, 0.5);
+    const edge = Math.max(Math.abs(x), Math.abs(z)) - HALF;
+    if (edge > 0) { pos.setY(i, Math.min(12, edge * 0.35) * (0.6 + 0.4 * Math.sin(x * 0.2 + z * 0.1))); tmp.lerp(c3, 0.4) }
+    col.push(tmp.r, tmp.g, tmp.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  m.receiveShadow = true; scene.add(m);
+  if (river) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(14, MAP + 80, 1, 40), new THREE.MeshLambertMaterial({ color: "#4f86a8", transparent: true, opacity: 0.9 }));
+    w.rotateX(-Math.PI / 2); w.position.set(river, 0.05, 0); scene.add(w);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(22, MAP + 80), new THREE.MeshLambertMaterial({ color: "#8aa860" }));
+    bank.rotateX(-Math.PI / 2); bank.position.set(river, 0.02, 0); scene.add(bank);
+  }
+  return m;
+}
+
+// ------------------------------------------------------------------ models
+const MODELS = {};
+const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya",
+  "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
+  "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"];
+const TEAM_MAT = {};
+async function loadModels(progress) {
+  const loader = new GLTFLoader(); let done = 0;
+  await Promise.all(MODEL_NAMES.map(async (n) => {
+    const g = await loader.loadAsync(`assets/models/${n}.glb`);
+    MODELS[n] = g.scene; progress(++done / MODEL_NAMES.length);
+  }));
+  for (const t in TEAMS) TEAM_MAT[t] = new THREE.MeshStandardMaterial({ color: TEAMS[t].color, roughness: 0.8, name: "team" });
+}
+function makeMesh(name, team, shadow = true) {
+  const o = MODELS[name].clone(true); const parts = {};
+  o.traverse((c) => {
+    if (c.isMesh) { c.castShadow = shadow; c.receiveShadow = true; if (team && c.material.name === "team") c.material = TEAM_MAT[team] }
+    const k = c.name.split(".").pop(); if (["legL", "legR", "armL", "armR", "legsA", "flag"].includes(k)) parts[k] = c;
+  });
+  for (const k in parts) parts[k].userData.rest = parts[k].rotation.clone();
+  o.userData.parts = parts; return o;
+}
+
+// ------------------------------------------------------------------ pathfinding grid
+const CELL = 2, N = MAP / CELL;
+const REACH = 2.3; // how close a worker must stand to a tree, mine or building (blocked cells round up to the grid)
+let blocked = new Uint8Array(N * N);
+const cx = (x) => clamp(Math.floor((x + HALF) / CELL), 0, N - 1), cz = cx;
+const wx = (i) => i * CELL - HALF + CELL / 2;
+function markRect(x, z, size, v) {
+  const h = size / 2 - 0.2;
+  for (let i = cx(x - h); i <= cx(x + h); i++) for (let j = cz(z - h); j <= cz(z + h); j++) blocked[j * N + i] = v;
+}
+function freeNear(i, j) {
+  if (!blocked[j * N + i]) return [i, j];
+  for (let r = 1; r < 12; r++) for (let a = -r; a <= r; a++) for (const [di, dj] of [[a, -r], [a, r], [-r, a], [r, a]]) {
+    const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < N && jj < N && !blocked[jj * N + ii]) return [ii, jj];
+  }
+  return [i, j];
+}
+function lineFree(x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0), steps = Math.ceil(d / (CELL * 0.5));
+  for (let s = 1; s < steps; s++) { const t = s / steps; if (blocked[cz(z0 + (z1 - z0) * t) * N + cx(x0 + (x1 - x0) * t)]) return false }
+  return true;
+}
+function findPath(x0, z0, x1, z1) {
+  if (lineFree(x0, z0, x1, z1)) return [[x1, z1]];
+  const [si, sj] = freeNear(cx(x0), cz(z0)), [gi, gj] = freeNear(cx(x1), cz(z1));
+  const start = sj * N + si, goal = gj * N + gi;
+  const g = new Float32Array(N * N).fill(1e9), came = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
+  const heap = [[0, start]]; g[start] = 0; let iter = 0;
+  const h = (k) => { const dx = Math.abs(k % N - gi), dy = Math.abs((k / N | 0) - gj); return dx + dy - 0.59 * Math.min(dx, dy) };
+  const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p } heap[i] = it };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < (m === i ? last[0] : heap[m][0])) m = l; if (r < heap.length && heap[r][0] < (m === i ? last[0] : heap[m][0])) m = r; if (m === i) break; heap[i] = heap[m]; i = m } heap[i] = last } return top };
+  while (heap.length && iter++ < 6000) {
+    const [, k] = pop(); if (closed[k]) continue; closed[k] = 1; if (k === goal) break;
+    const i = k % N, j = k / N | 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue; const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const kk = jj * N + ii;
+      if (blocked[kk] || closed[kk]) continue;
+      if (di && dj && (blocked[j * N + ii] || blocked[jj * N + i])) continue;
+      const ng = g[k] + (di && dj ? 1.414 : 1);
+      if (ng < g[kk]) { g[kk] = ng; came[kk] = k; push([ng + h(kk), kk]) }
+    }
+  }
+  if (came[goal] < 0 && goal !== start) return [[x1, z1]];
+  const cells = []; for (let k = goal; k !== start && k >= 0; k = came[k]) cells.push(k);
+  cells.reverse();
+  // string-pull: keep only the cells we cannot see past
+  const pts = cells.map((k) => [wx(k % N), wx(k / N | 0)]); pts[pts.length - 1] = [x1, z1];
+  const out = []; let ax = x0, az = z0, i = 0;
+  while (i < pts.length) { let j = pts.length - 1; while (j > i && !lineFree(ax, az, pts[j][0], pts[j][1])) j--; out.push(pts[j]); [ax, az] = pts[j]; i = j + 1 }
+  return out;
+}
+
+// ------------------------------------------------------------------ game state
+let G = null;           // the running game
+let nextId = 1;
+const ents = [];        // every unit, building and resource
+const byId = new Map();
+const projectiles = [];
+
+function newGameState(mission) {
+  for (const e of ents) scene.remove(e.mesh);
+  ents.length = 0; byId.clear(); projectiles.length = 0; blocked = new Uint8Array(N * N);
+  for (const o of [...scene.children]) if (o.userData.decor) scene.remove(o);
+  G = { m: mission, res: { ...mission.start }, time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave, wave: 0 }, research: {}, researching: null,
+    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 } };
+}
+
+function addEnt(e) { e.id = nextId++; ents.push(e); byId.set(e.id, e); scene.add(e.mesh); return e }
+function spawnUnit(type, team, x, z) {
+  const d = UNITS[type], mesh = makeMesh(d.model, team);
+  const s = (d.scale || 1) * 1.3; mesh.scale.setScalar(s);
+  mesh.position.set(x, 0, z); mesh.rotation.y = team === "player" ? Math.PI : 0;
+  const ring = selRing(d.kind === "ele" ? 2.2 : d.kind === "cav" ? 1.4 : 0.8); mesh.add(ring);
+  return addEnt({ cat: "unit", type, team, d, mesh, ring, hp: d.hp, x, z, vx: 0, vz: 0, r: d.kind === "ele" ? 1.8 : d.kind === "cav" ? 1.1 : 0.55,
+    order: null, cool: rand(0, 1), carry: 0, carryRes: null, anim: 0, atkAnim: 0, path: null, repath: 0, scan: rand(0, 0.5) });
+}
+function spawnBuilding(type, team, x, z, built = true) {
+  const d = BUILDINGS[type], mesh = makeMesh(d.model, team);
+  mesh.position.set(x, 0, z); if (team !== "player") mesh.rotation.y = Math.PI;
+  const ring = selRing(d.size * 0.72); mesh.add(ring);
+  markRect(x, z, d.size, 1);
+  const e = addEnt({ cat: "building", type, team, d, mesh, ring, hp: built ? d.hp : d.hp * 0.1, x, z, r: d.size / 2, built: built ? 1 : 0, queue: [], prog: 0, rally: null });
+  if (!built) mesh.scale.set(1, 0.15, 1);
+  return e;
+}
+function spawnResource(type, x, z) {
+  const d = RESOURCES[type], mesh = makeMesh(d.models[Math.floor(Math.random() * d.models.length)], null);
+  mesh.position.set(x, 0, z); mesh.rotation.y = rand(0, 6.28); mesh.scale.setScalar(rand(0.85, 1.15));
+  const ring = selRing(d.size * 0.8); mesh.add(ring);
+  markRect(x, z, d.size * 0.8, 1);
+  return addEnt({ cat: "res", type, team: null, d, mesh, ring, amount: d.amount, x, z, r: d.size / 2 });
+}
+function decor(name, x, z, s = 1) { const m = makeMesh(name, null, name !== "dune_grass"); m.position.set(x, 0, z); m.rotation.y = rand(0, 6.28); m.scale.setScalar(s); m.userData.decor = true; scene.add(m) }
+const ringGeo = new THREE.RingGeometry(0.85, 1, 40); ringGeo.rotateX(-Math.PI / 2);
+const ringMat = new THREE.MeshBasicMaterial({ color: "#fff6c0", transparent: true, opacity: 0.9, depthWrite: false });
+function selRing(r) { const m = new THREE.Mesh(ringGeo, ringMat); m.scale.setScalar(r); m.position.y = 0.08; m.visible = false; m.userData.noPick = true; return m }
+
+function removeEnt(e) {
+  e.dead = true;
+  const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); byId.delete(e.id);
+  if (e.cat !== "unit") markRect(e.x, e.z, e.cat === "res" ? e.d.size * 0.8 : e.d.size, 0);
+  G.sel = G.sel.filter((s) => s !== e);
+  // sink into the ground, then disappear
+  const m = e.mesh; m.userData.decor = true; let t = 0;
+  dying.push((dt) => { t += dt; if (e.cat === "unit") { m.rotation.z = Math.min(1.4, t * 3) * (e.id % 2 ? 1 : -1) } m.position.y -= dt * (t > 1 ? 1.5 : 0.2); if (t > 2.5) { scene.remove(m); return true } });
+}
+const dying = [];
+
+// ------------------------------------------------------------------ helpers
+const own = (t) => ents.filter((e) => e.team === t);
+function popUsed(t) { return ents.reduce((s, e) => s + (e.team === t && e.cat === "unit" ? e.d.pop : 0), 0) + ents.filter((e) => e.team === t && e.cat === "building").reduce((s, b) => s + b.queue.reduce((a, q) => a + (UNITS[q] ? UNITS[q].pop : 0), 0), 0) }
+function popCap(t) { return Math.min(150, ents.reduce((s, e) => s + (e.team === t && e.cat === "building" && e.built >= 1 ? (e.d.pop || 0) : 0), 0)) }
+function canPay(c) { return Object.entries(c || {}).every(([k, v]) => G.res[k] >= v) }
+function pay(c) { for (const [k, v] of Object.entries(c || {})) G.res[k] -= v }
+function refund(c) { for (const [k, v] of Object.entries(c || {})) G.res[k] += v }
+function edgeDist(a, b) {
+  if (b.cat === "unit") return Math.hypot(a.x - b.x, a.z - b.z) - b.r;
+  const h = b.cat === "res" ? b.r * 0.8 : b.d.size / 2;
+  const dx = Math.max(Math.abs(a.x - b.x) - h, 0), dz = Math.max(Math.abs(a.z - b.z) - h, 0); return Math.hypot(dx, dz);
+}
+function enemyOf(a, b) { return a.team && b.team && a.team !== b.team }
+function nearestEnemy(u, radius, unitsOnly) {
+  // soldiers come first; buildings only when no soldier is near
+  let best = null, bd = 1e9;
+  for (const e of ents) {
+    if (e.cat === "res" || e.dead || !enemyOf(u, e) || (unitsOnly && e.cat !== "unit")) continue;
+    const d = edgeDist(u, e); if (d > radius) continue;
+    const score = d + (e.cat === "building" ? 12 : e.type === "worker" ? 3 : 0);
+    if (score < bd) { bd = score; best = e }
+  }
+  return best;
+}
+function aura(u) {
+  if (u.team !== "player") return 1;
+  for (const e of ents) if (e.type === "raya" && Math.hypot(e.x - u.x, e.z - u.z) < UNITS.raya.aura) return 1.25;
+  return 1;
+}
+function armourOf(u) { return u.d.armor + (u.team === "player" && G.research.armour && u.type !== "worker" ? 2 : 0) }
+function damage(att, tgt, amount) {
+  if (tgt.dead) return;
+  let mult = 1; const b = att.d.bonus || {};
+  if (tgt.cat === "unit") { if (b[tgt.d.kind]) mult *= b[tgt.d.kind]; if (b.ranged && tgt.d.ranged) mult *= b.ranged }
+  if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
+  const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
+  tgt.hp -= dmg; tgt.hitT = 0.25;
+  if (tgt.team === "player" || att.team === "player") G.combatT = 6;
+  if (tgt.cat === "unit" && tgt.d.atk > 0 && att.cat === "unit" && att.id && tgt.type !== "worker") {
+    const o = tgt.order, tt = o && o.type === "attack" && byId.get(o.target);
+    if (!o || o.type === "amove" || (tt && tt.cat === "building")) tgt.order = { type: "attack", target: att.id, auto: true, then: o || null };
+  }
+  if (tgt.hp <= 0) kill(tgt, att);
+}
+function kill(e, by) {
+  if (e.dead) return;
+  if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
+  if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
+  if (e.type === "raya") msg("A banner has fallen. Its troops lose heart.", "bad");
+  removeEnt(e); sfx(e.cat === "building" ? "build" : "tap");
+  checkEnd();
+}
+
+// ------------------------------------------------------------------ orders
+function orderMove(units, x, z, attackMove) {
+  const n = units.length, cols = Math.ceil(Math.sqrt(n)); let i = 0;
+  for (const u of units) {
+    const ox = ((i % cols) - (cols - 1) / 2) * 1.8, oz = (Math.floor(i / cols) - (cols - 1) / 2) * 1.8; i++;
+    u.order = { type: attackMove ? "amove" : "move", x: x + (n > 1 ? ox : 0), z: z + (n > 1 ? oz : 0) }; u.path = null;
+  }
+}
+function command(units, x, z, target) {
+  if (!units.length) return;
+  const workers = units.filter((u) => u.type === "worker");
+  if (target && target.cat === "res" && workers.length) { for (const w of workers) { w.order = { type: "gather", target: target.id, res: target.d.res }; w.path = null } orderMove(units.filter((u) => u.type !== "worker"), x, z); sfx("tap"); return }
+  if (target && target.cat === "building" && target.team === "player") {
+    if (target.built < 1 || target.hp < target.d.hp) { for (const w of workers) { w.order = { type: "build", target: target.id }; w.path = null } }
+    if (target.d.food) for (const w of workers) { w.order = { type: "gather", target: target.id, res: "f" }; w.path = null }
+    if (target.d.drop) for (const w of workers) if (w.carry) { w.order = { type: "gather", target: w.lastRes || null, res: w.carryRes, returning: true }; w.path = null }
+    orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("tap"); return;
+  }
+  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("march"); return }
+  orderMove(units, x, z); sfx("march");
+}
+
+// ------------------------------------------------------------------ simulation
+function steer(u, tx, tz, dt, stop) {
+  const d = Math.hypot(tx - u.x, tz - u.z);
+  if (d <= stop) return true;
+  u.repath -= dt;
+  if (!u.path || u.repath <= 0 || Math.hypot(u.goalX - tx, u.goalZ - tz) > 3) { u.path = findPath(u.x, u.z, tx, tz); u.goalX = tx; u.goalZ = tz; u.repath = 1.5 + Math.random() }
+  let wp = u.path[0]; while (wp && u.path.length > 1 && Math.hypot(wp[0] - u.x, wp[1] - u.z) < 1.0) { u.path.shift(); wp = u.path[0] }
+  if (!wp) wp = [tx, tz];
+  const dx = wp[0] - u.x, dz = wp[1] - u.z, l = Math.hypot(dx, dz) || 1;
+  const sp = u.d.speed * (u.slow || 1);
+  u.vx = dx / l * sp; u.vz = dz / l * sp;
+  u.x += u.vx * dt; u.z += u.vz * dt; u.moving = true;
+  return false;
+}
+
+function updateUnit(u, dt) {
+  u.moving = false; u.cool -= dt; if (u.hitT) u.hitT -= dt;
+  const o = u.order;
+  // healing near a mosque or a banner
+  if (u.team === "player" && u.hp < u.d.hp) {
+    for (const b of ents) if (b.team === "player" && ((b.type === "mosque" && b.built >= 1 && Math.hypot(b.x - u.x, b.z - u.z) < 14) || (b.type === "raya" && Math.hypot(b.x - u.x, b.z - u.z) < UNITS.raya.aura))) { u.hp = Math.min(u.d.hp, u.hp + dt * (b.type === "mosque" ? 2.5 : 0.8)); break }
+  }
+  if (!o) {
+    // idle: soldiers look for enemies nearby
+    u.scan -= dt;
+    if (u.d.atk > 0 && u.type !== "worker" && u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 17 : 12); if (e) u.order = { type: "attack", target: e.id, auto: true, homeX: u.x, homeZ: u.z } }
+    return;
+  }
+  if (o.type === "move") { if (steer(u, o.x, o.z, dt, 0.6)) u.order = null; return }
+  if (o.type === "amove") {
+    u.scan -= dt;
+    if (u.scan <= 0) { u.scan = 0.4; const e = nearestEnemy(u, u.d.ranged ? 17 : 13); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } }
+    if (steer(u, o.x, o.z, dt, 1.5)) u.order = null; return;
+  }
+  if (o.type === "attack") {
+    const t = byId.get(o.target);
+    if (!t || t.dead) { u.order = o.then || null; if (!u.order && o.auto && u.team === "player") { const e = nearestEnemy(u, 12); if (e) u.order = { type: "attack", target: e.id, auto: true } } return }
+    if (o.auto && u.team === "player" && o.homeX !== undefined && Math.hypot(u.x - o.homeX, u.z - o.homeZ) > 25) { u.order = { type: "move", x: o.homeX, z: o.homeZ }; return }
+    // while besieging a building, turn on any soldier who comes close
+    if (t.cat === "building") { u.scan -= dt; if (u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 14 : 9, true); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } } }
+    const d = edgeDist(u, t);
+    if (d > u.d.range + u.r * 0.5 + (t.cat !== "unit" ? REACH - 1 : 0)) { steer(u, t.x, t.z, dt, 0); return }
+    u.face = Math.atan2(t.x - u.x, t.z - u.z);
+    if (u.cool <= 0) {
+      u.cool = u.d.cd; u.atkAnim = 0.35;
+      if (u.d.ranged) shoot(u, t);
+      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (Math.random() < 0.3) sfxNear("battle", u) }
+    }
+    return;
+  }
+  if (o.type === "build") {
+    const b = byId.get(o.target);
+    if (!b || b.dead || (b.built >= 1 && b.hp >= b.d.hp)) { u.order = null; if (b && b.d.food) u.order = { type: "gather", target: b.id, res: "f" }; else if (b) autoGather(u); return }
+    if (edgeDist(u, b) > REACH) { steer(u, b.x, b.z, dt, 0); return }
+    u.face = Math.atan2(b.x - u.x, b.z - u.z); u.atkAnim = (u.atkAnim > 0 ? u.atkAnim : 0.5);
+    if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.d.time * 1.4); b.hp = Math.min(b.d.hp, b.hp + b.d.hp * 0.9 * dt / b.d.time * 1.4); b.mesh.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1) { msg(`${b.d.name} completed.`); sfx("build") } }
+    else b.hp = Math.min(b.d.hp, b.hp + dt * 15);
+    return;
+  }
+  if (o.type === "gather") {
+    const cap = 10;
+    if (u.carry >= cap || o.returning) {
+      const drop = nearestOwn(u, (b) => b.d.drop && b.built >= 1);
+      if (!drop) { u.order = null; return }
+      if (edgeDist(u, drop) > REACH) { steer(u, drop.x, drop.z, dt, 0); return }
+      G.res[u.carryRes] = (G.res[u.carryRes] || 0) + u.carry; if (u.team === "player" && u.carry) floatText(`+${Math.round(u.carry)}`, u);
+      u.carry = 0; o.returning = false; return;
+    }
+    let r = byId.get(o.target);
+    if (!r || r.dead) { r = nearestRes(u, o.res); if (!r) { u.order = null; return } o.target = r.id }
+    if (edgeDist(u, r) > REACH) { steer(u, r.x, r.z, dt, 0); return }
+    u.face = Math.atan2(r.x - u.x, r.z - u.z); if (u.atkAnim <= 0) u.atkAnim = 0.5;
+    if (u.carryRes !== o.res) { u.carry = 0; u.carryRes = o.res }
+    const rate = (r.cat === "building" ? 0.75 : r.d.rate) * (G.research.diwan ? 1.2 : 1) * 1.1;
+    u.carry += rate * dt; u.lastRes = r.id;
+    if (r.cat === "res") { r.amount -= rate * dt; if (r.amount <= 0) { removeEnt(r); u.order.target = null } }
+  }
+}
+function nearestOwn(u, f) { let best = null, bd = 1e9; for (const e of ents) if (e.team === u.team && e.cat === "building" && f(e)) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; best = e } } return best }
+function nearestRes(u, res, radius = 40) { let best = null, bd = radius; for (const e of ents) if ((e.cat === "res" && e.d.res === res) || (res === "f" && e.cat === "building" && e.d.food && e.team === u.team && e.built >= 1)) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; best = e } } return best }
+function autoGather(u) { const r = nearestRes(u, "w", 30) || nearestRes(u, "f", 30); if (r) u.order = { type: "gather", target: r.id, res: r.cat === "res" ? r.d.res : "f" } }
+
+const arrowGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4); arrowGeo.rotateX(Math.PI / 2);
+const arrowMat = new THREE.MeshBasicMaterial({ color: "#3a2a1a" });
+function shoot(u, t) {
+  const m = new THREE.Mesh(arrowGeo, arrowMat); m.userData.decor = true; scene.add(m);
+  const d = Math.hypot(t.x - u.x, t.z - u.z);
+  projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12 });
+  if (Math.random() < 0.3) sfxNear("tap", u);
+}
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i]; p.t += dt; const k = Math.min(1, p.t / p.dur);
+    if (!p.to.dead) { p.x1 = p.to.x; p.z1 = p.to.z }
+    const x = p.x0 + (p.x1 - p.x0) * k, z = p.z0 + (p.z1 - p.z0) * k, y = 1.5 + Math.sin(k * Math.PI) * p.h;
+    p.m.position.set(x, y, z); p.m.lookAt(p.x1, 1.2 + Math.sin(Math.min(1, k + 0.05) * Math.PI) * p.h - (k > 0.5 ? 1 : 0), p.z1);
+    if (k >= 1) { scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: UNITS.archer, team: "player", cat: "unit", x: p.x0, z: p.z0 }, p.to, UNITS.archer.atk) }
+  }
+}
+
+function separate() {
+  const us = ents.filter((e) => e.cat === "unit");
+  for (let i = 0; i < us.length; i++) {
+    const a = us[i];
+    for (let j = i + 1; j < us.length; j++) {
+      const b = us[j], dx = b.x - a.x, dz = b.z - a.z, min = a.r + b.r, d2 = dx * dx + dz * dz;
+      if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2), push = (min - d) * 0.5, nx = dx / d, nz = dz / d; const wa = a.moving ? 0.35 : 0.65, wb = b.moving ? 0.35 : 0.65; a.x -= nx * push * wa; a.z -= nz * push * wa; b.x += nx * push * wb; b.z += nz * push * wb }
+    }
+    // stay out of buildings and off the map edge
+    if (blocked[cz(a.z) * N + cx(a.x)]) { const [i2, j2] = freeNear(cx(a.x), cz(a.z)); a.x += (wx(i2) - a.x) * 0.2; a.z += (wx(j2) - a.z) * 0.2 }
+    a.x = clamp(a.x, -HALF + 1, HALF - 1); a.z = clamp(a.z, -HALF + 1, HALF - 1);
+  }
+}
+
+function animate(e, dt) {
+  const m = e.mesh, p = m.userData.parts;
+  m.position.x = e.x; m.position.z = e.z;
+  if (e.cat !== "unit") { if (p.flag) p.flag.rotation.y = Math.sin(G.time * 2 + e.id) * 0.25; return }
+  const target = e.moving ? Math.atan2(e.vx, e.vz) : e.face;
+  if (target !== undefined) { let d = target - m.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; m.rotation.y += d * Math.min(1, dt * 10) }
+  e.anim += dt * (e.moving ? e.d.speed * 1.6 : 0);
+  const sw = e.moving ? Math.sin(e.anim) : 0;
+  if (p.legL) { p.legL.rotation.x = p.legL.userData.rest.x + sw * 0.6; p.legR.rotation.x = p.legR.userData.rest.x - sw * 0.6 }
+  if (p.legsA) p.legsA.rotation.x = p.legsA.userData.rest.x + sw * 0.12;
+  if (p.armL) p.armL.rotation.x = p.armL.userData.rest.x - sw * 0.4;
+  if (e.atkAnim > 0) e.atkAnim -= dt;
+  if (p.armR) { const a = e.atkAnim > 0 ? Math.sin((1 - e.atkAnim / 0.35) * Math.PI) * -1.6 : sw * 0.4; p.armR.rotation.x = p.armR.userData.rest.x + a }
+  if (p.flag) p.flag.rotation.y = Math.sin(G.time * 2.5 + e.id) * 0.3;
+  m.position.y = e.moving ? Math.abs(Math.sin(e.anim)) * (e.d.kind === "cav" ? 0.12 : 0.05) : 0;
+}
+
+function updateBuilding(b, dt) {
+  if (b.hitT) b.hitT -= dt;
+  if (b.built < 1 || !b.queue.length) return;
+  const item = b.queue[0], isRes = !!RESEARCH[item];
+  const time = isRes ? RESEARCH[item].time : (UNITS[item].time || 12 + UNITS[item].pop * 4);
+  if (!isRes && b.team === "player" && popUsed("player") - UNITS[item].pop >= popCap("player") && b.prog === 0) return;
+  b.prog += dt / time;
+  if (b.prog >= 1) {
+    b.prog = 0; b.queue.shift();
+    if (isRes) { G.research[item] = true; msg(`${RESEARCH[item].name} established.`); sfx("build"); return }
+    const a = Math.random() * 6.28, sx = b.x + Math.sin(b.mesh.rotation.y) * (b.r + 1.5) + Math.cos(a), sz = b.z + Math.cos(b.mesh.rotation.y) * (b.r + 1.5) + Math.sin(a);
+    const u = spawnUnit(item, b.team, sx, sz);
+    if (b.rally) { const t = b.rally.target && byId.get(b.rally.target); if (t && u.type === "worker") command([u], t.x, t.z, t); else orderMove([u], b.rally.x, b.rally.z) }
+    else if (u.type === "worker" && b.team === "player") autoGather(u);
+    if (b.team === "player") sfx("tap");
+  }
+}
+
+// ------------------------------------------------------------------ enemy commander
+function enemyHQ() { return ents.find((e) => e.team === G.m.enemy && e.d.enemyHQ) }
+function updateAI(dt) {
+  const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
+  ai.pts = Math.min(400, ai.pts + dt * cfg.income * (1 + G.time / 900));
+  const pick = cfg.units[Math.floor(Math.random() * cfg.units.length)];
+  const enemyPop = popUsed(G.m.enemy);
+  if (ai.pts >= UNITS[pick].cost && enemyPop < 70 && hq.queue.length < 2) { ai.pts -= UNITS[pick].cost; hq.queue.push(pick) }
+  // waves
+  if (G.time >= ai.nextWave) {
+    ai.wave++; ai.nextWave = G.time + cfg.every;
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && (!u.order || u.order.auto));
+    const size = Math.min(home.length, 3 + ai.wave * cfg.grow);
+    const goal = nearestPlayerTarget(hq);
+    if (goal && size > 0) {
+      home.sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
+      orderMove(home.slice(0, size), goal.x, goal.z, true);
+      msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}!`, "bad"); sfx("march");
+    }
+  }
+  // the garrison answers attacks on its buildings
+  for (const b of own(G.m.enemy)) if (b.cat === "building" && b.hitT > 0) for (const u of own(G.m.enemy)) if (u.cat === "unit" && !u.order && Math.hypot(u.x - b.x, u.z - b.z) < 35) { const e = nearestEnemy(b, 25); if (e) u.order = { type: "attack", target: e.id, auto: true } }
+}
+function nearestPlayerTarget(from) {
+  let best = null, bd = 1e9;
+  for (const e of ents) if (e.team === "player" && e.type !== "raya") { const d = Math.hypot(e.x - from.x, e.z - from.z) + (e.cat === "building" ? -20 : 0); if (d < bd) { bd = d; best = e } }
+  return best;
+}
+
+function checkEnd() {
+  if (G.over) return;
+  if (!enemyHQ()) { G.over = true; setTimeout(() => endScreen(true), 1200); return }
+  const mine = own("player").filter((e) => e.type !== "raya");
+  if (!mine.some((e) => e.cat === "building") && !mine.some((e) => e.type === "worker") || !mine.length) { G.over = true; setTimeout(() => endScreen(false), 1200) }
+}
+
+// ------------------------------------------------------------------ map setup
+function setupMission(mission) {
+  newGameState(mission);
+  const river = mission.id === "yarmuk" ? 0 : mission.id === "qadisiyya" ? -96 : null;
+  scene.children.filter((o) => o.isMesh && !o.userData.keep && !ents.some((e) => e.mesh === o)).forEach((o) => scene.remove(o));
+  makeGround(river === 0 ? null : river);
+  const P = [-62, 58], E = [62, -60];
+  spawnBuilding("town_center", "player", P[0], P[1]);
+  // enough houses for the starting host, with room for five more
+  const startPop = mission.workers + Object.entries(mission.startArmy).reduce((s, [t, n]) => s + UNITS[t].pop * n, 0);
+  const spots = [[12, 4], [-11, -6], [12, 10], [-11, 0], [-11, 6], [0, 12]];
+  for (let i = 0; i < Math.max(2, Math.ceil((startPop + 5 - 10) / 5)) && i < spots.length; i++) spawnBuilding("house", "player", P[0] + spots[i][0], P[1] + spots[i][1]);
+  for (let i = 0; i < mission.workers; i++) spawnUnit("worker", "player", P[0] + 6 + (i % 3) * 1.6, P[1] - 7 - (i / 3 | 0) * 1.6);
+  let k = 0;
+  for (const [type, n] of Object.entries(mission.startArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, "player", P[0] + 14 + (k % 6) * 1.9, P[1] - 14 - Math.floor(k / 6) * 2.2);
+  mission.banners.forEach((b, i) => { const r = spawnUnit("raya", "player", P[0] + 18 + i * 5, P[1] - 10); r.label = b[0]; r.sub = b[1] });
+  // resources near the player
+  if (river === 0) addRiver(0);
+  const clump = (type, x, z, n, spread) => { for (let i = 0; i < n; i++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (!blocked[cz(pz) * N + cx(px)]) spawnResource(type, px, pz) } };
+  clump("palm", P[0] - 20, P[1] + 12, 9, 7); clump("tamarisk", P[0] + 6, P[1] + 24, 12, 9); clump("tamarisk", P[0] - 26, P[1] - 20, 8, 6);
+  spawnResource("gold_mine", P[0] + 24, P[1] + 12); spawnResource("gold_mine", P[0] - 8, P[1] - 30);
+  clump("palm", 0, 10, 8, 10); clump("tamarisk", 20, 40, 8, 8); clump("tamarisk", -30, -30, 8, 8); spawnResource("gold_mine", 0, -10);
+  // the enemy stronghold and its camp
+  const hq = spawnBuilding(mission.hq, mission.enemy, E[0], E[1]);
+  hq.mesh.rotation.y = Math.PI * 0.75;
+  for (const [dx, dz] of [[-14, 6], [6, 14], [-18, -8], [14, -14]]) spawnBuilding("tent", mission.enemy, E[0] + dx, E[1] + dz);
+  clump("palm", E[0] + 20, E[1] + 20, 6, 6); clump("tamarisk", E[0] - 25, E[1] + 25, 6, 6);
+  k = 0;
+  for (const [type, n] of Object.entries(mission.enemyArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, mission.enemy, E[0] - 14 + (k % 7) * 2.4, E[1] + 16 + Math.floor(k / 7) * 2.6);
+  // scenery
+  for (let i = 0; i < 70; i++) { const x = rand(-HALF, HALF), z = rand(-HALF, HALF); if (!blocked[cz(z) * N + cx(x)]) decor("dune_grass", x, z, rand(1, 2)) }
+  for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)]) { decor("rock_a", x, z, rand(0.8, 2)); markRect(x, z, 2, 1) } }
+  cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 78 : 58;
+}
+function addRiver(x0) {
+  // the Yarmūk: a river between the armies with two fords
+  const ang = 0.5, mat = new THREE.MeshLambertMaterial({ color: "#4f86a8" }), ford = new THREE.MeshLambertMaterial({ color: "#c9a874" });
+  const geo = new THREE.PlaneGeometry(8, MAP * 1.3); geo.rotateX(-Math.PI / 2);
+  const w = new THREE.Mesh(geo, mat); w.position.set(x0, 0.06, 0); w.rotation.y = ang; w.userData.decor = true; scene.add(w);
+  for (const fz of [30, -40]) { const g = new THREE.PlaneGeometry(10, 14); g.rotateX(-Math.PI / 2); const f = new THREE.Mesh(g, ford); f.position.set(x0 + fz * Math.tan(ang), 0.09, fz); f.rotation.y = ang; f.userData.decor = true; scene.add(f) }
+  for (let z = -HALF; z <= HALF; z += CELL / 2) {
+    if (Math.abs(z - 30) < 6 || Math.abs(z + 40) < 6) continue;
+    const xi = x0 + z * Math.tan(ang);
+    for (let dx = -4; dx <= 4; dx += 1) blocked[cz(z) * N + cx(xi + dx)] = 1;
+  }
+}
+
+// ------------------------------------------------------------------ input
+const overlay = $("#overlay"), oc = overlay.getContext("2d");
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitV = new THREE.Vector3();
+function groundAt(px, py) {
+  const r = canvas.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(groundPlane, hitV) ? hitV.clone() : null;
+}
+const scr = new THREE.Vector3();
+function toScreen(x, y, z) { scr.set(x, y, z).project(camera); const r = canvas.getBoundingClientRect(); return [(scr.x + 1) / 2 * r.width, (1 - scr.y) / 2 * r.height, scr.z] }
+function pickEnt(px, py) {
+  const g = groundAt(px, py); const r = canvas.getBoundingClientRect(); let best = null, bd = 1e9;
+  for (const e of ents) {
+    const h = e.cat === "unit" ? (e.d.kind === "ele" ? 3 : e.d.kind === "cav" ? 2.2 : 1.6) : e.cat === "res" ? 2 : 2.5;
+    const [sx, sy] = toScreen(e.x, h * 0.6, e.z);
+    const d = Math.hypot(sx - (px - r.left), sy - (py - r.top));
+    const lim = e.cat === "unit" ? 22 : 0;
+    if (e.cat === "unit" && d < lim && d < bd) { bd = d; best = e }
+    if (e.cat !== "unit" && g && edgeDist({ x: g.x, z: g.z }, e) < 0.3 && 30 < bd) { bd = 30; best = e }
+  }
+  return best;
+}
+let drag = null, keys = {}, mouse = { x: 0, y: 0, in: false }, lastClick = { t: 0, id: 0 };
+const isTouch = matchMedia("(pointer: coarse)").matches;
+const pointers = new Map(); let pinch = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
+  if (!G || G.paused) return; canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() });
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; drag = null; return }
+  if (e.button === 2) { rightClick(e.clientX, e.clientY, e.shiftKey); return }
+  if (e.button === 1) { drag = { pan: true, x: e.clientX, y: e.clientY }; return }
+  if (G.place) { placeBuilding(e.clientX, e.clientY, e.shiftKey); return }
+  drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
+});
+canvas.addEventListener("pointermove", (e) => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true;
+  const p = pointers.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY }
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    cam.dist = clamp(cam.dist * pinch.d / d, 25, 130); panBy(mx - pinch.x, my - pinch.y); pinch = { d, x: mx, y: my }; return;
+  }
+  if (!drag) return;
+  if (drag.pan || (drag.touch && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 12)) { drag.pan = true; panBy(e.clientX - drag.x, e.clientY - drag.y) }
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+function panBy(dx, dy) { const k = cam.dist / canvas.clientHeight * 1.3; const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); cam.x -= (dx * c + dy * s) * k; cam.z -= (-dx * s + dy * c) * k * 1.2; clampCam() }
+function clampCam() { cam.x = clamp(cam.x, -HALF, HALF); cam.z = clamp(cam.z, -HALF + 20, HALF + 10) }
+canvas.addEventListener("pointerup", (e) => {
+  const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null;
+  if (!drag || !G) return; const d = drag; drag = null;
+  if (d.pan) return;
+  const box = Math.abs(d.x - d.x0) > 6 || Math.abs(d.y - d.y0) > 6;
+  if (box && !d.touch) { boxSelect(d.x0, d.y0, d.x, d.y, e.shiftKey); return }
+  const hit = pickEnt(e.clientX, e.clientY);
+  // on touch, a tap on anything that isn't ours gives an order to the selection
+  if (d.touch && G.sel.length && G.sel[0].team === "player" && (!hit || hit.team !== "player" || (hit.cat === "building" && G.sel.some((s) => s.type === "worker") && (hit.built < 1 || hit.d.food)))) { rightClick(e.clientX, e.clientY); return }
+  clickSelect(hit, e.shiftKey);
+});
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = clamp(cam.dist * (e.deltaY > 0 ? 1.1 : 0.9), 25, 130) }, { passive: false });
+canvas.addEventListener("pointerleave", () => { mouse.in = false });
+addEventListener("keydown", (e) => {
+  if (!G || $("#menu").classList.contains("show")) return;
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === "Escape") { if (G.place) cancelPlace(); else togglePause() ; return }
+  if (G.paused) return;
+  if (/^[0-9]$/.test(e.key)) { const n = e.key; if (e.ctrlKey || e.metaKey) { G.groups[n] = G.sel.map((s) => s.id); e.preventDefault() } else if (G.groups[n]) { setSel(G.groups[n].map((id) => byId.get(id)).filter(Boolean)); if (lastKey === n) centerOnSel() } lastKey = n; return }
+  if (e.key === ".") { selectIdleWorker(); return }
+  if (e.key === " ") { centerOnSel(); e.preventDefault(); return }
+  const b = [...$("#cmds").querySelectorAll("button[data-hot]")].find((x) => x.dataset.hot === e.key.toUpperCase() && !x.disabled);
+  if (b) b.click();
+});
+let lastKey = null;
+addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false });
+
+function setSel(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) s.ring.visible = true; panel() }
+function clickSelect(hit, add) {
+  if (!hit) { if (!add) setSel([]); return }
+  const now = performance.now();
+  if (hit.cat === "unit" && hit.team === "player" && lastClick.id === hit.id && now - lastClick.t < 350) { setSel(ents.filter((e) => e.type === hit.type && e.team === "player" && onScreen(e))); return }
+  lastClick = { t: now, id: hit.id };
+  if (add && hit.team === "player" && G.sel.every((s) => s.team === "player")) { setSel(G.sel.includes(hit) ? G.sel.filter((s) => s !== hit) : [...G.sel, hit]) } else setSel([hit]);
+  sfx("tap");
+}
+function onScreen(e) { const [x, y, z] = toScreen(e.x, 1, e.z); return z < 1 && x > 0 && y > 0 && x < canvas.clientWidth && y < canvas.clientHeight }
+function boxSelect(x0, y0, x1, y1, add) {
+  const r = canvas.getBoundingClientRect(); const [ax, bx] = [Math.min(x0, x1) - r.left, Math.max(x0, x1) - r.left], [ay, by] = [Math.min(y0, y1) - r.top, Math.max(y0, y1) - r.top];
+  let list = ents.filter((e) => e.team === "player" && e.cat === "unit" && (() => { const [x, y] = toScreen(e.x, 1, e.z); return x >= ax && x <= bx && y >= ay && y <= by })());
+  if (list.some((e) => e.type !== "worker" && e.type !== "raya")) list = list.filter((e) => e.type !== "worker" || list.every((x) => x.type === "worker"));
+  setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) sfx("tap");
+}
+function rightClick(px, py, shift) {
+  if (!G.sel.length || G.sel[0].team !== "player") return;
+  const g = groundAt(px, py); if (!g) return;
+  const hit = pickEnt(px, py);
+  const units = G.sel.filter((s) => s.cat === "unit");
+  if (!units.length) { for (const b of G.sel) if (b.cat === "building" && b.d.trains) b.rally = { x: g.x, z: g.z, target: hit && hit.cat === "res" ? hit.id : null }; marker(g.x, g.z, "#ffd166"); msg("Rally point set."); return }
+  command(units, g.x, g.z, hit);
+  marker(g.x, g.z, hit && enemyOf(units[0], hit) ? "#ff5050" : "#7dff9a");
+}
+const markers = [];
+function marker(x, z, color) {
+  const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false })); m.position.set(x, 0.1, z); m.userData.decor = true; scene.add(m); markers.push({ m, t: 0 });
+}
+function selectIdleWorker() {
+  const idle = ents.filter((e) => e.type === "worker" && e.team === "player" && !e.order);
+  if (!idle.length) { msg("No idle workers."); return }
+  const w = idle[(G.idleIdx = ((G.idleIdx || 0) + 1) % idle.length)]; setSel([w]); centerOnSel();
+}
+function centerOnSel() { if (!G.sel.length) return; cam.x = G.sel.reduce((s, e) => s + e.x, 0) / G.sel.length; cam.z = G.sel.reduce((s, e) => s + e.z, 0) / G.sel.length }
+
+// building placement
+let ghost = null;
+function startPlace(type) {
+  const d = BUILDINGS[type]; if (!canPay(d.cost)) { msg(`Not enough: ${costStr(d.cost)}.`, "bad"); return }
+  cancelPlace(); G.place = type; ghost = makeMesh(d.model, "player", false);
+  ghost.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.55 } });
+  ghost.userData.decor = true; scene.add(ghost); msg(`Place the ${d.name.toLowerCase()} (right-click or Esc to cancel).`);
+}
+function cancelPlace() { if (ghost) scene.remove(ghost); ghost = null; if (G) G.place = null }
+function placeOK(type, x, z) {
+  const h = BUILDINGS[type].size / 2 + 0.5;
+  for (let i = cx(x - h); i <= cx(x + h); i++) for (let j = cz(z - h); j <= cz(z + h); j++) if (blocked[j * N + i]) return false;
+  if (Math.abs(x) > HALF - h || Math.abs(z) > HALF - h) return false;
+  for (const e of ents) if (e.cat === "unit" && e.team !== "player" && Math.hypot(e.x - x, e.z - z) < h + 1) return false;
+  return true;
+}
+function placeBuilding(px, py, keep) {
+  const g = groundAt(px, py); if (!g) return; placeAt(G.place, g.x, g.z, keep);
+}
+function placeAt(type, gx, gz, keep) {
+  const d = BUILDINGS[type];
+  const x = Math.round(gx / CELL) * CELL, z = Math.round(gz / CELL) * CELL;
+  if (!placeOK(type, x, z)) { msg("Cannot build there.", "bad"); return null }
+  if (!canPay(d.cost)) { msg(`Not enough: ${costStr(d.cost)}.`, "bad"); cancelPlace(); return }
+  pay(d.cost);
+  for (const e of ents) if (e.cat === "unit" && e.team === "player" && Math.hypot(e.x - x, e.z - z) < d.size / 2 + 0.6) { e.x = x + (d.size / 2 + 1.2) * Math.sign(e.x - x || 1); }
+  const b = spawnBuilding(type, "player", x, z, false);
+  const workers = G.sel.filter((s) => s.type === "worker");
+  for (const w of workers) { w.order = { type: "build", target: b.id }; w.path = null }
+  sfx("build");
+  if (!(keep && canPay(d.cost))) cancelPlace();
+  return b;
+}
+
+// ------------------------------------------------------------------ HUD
+function panel() {
+  const box = $("#selinfo"), cmds = $("#cmds"); let h = "", c = "";
+  const sel = G.sel;
+  if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; cmds.innerHTML = cmdButtons([]); return }
+  if (sel.length === 1) {
+    const e = sel[0];
+    const name = e.label ? `Rāya of ${e.label}` : e.cat === "res" ? e.d.name : e.d.name;
+    const team = e.team ? TEAMS[e.team].name : "Resource";
+    h += `<h3>${name}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
+    if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
+    else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
+    if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
+    if (e.cat === "building" && e.queue.length) h += `<div class="queue">${e.queue.map((q, i) => `<button data-cancel="${i}" title="Cancel">${(UNITS[q] || RESEARCH[q]).name}${i === 0 ? ` ${Math.round(e.prog * 100)}%` : ""}</button>`).join("")}</div>`;
+    if (e.cat === "building" && e.built < 1) h += `<div class="dim">Under construction: ${Math.round(e.built * 100)}%</div>`;
+  } else {
+    const counts = {}; for (const e of sel) counts[e.type] = (counts[e.type] || 0) + 1;
+    h += `<h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span>${n} × ${(UNITS[t] || BUILDINGS[t]).name}</span>`).join("")}</div>`;
+  }
+  box.innerHTML = h;
+  box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund((UNITS[it] || RESEARCH[it]).cost); panel() });
+  cmds.innerHTML = cmdButtons(sel);
+  cmds.querySelectorAll("button[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act, b.dataset.arg));
+}
+function hpBar(e) { const max = e.d.hp; const p = clamp(e.hp / max, 0, 1); return `<div class="hp"><i style="width:${p * 100}%"></i><span>${Math.ceil(e.hp)} / ${max}</span></div>` }
+function cmdButtons(sel) {
+  const out = [];
+  const mine = sel.length && sel[0].team === "player";
+  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, d.name, d.cost, d.hot, d.tip));
+  if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
+    const b = sel[0];
+    for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip));
+    for (const r of b.d.research || []) if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, r === "diwan" ? "Q" : "W", RESEARCH[r].tip));
+  }
+  if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small>X</small></button>`);
+  out.push(`<button data-act="idle" title="Next idle worker (.)"><b>Idle worker</b><small>.</small></button>`);
+  out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small>Z</small></button>`);
+  return out.join("");
+}
+function btn(act, arg, name, cost, hot, tip) {
+  const ok = canPay(cost);
+  return `<button data-act="${act}" data-arg="${arg}" ${hot ? `data-hot="${hot}"` : ""} class="${ok ? "" : "poor"}" title="${tip ? tip.replace(/"/g, "&quot;") : ""}"><b>${name}</b><small>${costStr(cost)}${hot ? ` · ${hot}` : ""}</small></button>`;
+}
+function act(a, arg) {
+  sfx("tap");
+  if (a === "build") startPlace(arg);
+  if (a === "train" || a === "research") {
+    const b = G.sel[0], cost = a === "train" ? UNITS[arg].cost : RESEARCH[arg].cost;
+    if (!canPay(cost)) { msg(`Not enough: ${costStr(cost)}.`, "bad"); return }
+    if (a === "train" && popUsed("player") + UNITS[arg].pop > popCap("player")) { msg("Build more houses: the population is full.", "bad"); return }
+    if (b.queue.length >= 8) return;
+    pay(cost); b.queue.push(arg); sfx("coins");
+  }
+  if (a === "stop") for (const u of G.sel) if (u.cat === "unit") u.order = null;
+  if (a === "idle") selectIdleWorker();
+  if (a === "army") setSel(ents.filter((e) => e.team === "player" && e.cat === "unit" && e.type !== "worker"));
+  panel();
+}
+const msgBox = $("#msgs");
+function msg(text, kind = "") {
+  const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; msgBox.prepend(d);
+  setTimeout(() => d.classList.add("fade"), 4000); setTimeout(() => d.remove(), 5000);
+  while (msgBox.children.length > 5) msgBox.lastChild.remove();
+}
+const floats = [];
+function floatText(t, e) { floats.push({ t, x: e.x, z: e.z, age: 0 }) }
+
+function drawOverlay() {
+  const w = overlay.width, h = overlay.height, k = devicePixelRatio; oc.setTransform(k, 0, 0, k, 0, 0); oc.clearRect(0, 0, w, h);
+  // health bars for damaged or selected things
+  for (const e of ents) {
+    if (e.cat === "res" || !(e.ring.visible || e.hp < e.d.hp)) continue;
+    const top = e.cat === "unit" ? (e.d.kind === "ele" ? 4.6 : e.d.kind === "cav" ? 3.2 : e.type === "raya" ? 4.8 : 2.3) : 5.5;
+    const [x, y, z] = toScreen(e.x, top, e.z); if (z > 1) continue;
+    const bw = e.cat === "building" ? 46 : 22, p = clamp(e.hp / e.d.hp, 0, 1);
+    oc.fillStyle = "rgba(0,0,0,.6)"; oc.fillRect(x - bw / 2 - 1, y - 1, bw + 2, 5);
+    oc.fillStyle = e.team === "player" ? (p > 0.5 ? "#5fd37a" : p > 0.25 ? "#f2c14e" : "#e5534b") : TEAMS[e.team].css; oc.fillRect(x - bw / 2, y, bw * p, 3);
+    if (e.cat === "building" && e.built < 1) { oc.fillStyle = "#ffd166"; oc.fillRect(x - bw / 2, y + 5, bw * e.built, 2) }
+    if (e.cat === "building" && e.queue && e.queue.length && e.team === "player") { oc.fillStyle = "#8fd0ff"; oc.fillRect(x - bw / 2, y + 5, bw * e.prog, 2) }
+  }
+  // banner labels
+  oc.font = "600 12px Amiri, Georgia, serif"; oc.textAlign = "center";
+  for (const e of ents) if (e.type === "raya" && e.label) { const [x, y, z] = toScreen(e.x, 5.4, e.z); if (z < 1) { oc.lineWidth = 3; oc.strokeStyle = "rgba(0,0,0,.55)"; oc.strokeText(e.label, x, y - 6); oc.fillStyle = "#fff4d0"; oc.fillText(e.label, x, y - 6) } }
+  for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.age += 1 / 60; if (f.age > 1.2) { floats.splice(i, 1); continue } const [x, y] = toScreen(f.x, 2.5 + f.age * 2, f.z); oc.globalAlpha = 1 - f.age / 1.2; oc.fillStyle = "#fff1b0"; oc.fillText(f.t, x, y); oc.globalAlpha = 1 }
+  if (drag && !drag.pan && !drag.touch) { const r = canvas.getBoundingClientRect(); oc.strokeStyle = "#ffe9a0"; oc.lineWidth = 1.5; oc.fillStyle = "rgba(255,233,160,.12)"; const x = Math.min(drag.x0, drag.x) - r.left, y = Math.min(drag.y0, drag.y) - r.top, ww = Math.abs(drag.x - drag.x0), hh = Math.abs(drag.y - drag.y0); oc.fillRect(x, y, ww, hh); oc.strokeRect(x, y, ww, hh) }
+}
+
+const mini = $("#minimap"), mc = mini.getContext("2d");
+function drawMinimap() {
+  const s = mini.width / MAP; mc.fillStyle = "#d9b77e"; mc.fillRect(0, 0, mini.width, mini.height);
+  for (const e of ents) {
+    const x = (e.x + HALF) * s, y = (e.z + HALF) * s;
+    if (e.cat === "res") { mc.fillStyle = e.d.res === "g" ? "#f0c040" : e.d.res === "f" ? "#4f8a3c" : "#36652a"; mc.fillRect(x - 1, y - 1, 2, 2); continue }
+    mc.fillStyle = e.team === "player" ? "#2e8b4a" : TEAMS[e.team].css;
+    const z = e.cat === "building" ? e.d.size * s : e.type === "raya" ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
+  }
+  // the view on the minimap
+  const corners = [[0, 0], [canvas.clientWidth, 0], [canvas.clientWidth, canvas.clientHeight], [0, canvas.clientHeight]].map(([px, py]) => { const r = canvas.getBoundingClientRect(); return groundAt(px + r.left, py + r.top) });
+  if (corners.every(Boolean)) { mc.strokeStyle = "#fff"; mc.lineWidth = 1; mc.beginPath(); corners.forEach((c, i) => { const x = (c.x + HALF) * s, y = (c.z + HALF) * s; i ? mc.lineTo(x, y) : mc.moveTo(x, y) }); mc.closePath(); mc.stroke() }
+}
+mini.addEventListener("pointerdown", (e) => {
+  const r = mini.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MAP - HALF, z = (e.clientY - r.top) / r.height * MAP - HALF;
+  if (e.button === 2 && G.sel.length) { command(G.sel.filter((s) => s.cat === "unit" && s.team === "player"), x, z, null); return }
+  cam.x = x; cam.z = z; clampCam();
+});
+mini.addEventListener("contextmenu", (e) => e.preventDefault());
+
+function updateTopBar() {
+  $("#food").textContent = Math.floor(G.res.f); $("#wood").textContent = Math.floor(G.res.w); $("#gold").textContent = Math.floor(G.res.g);
+  $("#pop").textContent = `${popUsed("player")} / ${popCap("player")}`;
+  const t = Math.floor(G.time); $("#clock").textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  const nw = Math.max(0, Math.ceil(G.ai.nextWave - G.time)); $("#wave").textContent = enemyHQ() ? `⚔ ${Math.floor(nw / 60)}:${String(nw % 60).padStart(2, "0")}` : ""; $("#wave").title = "Next enemy attack";
+}
+
+// ------------------------------------------------------------------ sound and music
+const Sound = {
+  ctx: null, buf: null, sprite: null, music: {}, track: null, name: null, master: null, mGain: null,
+  on: store.get("rashidun3d.sound") !== "off", musicOn: store.get("rashidun3d.music") !== "off",
+  async init() {
+    if (this.ctx) return;
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 1 : 0; this.master.connect(this.ctx.destination);
+      this.mGain = this.ctx.createGain(); this.mGain.gain.value = this.musicOn ? 0.7 : 0; this.mGain.connect(this.master);
+      const get = (u) => fetch(u).then((r) => r.arrayBuffer()).then((a) => this.ctx.decodeAudioData(a));
+      this.sprite = (await fetch("assets/sfx.json").then((r) => r.json())).sprite; this.buf = await get("assets/sfx.mp3");
+      const wind = await get("assets/wind.mp3"); const ws = this.ctx.createBufferSource(), wg = this.ctx.createGain(); ws.buffer = wind; ws.loop = true; wg.gain.value = 0.25; ws.connect(wg); wg.connect(this.master); ws.start();
+      this.music.campaign = { buf: await get("assets/music_campaign.mp3"), len: 22.86 }; this.music.battle = { buf: await get("assets/music_battle.mp3"), len: 14.55 };
+      this.playMusic(this.want || "campaign");
+    } catch (e) { console.warn("sound unavailable", e) }
+  },
+  playMusic(n) {
+    this.want = n; if (!this.ctx || !this.music[n] || this.name === n) return;
+    const now = this.ctx.currentTime; if (this.track) { this.track.g.gain.setTargetAtTime(0, now, 0.6); this.track.s.stop(now + 3) }
+    const m = this.music[n], s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = m.buf; s.loop = true; s.loopStart = 0.026; s.loopEnd = Math.min(m.buf.duration, 0.026 + m.len);
+    g.gain.value = 0; g.gain.setTargetAtTime(1, now, 0.8); s.connect(g); g.connect(this.mGain); s.start(now, 0.026); this.track = { s, g }; this.name = n;
+  },
+  play(n, vol = 1) { if (!this.buf || !this.sprite[n]) return; const [a, l] = this.sprite[n]; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = this.buf; s.connect(g); g.connect(this.master); s.start(0, a / 1000, l / 1000) },
+};
+let sfxBudget = 0;
+function sfx(n) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n) }
+function sfxNear(n, e) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * (1 - d / cam.dist)) } }
+
+// ------------------------------------------------------------------ loop
+function simulate(dt) {
+  for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") updateUnit(e, dt); else if (e.cat === "building") updateBuilding(e, dt) }
+  separate(); updateProjectiles(dt); updateAI(dt);
+  for (const e of ents) animate(e, dt);
+}
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
+  if (!G) { renderer.render(scene, camera); return }
+  if (!G.paused) {
+    G.time += dt;
+    const sp = cam.dist * 0.9 * dt, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    let mx = 0, mz = 0;
+    if (keys.arrowleft) mx -= 1; if (keys.arrowright) mx += 1; if (keys.arrowup) mz -= 1; if (keys.arrowdown) mz += 1;
+    if (mouse.in && !isTouch && !drag) { const r = canvas.getBoundingClientRect(); if (mouse.x < r.left + 8) mx -= 1; if (mouse.x > r.right - 8) mx += 1; if (mouse.y < r.top + 8) mz -= 1; if (mouse.y > r.bottom - 8) mz += 1 }
+    cam.x += (mx * c + mz * s) * sp; cam.z += (-mx * s + mz * c) * sp; clampCam();
+    simulate(dt);
+    for (let i = dying.length - 1; i >= 0; i--) if (dying[i](dt)) dying.splice(i, 1);
+    for (let i = markers.length - 1; i >= 0; i--) { const m = markers[i]; m.t += dt; m.m.scale.setScalar(0.4 + m.t * 2); m.m.material.opacity = 1 - m.t / 0.6; if (m.t > 0.6) { scene.remove(m.m); markers.splice(i, 1) } }
+    if (ghost) { const g = groundAt(mouse.x, mouse.y); if (g) { const x = Math.round(g.x / CELL) * CELL, z = Math.round(g.z / CELL) * CELL; ghost.position.set(x, 0, z); const ok = placeOK(G.place, x, z); ghost.traverse((c) => { if (c.isMesh) c.material.color.set(ok ? "#9cf0a8" : "#ff7070") }) } }
+    G.combatT -= dt; Sound.playMusic(G.combatT > 0 ? "battle" : "campaign");
+    if ((G.panelT = (G.panelT || 0) - dt) <= 0) { G.panelT = 0.25; updateTopBar(); if (G.sel.length) panel(); else if (!$("#cmds").innerHTML) panel() }
+  }
+  placeCamera();
+  renderer.render(scene, camera);
+  drawOverlay();
+  if ((G.miniT = (G.miniT || 0) - dt) <= 0) { G.miniT = 0.2; drawMinimap() }
+}
+
+// ------------------------------------------------------------------ menus
+function showMenu(html) { $("#menu-body").innerHTML = html; $("#menu").classList.add("show") }
+function hideMenu() { $("#menu").classList.remove("show") }
+function mainMenu() {
+  const done = JSON.parse(store.get("rashidun3d.done") || "{}");
+  showMenu(`<h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
+    <p class="lead">A real-time strategy game of the early conquests. Gather dates, wood and gold, raise a camp and lead the armies of the caliphate.</p>
+    <div class="missions">${MISSIONS.map((m, i) => `<button data-m="${i}"><b>${m.title}</b><span>${m.year}</span><span class="vs">against ${TEAMS[m.enemy].name}</span>${done[m.id] ? `<em>won</em>` : ""}</button>`).join("")}</div>
+    <p class="note">Out of respect, the Prophet Muḥammad ﷺ, the other prophets and the Companions are never shown. Each commander appears only as his banner, the <b>rāya</b>, which no one holds; troops near it fight harder.</p>
+    <details><summary>Controls</summary><ul>
+      <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
+      <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
+      <li>Arrow keys, screen edges or middle-drag: move the camera. Wheel: zoom. Minimap: jump.</li>
+      <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
+      <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom.</li></ul></details>`);
+  $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => { Sound.init(); briefing(MISSIONS[+b.dataset.m]) });
+}
+function briefing(m) {
+  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2>${m.brief}
+    <p class="src">Sources: ${m.src.join("; ")}.</p>
+    <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
+  $("#go").onclick = () => { hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
+  $("#back").onclick = mainMenu;
+}
+function endScreen(win) {
+  const m = G.m; G.paused = true; Sound.play(win ? "victory" : "defeat");
+  if (win) { const done = JSON.parse(store.get("rashidun3d.done") || "{}"); done[m.id] = true; store.set("rashidun3d.done", JSON.stringify(done)) }
+  const mins = Math.floor(G.time / 60);
+  showMenu(`<div class="kicker">${m.year}</div><h2>${win ? "Victory at " + m.title : "Defeat at " + m.title}</h2>
+    ${win ? m.win : `<p>Your camp has fallen. The day went otherwise than it did in history; try again.</p>`}
+    <p class="dim">Time ${mins} min · enemies defeated ${G.stats.killed} · your losses ${G.stats.lost}</p>
+    <p class="src">Sources: ${m.src.join("; ")}.</p>
+    <div class="row"><button class="primary" id="again">${win ? "Choose another battle" : "Try again"}</button></div>`);
+  $("#again").onclick = () => { $("#hud").classList.remove("show"); if (win) mainMenu(); else briefing(m) };
+}
+function togglePause() {
+  if (!G || G.over) return; G.paused = !G.paused;
+  if (G.paused) { showMenu(`<h2>Paused</h2><div class="row"><button class="primary" id="resume">Resume</button><button id="quit">Leave battle</button></div>`); $("#resume").onclick = togglePause; $("#quit").onclick = () => { G.paused = true; $("#hud").classList.remove("show"); mainMenu() } }
+  else hideMenu();
+}
+$("#pausebtn").onclick = togglePause;
+$("#soundbtn").onclick = () => { Sound.init(); Sound.on = !Sound.on; store.set("rashidun3d.sound", Sound.on ? "on" : "off"); if (Sound.master) Sound.master.gain.value = Sound.on ? 1 : 0; $("#soundbtn").style.opacity = Sound.on ? 1 : 0.45 };
+$("#musicbtn").onclick = () => { Sound.init(); Sound.musicOn = !Sound.musicOn; store.set("rashidun3d.music", Sound.musicOn ? "on" : "off"); if (Sound.mGain) Sound.mGain.gain.value = Sound.musicOn ? 0.7 : 0; $("#musicbtn").style.opacity = Sound.musicOn ? 1 : 0.45 };
+$("#soundbtn").style.opacity = Sound.on ? 1 : 0.45; $("#musicbtn").style.opacity = Sound.musicOn ? 1 : 0.45;
+
+// ------------------------------------------------------------------ boot
+window.addEventListener("resize", resize);
+(async () => {
+  resize(); placeCamera();
+  await loadModels((p) => { $("#loadbar i").style.width = (p * 100) + "%" });
+  $("#loading").remove();
+  // a quiet scene behind the menu
+  makeGround(null);
+  for (let i = 0; i < 14; i++) decor(["palm_0", "palm_1", "palm_2"][i % 3], rand(-40, 40), rand(-40, 20));
+  decor("town_center", 0, -6); decor("mosque", 14, -10); decor("house", -12, 2); decor("tent", 10, 8); decor("raya", -4, 8);
+  cam.x = 0; cam.z = 4; cam.dist = 55;
+  requestAnimationFrame(frame);
+  mainMenu();
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel };
+})();

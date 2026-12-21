@@ -87,7 +87,7 @@ export const MISSIONS = [
     win: `<p>The walled garden where Banū Ḥanīfa made their last stand was later called the <b>Garden of Death</b>. Musaylima was killed. So many reciters of the Qurʾān were martyred that ʿUmar urged Abū Bakr to gather the Qurʾān into one book, and Zayd ibn Thābit was given the task.</p>`,
     src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)", SRC.muwatta],
     start: { f: 250, w: 250, g: 100 }, startArmy: { spearman: 6, archer: 3, cavalry: 2 }, workers: 6,
-    enemyArmy: { ridda: 14 }, ai: { units: ["ridda"], income: 9, firstWave: 180, every: 100, grow: 2 },
+    enemyArmy: { ridda: 14 }, ai: { units: ["ridda"], income: 9, firstWave: 210, every: 115, grow: 2 },
   },
   {
     id: "yarmuk", title: "al-Yarmūk", year: "15 AH · 636 CE", enemy: "rome", hq: "roman_fort",

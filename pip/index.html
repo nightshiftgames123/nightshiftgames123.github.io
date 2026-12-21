@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pip: your own AI</title>
+<meta name="description" content="Pip is a personal AI that runs entirely in your browser on your own device and learns from you over time.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0f0d;--card:#141a17;--soft:#1c2420;--ink:#e9f2ec;--mute:#8fa197;--acc:#3ddc84;--line:#243029;--bad:#ff7a6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",sans-serif;margin:0;line-height:1.05}
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.chat{display:flex;flex-direction:column;min-height:88vh;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.orb{width:56px;height:56px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#d6ffe6,var(--acc) 40%,#0e6b3a);box-shadow:0 0 calc(8px + var(--glow,0px)) var(--acc);transition:box-shadow .6s}
+.orb.think{animation:pulse .9s infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.orb.think{animation:none}}
+header h1{font-size:34px}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.grow{flex:1}
+#log{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px;max-height:66vh}
+.m{max-width:82%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.u{align-self:flex-end;background:var(--acc);color:#05200f;border-bottom-right-radius:4px}
+.a{align-self:flex-start;background:var(--soft);border-bottom-left-radius:4px}
+.note{align-self:center;font-size:13px;color:var(--mute);text-align:center}
+.fb{display:flex;gap:4px;margin-top:4px}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+textarea,input,select{font:16px Inter,sans-serif;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{flex:1;resize:none;height:48px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#05200f;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.ghost{background:none;color:var(--mute);border:1px solid var(--line);min-height:34px;padding:0 10px;font-size:13px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+aside{display:flex;flex-direction:column;gap:16px;align-self:start}
+aside .panel{padding:18px}
+aside h2{font-size:20px;margin-bottom:10px}
+.lvl{display:flex;align-items:baseline;gap:8px}
+.lvl b{font:700 44px "Space Grotesk",sans-serif;color:var(--acc)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+ul{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow-y:auto}
+li{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:14px;padding:6px 8px;border-radius:8px;background:var(--soft)}
+li.core{border-left:3px solid var(--acc)}
+.small{font-size:13px;color:var(--mute);margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.row>input{flex:1}
+#loader{padding:24px 18px}
+#loader .bar{height:12px}
+.warn{color:var(--bad)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:520px;width:calc(100% - 32px)}
+dialog textarea{width:100%;height:90px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<section class="panel chat">
+<header>
+ <div class="orb" id="orb"></div>
+ <div class="grow"><h1>Pip</h1><p id="status">Your own AI. Runs on this device, learns from you.</p></div>
+ <select id="model" aria-label="Brain size">
+  <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Small brain (~0.4 GB, fast)</option>
+  <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>Standard brain (~1 GB)</option>
+  <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Big brain (~2 GB, smarter)</option>
+ </select>
+</header>
+<div id="loader">
+ <p id="ltext">Pip's brain lives on your device. The first start downloads it once (it's saved for next time). After that, Pip works offline and nothing you say leaves this computer.</p>
+ <div class="bar"><i id="lbar"></i></div>
+ <button id="wake">Wake Pip up</button>
+</div>
+<div id="log" hidden></div>
+<form id="f" hidden><textarea id="msg" placeholder="Talk to Pip…" aria-label="Message"></textarea><button id="send">Send</button></form>
+</section>
+
+<aside>
+<div class="panel">
+ <h2>Growth</h2>
+ <div class="lvl"><b id="lv">1</b><span>level</span></div>
+ <div class="bar"><i id="xp"></i></div>
+ <p class="small"><span id="nm">0</span> memories · <span id="ne">0</span> lessons from feedback · <span id="nc">0</span> chats</p>
+</div>
+<div class="panel">
+ <h2>What Pip knows</h2>
+ <div class="row"><input id="teach" placeholder="Teach Pip a fact…" aria-label="Teach Pip a fact"><button id="teachBtn" type="button">Teach</button></div>
+ <ul id="mems"></ul>
+ <p class="small">Green-edged items are Pip's starting knowledge. Edit or forget anything.</p>
+</div>
+<div class="panel">
+ <h2>Pip's backup</h2>
+ <p class="small">Everything Pip learns is saved in this browser. Back it up, or move Pip to another device.</p>
+ <div class="row">
+  <button class="ghost" id="exp" type="button">Download backup</button>
+  <label class="ghost" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:12px;padding:0 10px;font-size:13px;color:var(--mute);cursor:pointer">Restore<input id="imp" type="file" accept=".json" hidden></label>
+  <button class="ghost" id="ds" type="button">Download training data</button>
+  <button class="ghost" id="clr" type="button">Clear chat</button>
+ </div>
+ <p class="small">Training data (JSONL) is everything you've approved or corrected, ready to fine-tune Pip's brain for real later.</p>
+</div>
+</aside>
+</main>
+
+<dialog id="fix"><form method="dialog" id="fixf">
+ <h2>Teach Pip the better answer</h2>
+ <p class="small">What should Pip have said? It will learn from this.</p>
+ <textarea id="fixt" aria-label="Better answer"></textarea>
+ <div class="row"><button>Save lesson</button><button class="ghost" value="cancel" formnovalidate>Cancel</button></div>
+</form></dialog>
+
+<script type="module">
+{
+const $=id=>document.getElementById(id);
+const log=$('log'),orb=$('orb');
+
+/* ---------- Starting knowledge (edit freely) ---------- */
+const CORE=[
+ "Pip is a personal AI that runs entirely on its owner's own device; it does not depend on any company's servers.",
+ "Pip was created for its owner, who runs Nightshift Games and builds games and apps.",
+ "Nightshift Games' projects include Artifool, Lost Book, Robot Escape, SafePlate and a pediatric anesthesia tool (PedsAnesth).",
+ "Pip learns over time: it remembers facts it's taught and improves from thumbs-up, thumbs-down and corrections.",
+ "Pip is honest: if it doesn't know something, it says so instead of making things up."
+];
+const PERSONA=`You are Pip, a small, friendly and curious personal AI. You run on your owner's own computer and belong to them. Keep answers short and clear (1-4 sentences unless asked for more). Use what you know about your owner naturally. If you don't know, say so honestly or ask.`;
+
+/* ---------- Storage (IndexedDB) ---------- */
+let idb;
+const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('pip',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('mem',{keyPath:'id'});d.createObjectStore('ex',{keyPath:'id'});d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=(s,m='readonly')=>idb.transaction(s,m).objectStore(s);
+const all=s=>new Promise(r=>{const q=tx(s).getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])});
+const put=(s,v,k)=>new Promise(r=>{const q=tx(s,'readwrite').put(v,k);q.onsuccess=q.onerror=()=>r()});
+const del=(s,k)=>new Promise(r=>{const q=tx(s,'readwrite').delete(k);q.onsuccess=q.onerror=()=>r()});
+const kv=k=>new Promise(r=>{const q=tx('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+let mems=[],exs=[],chat=[],chats=0,engine=null,busy=false;
+
+/* ---------- Retrieval: pick the most relevant memories/lessons ---------- */
+const STOP=new Set('the a an and or of to in on is are was were be i you my your me it this that what who how for with do does did can about'.split(' '));
+const words=t=>t.toLowerCase().match(/[a-z0-9']+/g)?.filter(w=>w.length>2&&!STOP.has(w))||[];
+function score(text,q){const qs=new Set(words(q));return words(text).reduce((s,w)=>s+(qs.has(w)?1:0),0)}
+function relevant(q){
+ const core=mems.filter(m=>m.core);
+ const rest=mems.filter(m=>!m.core).map(m=>({m,s:score(m.text,q)+(m.t/1e13)})).sort((a,b)=>b.s-a.s);
+ const recent=mems.filter(m=>!m.core).slice(-5);
+ const pick=new Set([...rest.slice(0,10).filter(x=>x.s>=1).map(x=>x.m),...recent]);
+ const lessons=exs.map(e=>({e,s:score(e.q,q)})).filter(x=>x.s>=1).sort((a,b)=>b.s-a.s).slice(0,3).map(x=>x.e);
+ return {facts:[...core,...pick],lessons};
+}
+
+/* ---------- UI ---------- */
+function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':role==='note'?'note':'a');d.textContent=text;log.append(d);log.scrollTop=log.scrollHeight;return d}
+function render(){
+ const ul=$('mems');ul.textContent='';
+ [...mems].sort((a,b)=>(b.core?1:0)-(a.core?1:0)||b.t-a.t).forEach(m=>{
+  const li=document.createElement('li');if(m.core)li.className='core';
+  const s=document.createElement('span');s.textContent=m.text;
+  const b=document.createElement('button');b.className='ghost';b.type='button';b.textContent='Forget';b.setAttribute('aria-label','Forget: '+m.text);
+  b.onclick=async()=>{mems=mems.filter(x=>x!==m);await del('mem',m.id);render()};
+  li.append(s,b);ul.append(li)});
+ const learned=mems.filter(m=>!m.core).length,xp=learned+exs.length*2+Math.floor(chats/5);
+ $('nm').textContent=learned;$('ne').textContent=exs.length;$('nc').textContent=chats;
+ $('lv').textContent=1+Math.floor(xp/10);$('xp').style.width=(xp%10)*10+'%';
+ orb.style.setProperty('--glow',Math.min(xp,40)+'px');
+}
+async function remember(text,core=false){
+ text=text.trim().slice(0,240);if(!text)return;
+ if(mems.some(m=>m.text.toLowerCase()===text.toLowerCase()))return;
+ const m={id:uid(),text,t:Date.now(),core};mems.push(m);await put('mem',m);render();return m;
+}
+
+/* ---------- Brain ---------- */
+async function wake(){
+ if(!navigator.gpu){$('ltext').innerHTML='<span class="warn">This browser can\'t run Pip\'s brain (it needs WebGPU).</span> Use a recent Chrome or Edge on a computer, or Chrome on a newer Android phone.';return}
+ $('wake').disabled=true;$('model').disabled=true;
+ try{
+  $('ltext').textContent='Loading the brain engine…';
+  const webllm=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
+  const id=$('model').value;await put('kv',id,'model');
+  engine=await webllm.CreateMLCEngine(id,{initProgressCallback:p=>{$('lbar').style.width=Math.round(p.progress*100)+'%';$('ltext').textContent=p.text}});
+  $('loader').hidden=true;log.hidden=false;$('f').hidden=false;$('model').disabled=false;
+  if(!chat.length)add('assistant',"Hi, I'm Pip! I'm your own AI. I live on this device and I learn from you. Tell me about yourself, teach me things, and rate my answers with 👍 or 👎 so I get better.");
+  else{add('note','Continuing our last conversation');chat.slice(-10).forEach(m=>add(m.role,m.content))}
+  $('msg').focus();
+ }catch(e){$('ltext').innerHTML='';const s=document.createElement('span');s.className='warn';s.textContent='Pip could not start: '+(e?.message||e)+'. Try the small brain, or close other tabs.';$('ltext').append(s);$('wake').disabled=false;$('model').disabled=false}
+}
+$('model').addEventListener('change',async()=>{
+ await put('kv',$('model').value,'model');
+ if(engine){busy=true;$('status').textContent='Switching brains…';orb.classList.add('think');
+  try{await engine.reload($('model').value,)}catch(e){add('note','Could not switch: '+(e?.message||e))}
+  busy=false;orb.classList.remove('think');$('status').textContent='Your own AI. Runs on this device, learns from you.'}
+});
+
+function prompt(q){
+ const {facts,lessons}=relevant(q);
+ let sys=PERSONA+'\n\nWhat you know (your memory):\n'+facts.map(m=>'- '+m.text).join('\n');
+ if(lessons.length)sys+='\n\nLessons from your owner about how to answer (follow these):\n'+lessons.map(l=>`When asked: "${l.q}"\nA good answer: "${l.a}"`).join('\n');
+ return [{role:'system',content:sys},...chat.slice(-12)];
+}
+
+async function send(text){
+ text=text.trim();if(busy||!text||!engine)return;
+ busy=true;$('send').disabled=true;orb.classList.add('think');$('status').textContent='Thinking…';
+ // explicit "remember ..." always learned
+ const rm=text.match(/^(?:please\s+)?remember(?:\s+that)?[:,]?\s+(.+)/i);
+ if(rm){const m=await remember(rm[1].replace(/[.!]+$/,'')+'.');if(m)add('note','Pip learned: '+m.text)}
+ add('user',text);chat.push({role:'user',content:text});
+ const bubble=add('assistant','…');let out='';
+ try{
+  const stream=await engine.chat.completions.create({messages:prompt(text),stream:true,temperature:0.7,max_tokens:400});
+  for await(const c of stream){out+=c.choices[0]?.delta?.content||'';bubble.textContent=out;log.scrollTop=log.scrollHeight}
+  out=out.trim()||'…';bubble.textContent=out;
+  chat.push({role:'assistant',content:out});chat=chat.slice(-40);chats++;
+  await put('kv',chat,'chat');await put('kv',chats,'chats');
+  feedback(bubble,text,out);render();
+  if(!rm)await learn(text);
+ }catch(e){chat.pop();bubble.textContent='My brain hiccuped: '+(e?.message||e)}
+ busy=false;$('send').disabled=false;orb.classList.remove('think');$('status').textContent='Your own AI. Runs on this device, learns from you.';
+}
+
+// Pip reads what you said and decides what's worth remembering
+async function learn(text){
+ if(words(text).length<3)return;
+ try{
+  const r=await engine.chat.completions.create({temperature:0,max_tokens:150,messages:[
+   {role:'system',content:'You extract personal facts for a memory. Reply ONLY with a JSON array of short third-person sentences about the user (name, likes, work, goals, people, plans). Reply [] if there are none. Never include questions, opinions about Pip, or general knowledge.'},
+   {role:'user',content:'Message: "I\'m Sam and I love pizza. What\'s 2+2?"'},{role:'assistant',content:'["The owner\'s name is Sam.","The owner loves pizza."]'},
+   {role:'user',content:'Message: "how are you today?"'},{role:'assistant',content:'[]'},
+   {role:'user',content:'Message: '+JSON.stringify(text)}]});
+  const raw=r.choices[0]?.message?.content||'';
+  const arr=JSON.parse(raw.slice(raw.indexOf('['),raw.lastIndexOf(']')+1)||'[]');
+  for(const f of arr.slice(0,4))if(typeof f==='string'&&f.length>8){const m=await remember(f);if(m)add('note','Pip learned: '+m.text)}
+ }catch{}
+}
+
+let fixing=null;
+function feedback(bubble,q,a){
+ const row=document.createElement('div');row.className='fb';
+ const up=document.createElement('button');up.className='ghost';up.type='button';up.textContent='👍';up.setAttribute('aria-label','Good answer');
+ const dn=document.createElement('button');dn.className='ghost';dn.type='button';dn.textContent='👎';dn.setAttribute('aria-label','Bad answer, teach a better one');
+ up.onclick=async()=>{const e={id:uid(),q,a,t:Date.now(),kind:'good'};exs.push(e);await put('ex',e);row.textContent='Pip will remember this was a good answer.';row.className='note';render()};
+ dn.onclick=()=>{fixing={q,row};$('fixt').value='';$('fix').showModal()};
+ row.append(up,dn);bubble.after(row);
+}
+$('fixf').addEventListener('submit',async ev=>{
+ if(ev.submitter?.value==='cancel'||!fixing)return;
+ const a=$('fixt').value.trim();if(!a)return;
+ const e={id:uid(),q:fixing.q,a,t:Date.now(),kind:'fix'};exs.push(e);await put('ex',e);
+ fixing.row.textContent='Lesson saved. Pip will answer like that next time.';fixing.row.className='note';fixing=null;render();
+});
+
+/* ---------- Controls ---------- */
+$('wake').onclick=wake;
+$('f').addEventListener('submit',e=>{e.preventDefault();const t=$('msg').value;$('msg').value='';send(t)});
+$('msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('f').requestSubmit()}});
+$('teachBtn').onclick=async()=>{const m=await remember($('teach').value);$('teach').value='';if(m&&engine)add('note','Pip learned: '+m.text)};
+$('teach').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('teachBtn').click()}});
+$('clr').onclick=async()=>{chat=[];await put('kv',chat,'chat');log.textContent='';add('note','Chat cleared. Pip still remembers everything it learned.')};
+const save=(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('exp').onclick=()=>save('pip-backup.json',JSON.stringify({v:1,mems,exs,chat,chats},null,1),'application/json');
+$('ds').onclick=()=>save('pip-training.jsonl',exs.map(e=>JSON.stringify({messages:[{role:'system',content:PERSONA},{role:'user',content:e.q},{role:'assistant',content:e.a}]})).join('\n'),'application/jsonl');
+$('imp').onchange=async e=>{
+ try{const d=JSON.parse(await e.target.files[0].text());
+  for(const m of d.mems||[])if(m?.id&&typeof m.text==='string')await put('mem',m);
+  for(const x of d.exs||[])if(x?.id&&typeof x.q==='string')await put('ex',x);
+  if(Array.isArray(d.chat))await put('kv',d.chat,'chat');
+  await boot();$('status').textContent='Backup restored.';
+ }catch{$('status').textContent='That file is not a Pip backup.'}
+};
+
+async function boot(){
+ try{idb=await open()}catch{$('ltext').textContent='This browser blocks storage, so Pip cannot learn here. Try a normal (not private) window.';return}
+ mems=await all('mem');exs=await all('ex');chat=(await kv('chat'))||[];chats=(await kv('chats'))||0;
+ if(!(await kv('seeded'))){for(const c of CORE)await remember(c,true);await put('kv',true,'seeded');}
+ const mdl=await kv('model');if(mdl)$('model').value=mdl;
+ render();
+}
+boot();
+}
+</script>
+</body>
+</html>

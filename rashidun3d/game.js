@@ -78,7 +78,7 @@ const TEAM_MAT = {};
 async function loadModels(progress) {
   const loader = new GLTFLoader(); let done = 0;
   await Promise.all(MODEL_NAMES.map(async (n) => {
-    const g = await loader.loadAsync(`assets/models/${n}.glb`);
+    const g = await loader.loadAsync(`assets/models/${n}.json`);
     MODELS[n] = g.scene; progress(++done / MODEL_NAMES.length);
   }));
   for (const t in TEAMS) TEAM_MAT[t] = new THREE.MeshStandardMaterial({ color: TEAMS[t].color, roughness: 0.8, name: "team" });

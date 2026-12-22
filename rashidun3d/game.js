@@ -395,22 +395,55 @@ const ents = [];        // every unit, building and resource
 const byId = new Map();
 const projectiles = [];
 
+// ------------------------------------------------------------------ the campaign: veterans, spoils and the war council carry from battle to battle
+const CAMP_KEY = "rashidun3d.campaign";
+const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
+const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
+const BOONS = {
+  stores: { name: "Stores of Madīna", tip: "Begin every battle with 150 more food and 100 more wood." },
+  muhajirun: { name: "Companions of the march", tip: "Two more veteran spearmen join you at the start of every battle." },
+  scouts: { name: "Bedouin scouts", tip: "Horsemen and camel riders move 12% faster." },
+  bowmen: { name: "Archers of the Ḥijāz", tip: "Archers strike 20% harder." },
+  diwan: { name: "The register begun", tip: "Start every battle with the Dīwān already founded: gatherers work 20% faster." },
+  mail: { name: "Mail from al-Yaman", tip: "Start every battle with mail already issued: +2 armour for your soldiers." },
+};
+const VET_MAX = 6;
+// a veteran keeps its own copy of the unit's numbers: tougher and harder-hitting
+function veteranOf(type) { const d = UNITS[type]; return { ...d, hp: Math.round(d.hp * 1.25), atk: +(d.atk * 1.2).toFixed(1), vet: true, name: "Veteran " + d.name.toLowerCase() } }
+function applyBoonsToUnit(u) {
+  if (u.team !== "player") return;
+  const b = G.boons;
+  if (b.includes("scouts") && (u.d.kind === "cav" || u.type === "camel_rider")) u.d = { ...u.d, speed: u.d.speed * 1.12 };
+  if (b.includes("bowmen") && u.type === "archer") u.d = { ...u.d, atk: +(u.d.atk * 1.2).toFixed(1) };
+}
+const starTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.translate(32, 32); g.beginPath();
+  for (let i = 0; i < 16; i++) { const r = i % 2 ? 12 : 28, a = i / 16 * Math.PI * 2 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r) } g.closePath();
+  g.fillStyle = "#f2c94c"; g.strokeStyle = "#6a4a10"; g.lineWidth = 4; g.stroke(); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t })();
+function makeVeteran(u) {
+  u.d = veteranOf(u.type); u.hp = u.d.hp; applyBoonsToUnit(u);
+  const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, depthTest: false, transparent: true }));
+  st.scale.setScalar(0.42); st.position.y = u.d.kind === "cav" ? 3.3 : u.type === "camel_rider" ? 3.8 : 2.45; st.renderOrder = 3; st.userData.noPick = true; u.mesh.add(st);
+  return u;
+}
 function newGameState(mission) {
   for (const e of ents) scene.remove(e.mesh);
   ents.length = 0; byId.clear(); projectiles.length = 0; blocked = new Uint8Array(N * N);
   for (const o of [...scene.children]) if (o.userData.decor) scene.remove(o);
   G = { m: mission, res: { ...mission.start }, time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave, wave: 0 }, research: {}, researching: null,
-    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 } };
+    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: loadCamp().boons };
 }
 
 function addEnt(e) { e.id = nextId++; ents.push(e); byId.set(e.id, e); scene.add(e.mesh); return e }
 function spawnUnit(type, team, x, z) {
+  const u = spawnUnit0(type, team, x, z); if (G) applyBoonsToUnit(u); return u;
+}
+function spawnUnit0(type, team, x, z) {
   const d = UNITS[type], mesh = makeMesh(d.model, team);
   const s = (d.scale || 1) * 1.3; mesh.scale.setScalar(s);
   mesh.position.set(x, 0, z); mesh.rotation.y = team === "player" ? Math.PI : 0;
   const ring = selRing(d.kind === "ele" ? 2.2 : d.kind === "cav" ? 1.4 : 0.8); mesh.add(ring);
   return addEnt({ cat: "unit", type, team, d, mesh, ring, hp: d.hp, x, z, vx: 0, vz: 0, r: d.kind === "ele" ? 1.8 : d.kind === "cav" ? 1.1 : 0.55,
-    order: null, cool: rand(0, 1), carry: 0, carryRes: null, anim: 0, atkAnim: 0, path: null, repath: 0, scan: rand(0, 0.5) });
+    order: null, cool: rand(0, 1), carry: 0, carryRes: null, anim: 0, atkAnim: 0, path: null, repath: 0, scan: rand(0, 0.5), kills: 0 });
 }
 function spawnBuilding(type, team, x, z, built = true) {
   const d = BUILDINGS[type], mesh = makeMesh(d.model, team);
@@ -534,6 +567,7 @@ function damage(att, tgt, amount) {
 function kill(e, by) {
   if (e.dead) return;
   if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
+  if (by && by.cat === "unit" && e.cat === "unit") by.kills = (by.kills || 0) + 1;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
   if (e.d.hero) msg(`${e.d.name} is wounded and carried from the field. His rāya is lowered.`, "bad");
   removeEnt(e); sfx(e.cat === "building" ? "build" : "tap");
@@ -781,12 +815,19 @@ function setupMission(mission) {
   const P = [-62, 58], E = [62, -60];
   spawnBuilding("town_center", "player", P[0], P[1]);
   // enough houses for the starting host, with room for five more
-  const startPop = mission.workers + Object.entries(mission.startArmy).reduce((s, [t, n]) => s + UNITS[t].pop * n, 0);
+  // what the campaign carries into this battle
+  const camp = loadCamp(), vets = [...camp.veterans, ...(G.boons.includes("muhajirun") ? ["spearman", "spearman"] : [])];
+  for (const k of ["f", "w", "g"]) G.res[k] += camp.spoils[k] || 0;
+  if (G.boons.includes("stores")) { G.res.f += 150; G.res.w += 100 }
+  if (G.boons.includes("diwan")) G.research.diwan = true;
+  if (G.boons.includes("mail")) G.research.armour = true;
+  const startPop = mission.workers + Object.entries(mission.startArmy).reduce((s, [t, n]) => s + UNITS[t].pop * n, 0) + vets.reduce((s, t) => s + UNITS[t].pop, 0);
   const spots = [[12, 4], [-11, -6], [12, 10], [-11, 0], [-11, 6], [0, 12]];
   for (let i = 0; i < Math.max(2, Math.ceil((startPop + 5 - 10) / 5)) && i < spots.length; i++) spawnBuilding("house", "player", P[0] + spots[i][0], P[1] + spots[i][1]);
   for (let i = 0; i < mission.workers; i++) spawnUnit("worker", "player", P[0] + 6 + (i % 3) * 1.6, P[1] - 7 - (i / 3 | 0) * 1.6);
   let k = 0;
   for (const [type, n] of Object.entries(mission.startArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, "player", P[0] + 14 + (k % 6) * 1.9, P[1] - 14 - Math.floor(k / 6) * 2.2);
+  vets.forEach((t, i) => makeVeteran(spawnUnit(t, "player", P[0] + 6 + (i % 4) * 2.2, P[1] - 18 - Math.floor(i / 4) * 2.4)));
   mission.banners.forEach((b, i) => { const r = spawnUnit(b[2], "player", P[0] + 18 + i * 5, P[1] - 10); r.label = b[0]; r.sub = b[1] });
   // resources near the player
   if (river === 0) addRiver(0);
@@ -1164,12 +1205,14 @@ function mainMenu() {
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in three battles of the early conquests.</p>
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
+    <div class="row"><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
       <li>Arrow keys or screen edges: move the camera. Wheel: zoom. <b>[</b> and <b>]</b>, Shift+wheel, Alt+drag or middle-drag: rotate. Home: face north. Minimap: jump.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
+  $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); mainMenu() };
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
     Sound.init();
     if (b.classList.contains("locked")) { const t = $("#cmap-tip"); t.textContent = "Win al-Yamāma first: the Ridda must be settled before the caliphate can march north."; t.classList.add("show"); return }
@@ -1214,7 +1257,10 @@ function campaignMap(done) {
 }
 function briefing(m) {
   const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
-  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}
+  const camp = loadCamp(), vn = camp.veterans.length, sp = costStr(camp.spoils);
+  const bring = vn || sp || camp.boons.length ? `<div class="carry"><b>From earlier battles</b>${vn ? `<span>★ ${vn} veteran${vn > 1 ? "s" : ""} march with you</span>` : ""}${sp ? `<span>Spoils: ${sp}</span>` : ""}
+    ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
+  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
   $("#go").onclick = () => { hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
@@ -1222,13 +1268,38 @@ function briefing(m) {
 }
 function endScreen(win) {
   const m = G.m; G.paused = true; Sound.play(win ? "victory" : "defeat");
-  if (win) { const done = JSON.parse(store.get("rashidun3d.done") || "{}"); done[m.id] = true; store.set("rashidun3d.done", JSON.stringify(done)) }
+  const done = JSON.parse(store.get("rashidun3d.done") || "{}"), firstWin = win && !done[m.id];
+  let carried = "", council = [];
+  if (win) {
+    done[m.id] = true; store.set("rashidun3d.done", JSON.stringify(done));
+    // the best survivors march on as veterans; a quarter of the stores goes with them
+    const camp = loadCamp();
+    const survivors = ents.filter((e) => e.cat === "unit" && e.team === "player" && !e.dead && !e.d.hero && e.type !== "worker")
+      .sort((a, b) => (b.d.vet ? 1 : 0) - (a.d.vet ? 1 : 0) || b.kills - a.kills || b.hp / b.d.hp - a.hp / a.d.hp).slice(0, VET_MAX);
+    camp.veterans = survivors.map((e) => e.type);
+    for (const k of ["f", "w", "g"]) camp.spoils[k] = Math.min(200, Math.floor(G.res[k] * 0.25));
+    saveCamp(camp);
+    const names = Object.entries(camp.veterans.reduce((a, t) => (a[t] = (a[t] || 0) + 1, a), {})).map(([t, n]) => `${n} ${n > 1 ? UNITS[t].name.toLowerCase().replace(/man$/, "men").replace(/([^n])$/, "$1s") : UNITS[t].name.toLowerCase()}`).join(", ");
+    carried = `<div class="carry"><b>Carried to the next battle</b><span>${camp.veterans.length ? `★ Veterans: ${names}` : "No veterans survived"}</span><span>Spoils: ${costStr(camp.spoils) || "none"}</span></div>`;
+    // the war council: after the first win of each battle, choose one lasting advantage
+    const left = Object.keys(BOONS).filter((k) => !camp.boons.includes(k));
+    if (firstWin && left.length && MISSIONS.some((x) => !done[x.id])) council = left.sort(() => Math.random() - 0.5).slice(0, 3);
+  }
   const mins = Math.floor(G.time / 60);
   showMenu(`<div class="kicker">${m.year}</div><h2>${win ? "Victory at " + m.title : "Defeat at " + m.title}</h2>
     ${win ? m.win : `<p>Your camp has fallen. The day went otherwise than it did in history; try again.</p>`}
     <p class="dim">Time ${mins} min · enemies defeated ${G.stats.killed} · your losses ${G.stats.lost}</p>
+    ${carried}
+    ${council.length ? `<div class="council"><b>The war council</b><p>The commanders meet. Choose one advantage to keep for the rest of the campaign.</p>
+      <div class="boons">${council.map((k) => `<button data-boon="${k}"><b>${BOONS[k].name}</b><span>${BOONS[k].tip}</span></button>`).join("")}</div></div>` : ""}
+    ${win && MISSIONS.every((x) => done[x.id]) ? `<p class="lead">All three lands are claimed. The campaign of the conquests is complete.</p>` : ""}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
-    <div class="row"><button class="primary" id="again">${win ? "Choose another battle" : "Try again"}</button></div>`);
+    <div class="row"><button class="primary" id="again" ${council.length ? "disabled" : ""}>${win ? "Return to the campaign map" : "Try again"}</button></div>`);
+  $("#menu-body").querySelectorAll("button[data-boon]").forEach((b) => b.onclick = () => {
+    const camp = loadCamp(); camp.boons.push(b.dataset.boon); saveCamp(camp); sfx("build");
+    $("#menu-body").querySelectorAll("button[data-boon]").forEach((x) => { x.disabled = true; x.classList.toggle("chosen", x === b) });
+    $("#again").disabled = false;
+  });
   $("#again").onclick = () => { $("#hud").classList.remove("show"); if (win) mainMenu(); else briefing(m) };
 }
 function togglePause() {

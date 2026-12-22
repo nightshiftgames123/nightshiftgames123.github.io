@@ -22,7 +22,13 @@ pal({
 
 // ---------- people ----------
 // A face that reads up close: open eyes with irises, brows, a real nose, cheeks, moustache, lips and a jaw beard.
-function face({ skin = "skin", beard = "black", beardLen = 0.12, r = 0.15 } = {}) {
+function face({ skin = "skin", beard = "black", beardLen = 0.12, r = 0.15, veil = false } = {}) {
+  // the named Companions are never given a face: a plain white veil covers the head, as in the old miniatures
+  if (veil) return [
+    sphere(r * 1.03, { mat: "wrap", detail: 2, scale: [0.92, 1.1, 1.0], smooth: 60 }),
+    lathe([r * 0.95, -0.2, r * 1.05, -0.08, r * 0.98, 0.02], { mat: "wrap", sides: 14, pos: [0, -0.06, 0.005], scale: [1, 1, 1.02], smooth: 60 }),
+    torus(r * 0.9, 0.012, { mat: "gold", pos: [0, -0.23, 0.0], sides: 4, rings: 18 }),
+  ]
   return [
     sphere(r, { mat: skin, detail: 2, scale: [0.9, 1.08, 0.98], smooth: 60 }),
     sym("x",
@@ -64,7 +70,7 @@ function shieldR(x, y, z, kind = "round") {
     cyl(0.17, 0.02, { mat: "team", sides: 14, rot: [90, 0, 0], pos: [x, y, z + 0.035] }), sphere(0.06, { mat: "iron", pos: [x, y, z + 0.06] })]
 }
 // person: robe to mid-calf, belt, baldric in team colour, tapered arms and legs.
-function person({ head = "wrap", robe = "cloth", robeD = "clothD", legs = "leatherD", torso = null, weapon = "spear", shield = null, beard = "black", skin = "skin", cloak = null } = {}) {
+function person({ head = "wrap", robe = "cloth", robeD = "clothD", legs = "leatherD", torso = null, weapon = "spear", shield = null, beard = "black", skin = "skin", cloak = null, veil = false } = {}) {
   const t = torso || robe
   const arm = (side) => part(side < 0 ? "armL" : "armR", { pivot: [side * 0.27, 1.42, 0] },
     tube([side * 0.27, 1.42, 0, side * 0.3, 1.15, 0.02, side * 0.3, 0.9, 0.06], 0.065, { mat: t, sides: 8 }),
@@ -85,7 +91,7 @@ function person({ head = "wrap", robe = "cloth", robeD = "clothD", legs = "leath
     lathe([0.2, 0.42, 0.205, 0.5], { mat: robeD, sides: 12 }),                                        // hem
     cloak ? lathe([0.3, 0.5, 0.26, 1.0, 0.24, 1.45], { mat: cloak, sides: 10, pos: [0, 0, -0.05], scale: [1, 1, 0.55] }) : [],
     cyl(0.06, 0.12, { mat: skin, sides: 8, pos: [0, 1.48, 0] }),
-    part("head", { pivot: [0, 1.7, 0] }, tf({ pos: [0, 1.7, 0] }, face({ skin, beard }), headgear(head))),
+    part("head", { pivot: [0, 1.7, 0] }, tf({ pos: [0, 1.7, 0] }, face({ skin, beard, veil }), headgear(head))),
     arm(-1), arm(1),
   ]
 }
@@ -148,7 +154,7 @@ function camel() {
   ]
 }
 // a rider sitting at height y (legs astride)
-function rider(y, z, { weapon = "lance", head = "wrap", torso = "leather", robe = "cloth", skin = "skin", beard = "black", shield = null, cloak = null } = {}) {
+function rider(y, z, { weapon = "lance", head = "wrap", torso = "leather", robe = "cloth", skin = "skin", beard = "black", shield = null, cloak = null, veil = false } = {}) {
   return tf({ pos: [0, y, z] },
     lathe([0.22, -0.05, 0.2, 0.1, 0.23, 0.3, 0.25, 0.46, 0.2, 0.56, 0.08, 0.6], { mat: torso, sides: 12 }),
     torus(0.21, 0.035, { mat: "leatherD", pos: [0, 0.12, 0], sides: 5, rings: 16 }),
@@ -156,7 +162,7 @@ function rider(y, z, { weapon = "lance", head = "wrap", torso = "leather", robe 
     cloak ? lathe([0.28, -0.3, 0.25, 0.1, 0.24, 0.55], { mat: cloak, sides: 10, pos: [0, 0, -0.08], scale: [1, 1, 0.55] }) : [],
     sym("x", tube([0.15, 0.0, 0.05, 0.28, -0.25, 0.2, 0.3, -0.62, 0.15], 0.075, { mat: robe, sides: 7 }), box(0.11, 0.08, 0.22, { mat: "leatherD", pos: [0.3, -0.68, 0.2], bevel: 0.02 })),
     cyl(0.06, 0.12, { mat: skin, sides: 8, pos: [0, 0.58, 0] }),
-    part("head", { pivot: [0, 0.8, 0] }, tf({ pos: [0, 0.8, 0] }, face({ skin, beard }), headgear(head))),
+    part("head", { pivot: [0, 0.8, 0] }, tf({ pos: [0, 0.8, 0] }, face({ skin, beard, veil }), headgear(head))),
     tube([-0.26, 0.52, 0, -0.3, 0.3, 0.12, -0.25, 0.15, 0.3], 0.065, { mat: torso, sides: 8 }), sphere(0.055, { mat: skin, pos: [-0.25, 0.13, 0.34] }),
     shield ? shieldR(-0.36, 0.25, 0.1, shield) : [],
     part("armR", { pivot: [0.27, 0.52, 0] }, tube([0.27, 0.52, 0, 0.3, 0.26, 0.02, 0.3, 0.02, 0.06], 0.065, { mat: torso, sides: 8 }), sphere(0.055, { mat: skin, pos: [0.3, -0.02, 0.07] }),
@@ -195,13 +201,13 @@ function banner(x, y0, h, z = 0.15) {
       box(0.8, 0.05, 0.04, { mat: "flagW", pos: [x + 0.54, y0 + h - 0.3, z] }), box(0.55, 0.05, 0.04, { mat: "flagW", pos: [x + 0.54, y0 + h - 0.42, z] }))]
 }
 model("khalid", { smooth: 40, ao: true }, ...horse("horseB", "horseBD", { len: 1.8 }),
-  rider(1.58, -0.05, { weapon: "sword", head: "redcap", torso: "iron", robe: "redD", cloak: "redD" }), banner(-0.3, 0.6, 3.6, 0.3))
+  rider(1.58, -0.05, { weapon: "sword", head: "redcap", torso: "iron", robe: "redD", cloak: "redD", veil: true }), banner(-0.3, 0.6, 3.6, 0.3))
 model("abu_ubayda", { smooth: 40, ao: true }, ...horse("horseG", "horseGD", { mane: "horseGD" }),
-  rider(1.58, -0.05, { weapon: "sword", head: "wrap", torso: "cloth", robe: "cloth", skin: "skinL", beard: "brow", cloak: "team" }), banner(-0.3, 0.6, 3.6, 0.3))
+  rider(1.58, -0.05, { weapon: "sword", head: "wrap", torso: "cloth", robe: "cloth", skin: "skinL", beard: "brow", cloak: "team", veil: true }), banner(-0.3, 0.6, 3.6, 0.3))
 model("qaqa", { smooth: 40, ao: true }, ...horse("horse", "horseD", { len: 1.8 }),
-  rider(1.58, -0.05, { weapon: "lance", head: "helmet", torso: "iron", robe: "ironD", cloak: "black" }), banner(-0.3, 0.6, 3.6, 0.3))
+  rider(1.58, -0.05, { weapon: "lance", head: "helmet", torso: "iron", robe: "ironD", cloak: "black", veil: true }), banner(-0.3, 0.6, 3.6, 0.3))
 // Saʿd ibn Abī Waqqāṣ: on foot, the famous archer of the Companions
-model("sad", { smooth: 40, ao: true }, ...person({ weapon: "bow", head: "black", robe: "clothD", torso: "leather", skin: "skinD", cloak: "team" }),
+model("sad", { smooth: 40, ao: true }, ...person({ weapon: "bow", head: "black", robe: "clothD", torso: "leather", skin: "skinD", cloak: "team", veil: true }),
   cyl(0.08, 0.55, { mat: "leatherD", sides: 6, pos: [0.18, 0.95, -0.22], rot: [0, 0, -20] }),
   banner(0.0, 0.7, 3.0, -0.28))
 

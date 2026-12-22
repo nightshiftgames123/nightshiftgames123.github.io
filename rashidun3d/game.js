@@ -1,6 +1,7 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MEDALLIONS } from "./medallions.js";
 import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS } from "./data.js";
 
 const $ = (s) => document.querySelector(s);
@@ -264,6 +265,8 @@ function makePortraits() {
   const oldA = renderer.getClearAlpha(), oldC = renderer.getClearColor(new THREE.Color()); renderer.setClearColor(0x000000, 0);
   for (const [type, d] of Object.entries(UNITS)) {
     if (!d.hero) continue;
+    // the Companions are shown by a calligraphic name medallion, never by a painted or rendered face
+    if (MEDALLIONS[type]) { PORTRAIT[type] = MEDALLIONS[type]; continue }
     const m = makeMesh(d.model, "player"); ps.add(m); m.updateMatrixWorld(true);
     const head = m.userData.parts.head || m;
     const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3());
@@ -1165,7 +1168,7 @@ function mainMenu() {
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => { Sound.init(); briefing(MISSIONS[+b.dataset.m]) });
 }
 function briefing(m) {
-  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="Portrait of ${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
+  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);

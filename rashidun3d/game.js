@@ -1175,20 +1175,58 @@ const overlay = $("#overlay"), oc = overlay.getContext("2d");
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitV = new THREE.Vector3();
 function groundAt(px, py) {
   const r = canvas.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(groundPlane, hitV) ? hitV.clone() : null;
+  ray.setFromCamera(ndc, camera);
+  // walk the ray down onto the real ground (hills, ridges and gorges), then refine the crossing
+  const o = ray.ray.origin, d = ray.ray.direction, above = (t) => o.y + d.y * t - groundH(o.x + d.x * t, o.z + d.z * t);
+  let t0 = 0, t1 = 0, hit = false;
+  for (let t = 0; t < 900; t += 1.5) { if (above(t) <= 0) { t1 = t; t0 = Math.max(0, t - 1.5); hit = true; break } }
+  if (!hit) return ray.ray.intersectPlane(groundPlane, hitV) ? hitV.clone() : null;
+  for (let i = 0; i < 12; i++) { const m = (t0 + t1) / 2; if (above(m) > 0) t0 = m; else t1 = m }
+  const t = (t0 + t1) / 2; return new THREE.Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
 }
 const scr = new THREE.Vector3();
 function toScreen(x, y, z) { scr.set(x, y, z).project(camera); const r = canvas.getBoundingClientRect(); return [(scr.x + 1) / 2 * r.width, (1 - scr.y) / 2 * r.height, scr.z] }
+const camRight = new THREE.Vector3();
+// the height of a thing as drawn, measured once from its mesh
+function entHeight(e) {
+  if (e.hgt == null) { const b = new THREE.Box3().setFromObject(e.mesh); e.hgt = isFinite(b.max.y) ? clamp(b.max.y - e.mesh.position.y, 0.6, 14) : 2 }
+  return e.hgt;
+}
 function pickEnt(px, py) {
-  const g = groundAt(px, py); const r = canvas.getBoundingClientRect(); let best = null, bd = 1e9;
+  const g = groundAt(px, py), r = canvas.getBoundingClientRect(), mx = px - r.left, my = py - r.top;
+  camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  const slack = isTouch ? 16 : 8;
+  let best = null, bd = 1e9;
   for (const e of ents) {
-    const h = e.cat === "unit" ? (e.d.kind === "ele" ? 3 : e.d.kind === "cav" ? 2.2 : 1.6) : e.cat === "res" ? 2 : 2.5;
-    const [sx, sy] = toScreen(e.x, h * 0.6, e.z);
-    const d = Math.hypot(sx - (px - r.left), sy - (py - r.top));
-    const lim = e.cat === "unit" ? 22 : 0;
-    if (e.cat === "unit" && d < lim && d < bd) { bd = d; best = e }
-    if (e.cat !== "unit" && g && edgeDist({ x: g.x, z: g.z }, e) < 0.3 && 30 < bd) { bd = 30; best = e }
+    if (e.dead || !e.mesh) continue;
+    const y0 = groundH(e.x, e.z);
+    if (e.cat === "unit") {
+      const h = e.d.kind === "ele" ? 3 : e.d.kind === "cav" ? 2.2 : 1.6;
+      const [sx, sy] = toScreen(e.x, y0 + h * 0.6, e.z), d = Math.hypot(sx - mx, sy - my);
+      if (d < (isTouch ? 28 : 22) && d < bd) { bd = d; best = e }
+      continue;
+    }
+    // trees, mines, fields and buildings: anywhere on the body counts, from the foot to the top
+    const h = entHeight(e), [ax, ay, az] = toScreen(e.x, y0 + 0.2, e.z), [bx, by] = toScreen(e.x, y0 + h * 0.85, e.z);
+    if (az > 1) continue;
+    const [ex] = toScreen(e.x + camRight.x * e.r, y0 + h * 0.5, e.z + camRight.z * e.r), [cx2] = toScreen(e.x, y0 + h * 0.5, e.z);
+    const rad = Math.max(Math.abs(ex - cx2), 6) + slack;
+    const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1, k = clamp(((mx - ax) * vx + (my - ay) * vy) / l2, 0, 1);
+    let d = Math.hypot(mx - (ax + vx * k), my - (ay + vy * k));
+    if (g && edgeDist({ x: g.x, z: g.z }, e) < 0.4) d = 0;
+    if (d > rad) continue;
+    // resources a little ahead of buildings, so a tree by a wall is still easy to pick
+    const score = 30 + d / rad * 20 - (e.cat === "res" ? 6 : 0);
+    if (score < bd) { bd = score; best = e }
   }
+  return best;
+}
+// a click just beside a tree, mine or field, with workers selected, still means "gather here"
+function nearRes(units, x, z) {
+  if (!units.some((u) => u.type === "worker")) return null;
+  let best = null, bd = isTouch ? 5 : 3.5;
+  for (const e of ents) if (e.cat === "res" && !e.dead) { const d = edgeDist({ x, z }, e); if (d < bd) { bd = d; best = e } }
+  for (const e of ents) if (e.cat === "building" && e.team === "player" && e.d.food && e.built >= 1) { const d = edgeDist({ x, z }, e); if (d < Math.min(bd, 1.5)) { bd = d; best = e } }
   return best;
 }
 let drag = null, keys = {}, mouse = { x: 0, y: 0, in: false }, lastClick = { t: 0, id: 0 };
@@ -1267,8 +1305,8 @@ function boxSelect(x0, y0, x1, y1, add) {
 function rightClick(px, py, shift) {
   if (!G.sel.length || G.sel[0].team !== "player") return;
   const g = groundAt(px, py); if (!g) return;
-  const hit = pickEnt(px, py);
   const units = G.sel.filter((s) => s.cat === "unit");
+  const hit = pickEnt(px, py) || nearRes(units, g.x, g.z);
   if (!units.length) { for (const b of G.sel) if (b.cat === "building" && b.d.trains) b.rally = { x: g.x, z: g.z, target: hit && hit.cat === "res" ? hit.id : null }; marker(g.x, g.z, "#ffd166"); msg("Rally point set."); return }
   command(units, g.x, g.z, hit);
   marker(g.x, g.z, hit && enemyOf(units[0], hit) ? "#ff5050" : "#7dff9a");
@@ -1687,5 +1725,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable };
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding };
 })().catch(showLoadError);

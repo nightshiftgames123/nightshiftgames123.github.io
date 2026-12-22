@@ -11,8 +11,8 @@ export const SRC = {
 };
 
 export const TEAMS = {
-  player: { name: "The Caliphate", color: "#2e8b4a", css: "#3fae62" },
-  ridda: { name: "Banū Ḥanīfa", color: "#77736c", css: "#a8a49c" },
+  player: { name: "The Caliphate", color: "#2f9e54", css: "#45c06c" },
+  ridda: { name: "Banū Ḥanīfa", color: "#c2652a", css: "#e88a4a" },
   rome: { name: "Eastern Rome", color: "#b0303a", css: "#e05058" },
   persia: { name: "Sasanian Persia", color: "#6a3a90", css: "#a070d0" },
 };

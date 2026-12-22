@@ -2,7 +2,7 @@
 // The Prophet ﷺ and the other prophets are never modelled. Commanders carry their own banner (rāya).
 pal({
   skin: "#b07a52", skinL: "#d6a57a", eye: "#1e1612",
-  cloth: "#efe6cf", clothD: "#c9b996", wrap: "#f4efe2", veil: { color: "#f6efdf", rough: 0.75 }, veilS: { color: "#e4d8bf", rough: 0.8 }, goldD: { color: "#a8781e", metal: 0.5, rough: 0.4 }, black: "#262321",
+  cloth: "#efe6cf", clothD: "#c9b996", wrap: "#f4efe2", doorP: "#2f8796", veil: { color: "#f6efdf", rough: 0.75 }, veilS: { color: "#e4d8bf", rough: 0.8 }, goldD: { color: "#a8781e", metal: 0.5, rough: 0.4 }, black: "#262321",
   team: "#2f7a43", teamD: "#215a30",
   leather: "#7a5232", leatherD: "#523620", wood: "#9c6a4d", woodD: "#6e4535",
   iron: { color: "#8c929c", metal: 0.6, rough: 0.45 }, ironD: { color: "#5e646e", metal: 0.6, rough: 0.5 },
@@ -109,18 +109,18 @@ function person({ head = "wrap", robe = "cloth", robeD = "clothD", legs = "leath
     lathe([0.2, 0.42, 0.205, 0.5], { mat: robeD, sides: 12 }),                                        // hem
     cloak ? lathe([0.3, 0.5, 0.26, 1.0, 0.24, 1.45], { mat: cloak, sides: 10, pos: [0, 0, -0.05], scale: [1, 1, 0.55] }) : [],
     cyl(0.06, 0.12, { mat: skin, sides: 8, pos: [0, 1.48, 0] }),
-    part("head", { pivot: [0, 1.7, 0] }, tf({ pos: [0, 1.7, 0] }, face({ skin, beard, veil }), headgear(head))),
+    part("head", { pivot: [0, 1.7, 0] }, tf({ pos: [0, 1.72, 0], scale: [1.14, 1.14, 1.14] }, face({ skin, beard, veil }), headgear(head))),
     arm(-1), arm(1),
   ]
 }
 model("worker", { smooth: 40, ao: true }, ...person({ weapon: "tool", robe: "clothD", robeD: "leather", beard: "brow" }))
-model("spearman", { smooth: 40, ao: true }, ...person({ weapon: "spear", shield: "round", torso: "leather" }))
-model("swordsman", { smooth: 40, ao: true }, ...person({ weapon: "sword", shield: "round", head: "helmet", torso: "iron", cloak: "teamD" }))
-model("archer", { smooth: 40, ao: true }, ...person({ weapon: "bow", robe: "cloth", torso: "clothD", head: "wrap" }),
+model("spearman", { smooth: 40, ao: true }, ...person({ weapon: "spear", shield: "round", torso: "team" }))
+model("swordsman", { smooth: 40, ao: true }, ...person({ weapon: "sword", shield: "round", head: "helmet", torso: "iron", cloak: "team" }))
+model("archer", { smooth: 40, ao: true }, ...person({ weapon: "bow", robe: "cloth", torso: "team", head: "wrap" }),
   cyl(0.08, 0.55, { mat: "leatherD", sides: 6, pos: [0.15, 0.95, -0.2], rot: [0, 0, -20] }))
 model("roman", { smooth: 40, ao: true }, ...person({ weapon: "spear", shield: "scutum", head: "roman", robe: "crest", robeD: "redD", torso: "iron", legs: "leather", beard: null }))
 model("persian", { smooth: 40, ao: true }, ...person({ weapon: "spear", shield: "round", head: "persian", robe: "purple", robeD: "purpleD", torso: "gold", legs: "purpleD" }))
-model("ridda", { smooth: 40, ao: true }, ...person({ weapon: "sword", shield: "round", head: "ridda", robe: "clothD", torso: "leather", skin: "skinD" }))
+model("ridda", { smooth: 40, ao: true }, ...person({ weapon: "sword", shield: "round", head: "ridda", robe: "clothD", torso: "team", skin: "skinD" }))
 
 // ---------- mounts ----------
 // a horse with shaped body, arched neck, head with muzzle and ears, mane and tail
@@ -180,7 +180,7 @@ function rider(y, z, { weapon = "lance", head = "wrap", torso = "leather", robe 
     cloak ? lathe([0.28, -0.3, 0.25, 0.1, 0.24, 0.55], { mat: cloak, sides: 10, pos: [0, 0, -0.08], scale: [1, 1, 0.55] }) : [],
     sym("x", tube([0.15, 0.0, 0.05, 0.28, -0.25, 0.2, 0.3, -0.62, 0.15], 0.075, { mat: robe, sides: 7 }), box(0.11, 0.08, 0.22, { mat: "leatherD", pos: [0.3, -0.68, 0.2], bevel: 0.02 })),
     cyl(0.06, 0.12, { mat: skin, sides: 8, pos: [0, 0.58, 0] }),
-    part("head", { pivot: [0, 0.8, 0] }, tf({ pos: [0, 0.8, 0] }, face({ skin, beard, veil }), headgear(head))),
+    part("head", { pivot: [0, 0.8, 0] }, tf({ pos: [0, 0.82, 0], scale: [1.14, 1.14, 1.14] }, face({ skin, beard, veil }), headgear(head))),
     tube([-0.26, 0.52, 0, -0.3, 0.3, 0.12, -0.25, 0.15, 0.3], 0.065, { mat: torso, sides: 8 }), sphere(0.055, { mat: skin, pos: [-0.25, 0.13, 0.34] }),
     shield ? shieldR(-0.36, 0.25, 0.1, shield) : [],
     part("armR", { pivot: [0.27, 0.52, 0] }, tube([0.27, 0.52, 0, 0.3, 0.26, 0.02, 0.3, 0.02, 0.06], 0.065, { mat: torso, sides: 8 }), sphere(0.055, { mat: skin, pos: [0.3, -0.02, 0.07] }),
@@ -188,8 +188,8 @@ function rider(y, z, { weapon = "lance", head = "wrap", torso = "leather", robe 
       weapon === "bow" ? [] :
       [box(0.05, 0.78, 0.015, { mat: "iron", pos: [0.3, -0.04, 0.16], rot: [70, 0, 0] }), box(0.16, 0.035, 0.05, { mat: "gold", pos: [0.3, -0.02, 0.1] })]))
 }
-model("cavalry", { smooth: 40, ao: true }, ...horse("horse", "horseD"), rider(1.58, -0.05, { weapon: "lance", shield: "round" }))
-model("camel_rider", { smooth: 40, ao: true }, ...camel(), rider(2.25, -0.1, { weapon: "sword", head: "black", robe: "clothD" }))
+model("cavalry", { smooth: 40, ao: true }, ...horse("horse", "horseD"), rider(1.58, -0.05, { weapon: "lance", shield: "round", torso: "team" }))
+model("camel_rider", { smooth: 40, ao: true }, ...camel(), rider(2.25, -0.1, { weapon: "sword", head: "black", robe: "clothD", torso: "team" }))
 model("cataphract", { smooth: 40, ao: true }, ...horse("horseB", "horseBD", { armour: true }), rider(1.58, -0.05, { weapon: "lance", head: "helmet", torso: "iron", robe: "ironD", cloak: "crest", beard: null }))
 model("elephant", { smooth: 40, ao: true },
   sphere(0.95, { mat: "ele", detail: 2, pos: [0, 1.75, 0], scale: [0.85, 0.85, 1.35] }),
@@ -254,9 +254,13 @@ function vigas(len, axis, c, y, side, o = 0) {
 const vents = (n, pos, ry = 0) => tf({ pos, rot: [0, ry, 0] }, [...Array(n)].map((_, i) => extrude([-0.1, 0, 0.1, 0, 0, 0.18], 0.06, { mat: "black", pos: [(i - (n - 1) / 2) * 0.32, 0, 0] })))
 // a studded palm-wood door in a frame with a lintel; faces +z unless turned
 const door = (pos, w = 0.9, h = 1.7, ry = 0) => tf({ pos, rot: [0, ry, 0] },
-  box(w + 0.26, h + 0.14, 0.06, { mat: "palmwood" }), box(w, h, 0.1, { mat: "woodD" }), box(0.04, h, 0.12, { mat: "palmwood" }),
+  box(w + 0.26, h + 0.14, 0.06, { mat: "palmwood" }), box(w, h, 0.1, { mat: "doorP" }), box(0.04, h, 0.12, { mat: "palmwood" }),
+  // painted geometric bands, as on Najdi doors
+  [0.2, 0.5, 0.8].map((f) => box(w * 0.9, 0.05, 0.11, { mat: "gold", pos: [0, h * f, 0] })),
   [0.3, 0.65].flatMap((f) => [-1, 0, 1].map((k) => box(0.06, 0.06, 0.13, { mat: "iron", pos: [k * w * 0.3, h * f, 0] }))),
-  box(w + 0.7, 0.15, 0.3, { mat: "palmwood", pos: [0, h + 0.12, 0.05] }))
+  box(w + 0.7, 0.15, 0.3, { mat: "palmwood", pos: [0, h + 0.12, 0.05] }),
+  // a cloth awning in the owner's colour, with a gold fringe
+  tf({ pos: [0, h + 0.4, 0.12], rot: [24, 0, 0] }, box(w + 0.55, 0.04, 0.62, { mat: "team", pos: [0, 0, 0.31] }), box(w + 0.55, 0.06, 0.04, { mat: "gold", pos: [0, -0.02, 0.62] })))
 // a clay water jar
 const jar = (x, z, s = 1, mat = "clay") => lathe([0, 0, 0.1, 0.02, 0.19, 0.16, 0.18, 0.34, 0.09, 0.44, 0.11, 0.5, 0.09, 0.5], { mat, sides: 10, pos: [x, 0, z], scale: [s, s, s] })
 // an arish: palm-frond shade on palm-trunk posts
@@ -270,6 +274,10 @@ const archPts = (w, h, n = 8) => { const r = w / 2, s = h - r, pts = [-r, 0, r, 
 // a banner on a pole in the team colour
 const pennant = (pos, h = 2.6, w = 1.0) => tf({ pos }, cyl(0.05, h, { mat: "woodD", sides: 6 }), sphere(0.08, { mat: "gold", pos: [0, h + 0.04, 0] }), box(w, w * 0.65, 0.04, { mat: "team", pos: [w / 2 + 0.05, h - w * 0.4, 0] }))
 
+// a valance: cloth tabs in the owner's colour hanging from a gold-trimmed rail along a roof edge
+const valance = (w, pos) => { const n = Math.round(w / 0.55), tw = w / n; return tf({ pos }, box(w + 0.1, 0.08, 0.07, { mat: "gold" }),
+  [...Array(n)].map((_, i) => [box(tw * 0.86, 0.42, 0.03, { mat: "team", pos: [-w / 2 + tw * (i + 0.5), -0.44, 0.02] }),
+    cone(tw * 0.43, 0.16, { mat: "team", sides: 3, pos: [-w / 2 + tw * (i + 0.5), -0.44, 0.02], rot: [180, 0, 0], scale: [1, 1, 0.08] })])) }
 const B = { ao: { dist: 0.6 } }
 model("town_center", B,
   box(8.7, 0.12, 8.7, { mat: "soilD", bevel: 0.04 }),
@@ -302,7 +310,7 @@ model("barracks", B,
   box(6.5, 0.1, 6.5, { mat: "soilD", bevel: 0.03 }),
   sym("x", box(0.5, 2.5, 5.6, { mat: "mud", pos: [2.85, 0.08, -0.2], bevel: 0.05 })), box(5.2, 2.5, 0.5, { mat: "mud", pos: [0, 0.08, -2.75], bevel: 0.05 }),
   sym("x", shurfa(5.4, "z", 2.85, 2.58, -0.2)), shurfa(5.2, "x", -2.75, 2.58),
-  arish(5.2, 2.4, 2.4, [0, 0.08, -1.4]),
+  arish(5.2, 2.4, 2.4, [0, 0.08, -1.4]), valance(5.2, [0, 2.45, -0.15]),
   tf({ pos: [-1.2, 0.08, -2.3] }, sym("x", cyl(0.06, 1.3, { mat: "woodD", sides: 5, pos: [0.8, 0, 0] })), box(1.8, 0.08, 0.08, { mat: "woodD", pos: [0, 1.1, 0] }),
     [...Array(6)].map((_, i) => tf({ pos: [-0.65 + i * 0.26, 0, 0.12], rot: [-10, 0, 0] }, cyl(0.025, 2.3, { mat: "wood", sides: 4 }), cone(0.05, 0.22, { mat: "iron", sides: 4, pos: [0, 2.3, 0] })))),
   [0.4, 1.2, 2.0].map((x) => cyl(0.32, 0.08, { mat: x === 1.2 ? "team" : "leather", sides: 12, rot: [90, 0, 0], pos: [x, 1.5, -2.48] })),
@@ -312,7 +320,7 @@ model("stable", B,
   box(6.5, 0.1, 6.5, { mat: "soilD", bevel: 0.03 }),
   sym("x", box(0.45, 2.3, 5.6, { mat: "mud", pos: [2.85, 0.08, -0.2], bevel: 0.05 })), box(5.3, 2.3, 0.45, { mat: "mud", pos: [0, 0.08, -2.78], bevel: 0.05 }),
   sym("x", shurfa(5.4, "z", 2.85, 2.38, -0.2)),
-  box(6.0, 0.14, 3.4, { mat: "palmwood", pos: [0, 2.55, -1.3], rot: [-7, 0, 0] }), box(6.1, 0.08, 3.5, { mat: "frond", pos: [0, 2.7, -1.3], rot: [-7, 0, 0], jitter: 0.04 }),
+  box(6.0, 0.14, 3.4, { mat: "palmwood", pos: [0, 2.55, -1.3], rot: [-7, 0, 0] }), box(6.1, 0.08, 3.5, { mat: "frond", pos: [0, 2.7, -1.3], rot: [-7, 0, 0], jitter: 0.04 }), valance(6.0, [0, 2.72, 0.42]),
   sym("x", cyl(0.1, 2.4, { mat: "palmwood", sides: 6, pos: [2.4, 0.08, 0.3] })), cyl(0.1, 2.4, { mat: "palmwood", sides: 6, pos: [0, 0.08, 0.3] }),
   [-1.5, 0, 1.5].map((x) => box(0.1, 1.2, 2.2, { mat: "wood", pos: [x, 0.08, -1.6] })),
   [-2.1, -0.75, 0.75, 2.1].map((x) => tf({ pos: [x, 0.08, -2.3] }, box(1.0, 0.45, 0.45, { mat: "woodD" }), box(0.85, 0.05, 0.3, { mat: "water", pos: [0, 0.42, 0] }))),
@@ -323,7 +331,7 @@ model("range", B,
   box(6.5, 0.1, 6.5, { mat: "soilD", bevel: 0.03 }),
   box(5.6, 1.9, 0.45, { mat: "mud", pos: [0, 0.08, -2.8], bevel: 0.05 }), shurfa(5.6, "x", -2.8, 1.98),
   sym("x", box(0.45, 1.3, 2.2, { mat: "mud", pos: [2.85, 0.08, -1.6], bevel: 0.05 })),
-  arish(2.6, 2.2, 2.4, [1.6, 0.08, 1.5]),
+  arish(2.6, 2.2, 2.4, [1.6, 0.08, 1.5]), valance(2.6, [1.6, 2.45, 2.62]),
   [-1.8, 0, 1.8].map((x) => tf({ pos: [x, 0.08, -2.0] }, tf({ rot: [-12, 0, 0] }, sym("x", cyl(0.04, 1.6, { mat: "woodD", sides: 4, pos: [0.3, 0, 0], rot: [0, 0, 8] }))),
     tf({ pos: [0, 1.1, 0.05], rot: [-12, 0, 0] }, cyl(0.48, 0.28, { mat: "straw", sides: 14, rot: [90, 0, 0], bevel: 0.04 }), cyl(0.3, 0.3, { mat: "flagW", sides: 14, rot: [90, 0, 0] }), cyl(0.12, 0.32, { mat: "crest", sides: 10, rot: [90, 0, 0] }),
       [[0.15, 0.1], [-0.1, -0.2], [0.25, -0.15]].map(([a, b]) => cyl(0.012, 0.5, { mat: "wood", sides: 3, rot: [90, 0, 0], pos: [a, b, 0.1] }))))),

@@ -596,19 +596,27 @@ function orderMove(units, x, z, attackMove) {
   // the body is centred on its anchor, which walks to the clicked point
   const half = (depth - Math.max(...sorted.slice(-cols).map((u) => u.r)) * 2 - 0.7) / 2;
   for (const [u, sl] of slots) sl[1] -= half;
-  const fm = { x: cx0, z: cz0, tx: x, tz: z, fx, fz, state: "form", t: 0, tick: -1, path: null,
+  const fm = { x: cx0, z: cz0, tx: x, tz: z, fx, fz, state: "form", t: 0, tick: -1, path: null, w: 1, arrT: 0,
     speed: Math.min(...units.map((u) => u.d.speed)) * 0.92, members: units };
   for (const u of units) { u.order = { type: attackMove ? "amove" : "move", x, z, fm, slot: slots.get(u) }; u.path = null }
 }
-// where a member's place is now
-function slotPos(fm, sl, atEnd) {
-  const ax = atEnd ? fm.tx : fm.x, az = atEnd ? fm.tz : fm.z;
-  // x across the ranks (right of the march), y back from the front
-  return [ax + fm.fz * sl[0] - fm.fx * sl[1], az - fm.fx * sl[0] - fm.fz * sl[1]];
+// where a member's place is now: squeezed narrower in a gap, and never inside a wall, a tree or the river
+function slotPos(fm, sl) {
+  const ox = sl[0] * fm.w, oy = sl[1];
+  const x = fm.x + fm.fz * ox - fm.fx * oy, z = fm.z - fm.fx * ox - fm.fz * oy;
+  const i = cx(x), j = cz(z);
+  if (!blocked[j * N + i]) return [x, z];
+  const [i2, j2] = freeNear(i, j); return [wx(i2), wx(j2)];
 }
+const slotBlocked = (fm, sl, w) => { const ox = sl[0] * w; return !!blocked[cz(fm.z - fm.fx * ox - fm.fz * sl[1]) * N + cx(fm.x + fm.fz * ox - fm.fx * sl[1])] };
 function advanceFormation(fm, dt) {
   if (fm.tick === G.time) return; fm.tick = G.time; fm.t += dt;
   const alive = fm.members.filter((u) => !u.dead && u.order && u.order.fm === fm);
+  // in a gap between buildings, trees or water the ranks close up into a column; in the open they spread again
+  const nb = alive.reduce((n, u) => n + slotBlocked(fm, u.order.slot, fm.w), 0);
+  if (nb > alive.length * 0.12) fm.w = Math.max(0.3, fm.w - dt * 1.6);
+  else if (fm.w < 1 && !alive.some((u) => slotBlocked(fm, u.order.slot, Math.min(1, fm.w + 0.25)))) fm.w = Math.min(1, fm.w + dt * 0.7);
+  if (fm.state === "arrived") fm.arrT += dt;
   if (fm.state === "form") {
     // wait until the ranks are dressed (or a moment has passed), then march
     const ready = alive.every((u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.hypot(sx - u.x, sz - u.z) < 1.4 });
@@ -617,7 +625,8 @@ function advanceFormation(fm, dt) {
   }
   if (fm.state !== "march") return;
   // let the slowest stragglers catch up: the body slows if its members fall behind
-  const lag = alive.reduce((m, u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.max(m, Math.hypot(sx - u.x, sz - u.z)) }, 0);
+  const lags = alive.map((u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.hypot(sx - u.x, sz - u.z) }).sort((a, b) => a - b);
+  const lag = lags[Math.floor(lags.length * 0.8)] || 0;   // a few stragglers going round an obstacle don't hold the whole body
   const sp = fm.speed * (lag > 5 ? 0.45 : lag > 3 ? 0.75 : 1);
   let wp = fm.path[0]; while (wp && fm.path.length > 1 && Math.hypot(wp[0] - fm.x, wp[1] - fm.z) < 1.2) { fm.path.shift(); wp = fm.path[0] }
   if (!wp) wp = [fm.tx, fm.tz];
@@ -631,14 +640,22 @@ function advanceFormation(fm, dt) {
 function keepFormation(u, o, dt) {
   const fm = o.fm; advanceFormation(fm, dt);
   const [sx, sz] = slotPos(fm, o.slot), dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz);
-  if (d > 7) { steer(u, sx, sz, dt, 0.5); return false }          // far from the body (around a wall): find the way back
-  if (fm.state === "arrived" && d < 0.35) { u.face = Math.atan2(fm.fx, fm.fz); return true }
-  if (d < 0.08) { if (fm.state !== "march") u.face = Math.atan2(fm.fx, fm.fz); return false }
+  const face = () => { u.face = Math.atan2(fm.fx, fm.fz) };
+  if (fm.state === "arrived" && (d < 0.35 || fm.arrT > 5)) { face(); return true }   // in place, or can't get there: stand where it is
+  // progress check: a soldier that stops getting closer (pressed into a wall, a tree or a crowd) goes round instead
+  o.chk = (o.chk || 0) - dt;
+  if (o.chk <= 0) { if (o.lastD !== undefined && d > 1 && d > o.lastD - 0.25) o.detour = 2.5; o.lastD = d; o.chk = 0.8 }
+  if (o.detour > 0) o.detour -= dt;
+  if (d > 7 || o.detour > 0 || (d > 0.6 && !lineFree(u.x, u.z, sx, sz))) {
+    if (d > 0.6) steer(u, sx, sz, dt, 0.5);
+    return false;
+  }
+  if (d < 0.08) { if (fm.state !== "march") face(); return false }
   // march speed plus a correction toward the slot, never faster than the unit can run
   const base = fm.state === "march" ? fm.speed : 0, max = u.d.speed * (u.slow || 1) * 1.25;
   let vx = fm.fx * base + dx * 2.2, vz = fm.fz * base + dz * 2.2; const v = Math.hypot(vx, vz);
   if (v > max) { vx *= max / v; vz *= max / v }
-  if (v < 0.25 && fm.state !== "march") { u.face = Math.atan2(fm.fx, fm.fz); return false }
+  if (v < 0.25 && fm.state !== "march") { face(); return false }
   u.vx = vx; u.vz = vz; u.x += vx * dt; u.z += vz * dt; u.moving = true;
   return false;
 }

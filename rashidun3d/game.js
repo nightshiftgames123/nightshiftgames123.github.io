@@ -1162,7 +1162,7 @@ function mainMenu() {
   const done = JSON.parse(store.get("rashidun3d.done") || "{}");
   showMenu(`<div class="kicker">A real-time strategy game · 11–15 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in three battles of the early conquests.</p>
-    <div class="missions">${MISSIONS.map((m, i) => `<button data-m="${i}"><i class="art i-${m.hq}"></i><b>${m.title}</b><span>${m.year}</span><span class="vs">against ${TEAMS[m.enemy].name}</span>${done[m.id] ? `<em>won</em>` : ""}</button>`).join("")}</div>
+    ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
@@ -1170,7 +1170,47 @@ function mainMenu() {
       <li>Arrow keys or screen edges: move the camera. Wheel: zoom. <b>[</b> and <b>]</b>, Shift+wheel, Alt+drag or middle-drag: rotate. Home: face north. Minimap: jump.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
-  $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => { Sound.init(); briefing(MISSIONS[+b.dataset.m]) });
+  $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
+    Sound.init();
+    if (b.classList.contains("locked")) { const t = $("#cmap-tip"); t.textContent = "Win al-Yamāma first: the Ridda must be settled before the caliphate can march north."; t.classList.add("show"); return }
+    briefing(MISSIONS[+b.dataset.m]);
+  });
+}
+// ------------------------------------------------------------------ the campaign map
+// a painted map of Arabia, Syria and Iraq: each battle is a land to claim. al-Yamāma comes first (the Ridda wars of 11–12 AH);
+// winning it opens the marches into Syria (al-Yarmūk) and Iraq (al-Qādisiyya), both fought in 15 AH.
+const LANDS = {
+  yamama: { name: "al-Yamāma", ar: "اليمامة", region: "Najd", at: [478, 338], poly: "380,262 560,248 575,382 430,415 360,342", needs: [] },
+  yarmuk: { name: "al-Yarmūk", ar: "اليرموك", region: "al-Shām", at: [104, 82], poly: "80,22 222,12 236,122 150,176 78,140", needs: ["yamama"] },
+  qadisiyya: { name: "al-Qādisiyya", ar: "القادسية", region: "al-ʿIrāq", at: [402, 104], poly: "300,40 472,58 540,160 470,196 360,152 318,92", needs: ["yamama"] },
+};
+function campaignMap(done) {
+  const open = (id) => location.hash.includes("debug") || LANDS[id].needs.every((n) => done[n]);
+  const won = MISSIONS.filter((m) => done[m.id]).length;
+  const land = (id) => { const L = LANDS[id], st = done[id] ? "won" : open(id) ? "open" : "locked"; return `<polygon class="land ${st}" points="${L.poly}"/>` };
+  const route = (id) => { const [x, y] = LANDS[id].at; return `<path class="route ${done[id] ? "won" : open(id) ? "open" : ""}" d="M231 346 Q ${(231 + x) / 2 + (x > 231 ? -30 : 40)} ${(346 + y) / 2 - 20} ${x} ${y}"/>` };
+  const svg = `<svg viewBox="0 0 600 440" aria-hidden="true">
+    <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#cfb588"/><line x1="0" y1="0" x2="0" y2="8" stroke="#b89a6a" stroke-width="3"/></pattern>
+      <radialGradient id="sand" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#f1d49c"/><stop offset="1" stop-color="#d9a964"/></radialGradient></defs>
+    <rect width="600" height="440" fill="url(#sand)"/>
+    <path class="sea" d="M0 0 H62 L76 58 L68 128 L42 150 L0 162 Z"/>
+    <path class="sea" d="M70 186 L94 178 L246 440 H198 Z"/>
+    <path class="sea" d="M518 158 L546 146 L600 226 V332 L576 302 L540 204 Z"/>
+    ${Object.keys(LANDS).map(land).join("")}
+    <polygon class="land home" points="110,200 262,230 302,330 272,420 200,420 120,262"/>
+    <path class="river" d="M182 18 Q 300 40 428 128 T 520 160"/><path class="river" d="M300 0 Q 380 50 440 100 T 506 152"/><path class="river" d="M98 58 L102 112"/>
+    ${Object.keys(LANDS).map(route).join("")}
+    <g class="town"><circle cx="231" cy="346" r="9"/><text x="231" y="374">al-Madīna</text><text class="arl" x="231" y="390">المدينة</text></g>
+    <text class="reg" x="160" y="290">al-Ḥijāz</text><text class="reg" x="196" y="190">al-Shām</text><text class="reg" x="520" y="70">al-ʿIrāq</text><text class="reg" x="470" y="276">Najd</text>
+    <text class="sea-l" x="6" y="178">al-Baḥr al-Rūmī</text><text class="sea-l" x="128" y="330" transform="rotate(58 128 330)">al-Baḥr al-Aḥmar</text>
+  </svg>`;
+  const nodes = MISSIONS.map((m, i) => {
+    const L = LANDS[m.id], st = done[m.id] ? "won" : open(m.id) ? "open" : "locked";
+    return `<button data-m="${i}" class="node ${st}" style="left:${L.at[0] / 6}%;top:${L.at[1] / 4.4}%" aria-label="${m.title}${st === "locked" ? " (locked)" : ""}">
+      <i class="art i-${m.hq}"></i><b>${m.title}</b><span>${m.year}</span><span class="vs">${st === "won" ? "claimed" : st === "locked" ? "locked" : "against " + TEAMS[m.enemy].name}</span></button>`;
+  }).join("");
+  return `<div class="cmap-head"><span>Campaign of the conquests</span><span>${won} / ${MISSIONS.length} lands claimed</span></div>
+    <div class="cmap">${svg}${nodes}<div id="cmap-tip"></div></div>`;
 }
 function briefing(m) {
   const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");

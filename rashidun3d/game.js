@@ -1386,21 +1386,28 @@ function hpBar(e) { const max = e.d.hp; const p = clamp(e.hp / max, 0, 1); retur
 function cmdButtons(sel) {
   const out = [];
   const mine = sel.length && sel[0].team === "player";
-  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, d.name, d.cost, d.hot, d.tip, ICON[k]));
+  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, SHORT[k] || d.name, d.cost, d.hot, `${d.name}. ${d.tip || ""}`, ICON[k]));
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
     for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip, ICON[t]));
     (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, "QWE"[i], RESEARCH[r].tip)) });
     for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
-  if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small>X</small></button>`);
-  out.push(`<button data-act="idle" title="Next idle worker (.)"><b>Idle worker</b><small>.</small></button>`);
-  out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small>Z</small></button>`);
+  if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small class="dim">halt orders</small><kbd>X</kbd></button>`);
+  out.push(`<button data-act="idle" title="Next idle worker (.)"><b>Idle worker</b><small class="dim">find the next</small><kbd>.</kbd></button>`);
+  out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small class="dim">select the army</small><kbd>Z</kbd></button>`);
   return out.join("");
+}
+// shorter names for the build buttons; the full name is in the tooltip and the panel
+const SHORT = { town_center: "Dār al-Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
+// a cost as small resource icons; amounts we can't yet pay show in red
+function costIcons(c) {
+  const parts = Object.entries(c || {}).filter(([, v]) => v > 0);
+  return parts.length ? `<small>${parts.map(([k, v]) => `<span class="${G.res[k] < v ? "no" : ""}"><i class="rc ${k}"></i>${v}</span>`).join("")}</small>` : "";
 }
 function btn(act, arg, name, cost, hot, tip, icon) {
   const ok = canPay(cost);
-  return `<button data-act="${act}" data-arg="${arg}" ${hot ? `data-hot="${hot}"` : ""} class="${ok ? "" : "poor"}${icon ? ` ic i-${arg}` : ""}" title="${tip ? tip.replace(/"/g, "&quot;") : ""}"><b>${name}</b><small>${costStr(cost)}${hot ? ` · ${hot}` : ""}</small></button>`;
+  return `<button data-act="${act}" data-arg="${arg}" ${hot ? `data-hot="${hot}"` : ""} class="${ok ? "" : "poor"}${icon ? ` ic i-${arg}` : ""}" title="${tip ? tip.replace(/"/g, "&quot;") : ""}"><b>${name}</b>${costIcons(cost)}${hot && hot !== "." ? `<kbd>${hot}</kbd>` : ""}</button>`;
 }
 function act(a, arg) {
   sfx("tap");
@@ -1503,8 +1510,8 @@ mini.addEventListener("contextmenu", (e) => e.preventDefault());
 function updateTopBar() {
   $("#food").textContent = Math.floor(G.res.f); $("#wood").textContent = Math.floor(G.res.w); $("#gold").textContent = Math.floor(G.res.g);
   $("#pop").textContent = `${popUsed("player")} / ${popCap("player")}`;
-  const t = Math.floor(G.time); $("#clock").textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-  const nw = Math.max(0, Math.ceil(G.ai.nextWave - G.time)); $("#wave").textContent = enemyHQ() ? `⚔ ${Math.floor(nw / 60)}:${String(nw % 60).padStart(2, "0")}` : ""; $("#wave").title = "Next enemy attack";
+  const t = Math.floor(G.time); $("#clock b").textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  const nw = Math.max(0, Math.ceil(G.ai.nextWave - G.time)); const wv = $("#wave"), ws = enemyHQ() ? `<em>Next attack</em><b>⚔ ${Math.floor(nw / 60)}:${String(nw % 60).padStart(2, "0")}</b>` : ""; if (wv.innerHTML !== ws) wv.innerHTML = ws; wv.classList.toggle("soon", nw <= 20);
 }
 
 // ------------------------------------------------------------------ sound and music

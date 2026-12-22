@@ -206,6 +206,35 @@
     .cmap .node b { font-size: 14px } .cmap .node span { font-size: 9px } .cmap .node .vs { display: none }
     .cmap text { font-size: 13px } .cmap .reg, .cmap .sea-l { display: none }
   }
+
+  /* ---- tidy command buttons: one-line name, costs as icons, hotkey badge ---- */
+  .rc { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; margin-right: 2px; background-size: contain; background-repeat: no-repeat }
+  .rc.f { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22V8' stroke='%23a5772a' stroke-width='1.6'/%3E%3Cellipse cx='9.6' cy='9' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.6 9%29'/%3E%3Cellipse cx='14.4' cy='9' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.4 9%29'/%3E%3Cellipse cx='9.6' cy='13.5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.6 13.5%29'/%3E%3Cellipse cx='14.4' cy='13.5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.4 13.5%29'/%3E%3Cellipse cx='9.8' cy='18' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%28-25 9.8 18%29'/%3E%3Cellipse cx='14.2' cy='18' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%2825 14.2 18%29'/%3E%3Cellipse cx='12' cy='5' rx='2.2' ry='3.3' fill='%23f0c252' stroke='%238a5a1c' stroke-width='.7' transform='rotate%280 12 5%29'/%3E%3C/svg%3E") } .rc.w { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='8' width='16' height='9' rx='4.5' fill='%239b6236' stroke='%2355331a' stroke-width='1'/%3E%3Cellipse cx='19' cy='12.5' rx='3' ry='4.5' fill='%23e2b67c' stroke='%2355331a' stroke-width='1'/%3E%3Cellipse cx='19' cy='12.5' rx='1.3' ry='2' fill='none' stroke='%23a8743e' stroke-width='.8'/%3E%3Cpath d='M6 11h8M5 14h9' stroke='%236e4222' stroke-width='.9'/%3E%3C/svg%3E") } .rc.g { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='%23f2c94c' stroke='%238a6414' stroke-width='1.4'/%3E%3Ccircle cx='12' cy='12' r='6.2' fill='none' stroke='%23b88a24' stroke-width='1'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23b88a24'/%3E%3C/svg%3E") }
+  #cmds button { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden }
+  #cmds b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 16px; line-height: 1.15 }
+  #cmds small { white-space: nowrap; overflow: hidden; display: flex; gap: 7px; align-items: center; font-variant-numeric: tabular-nums }
+  #cmds small .no { color: #ff8a7a; font-weight: 700 }
+  @media (min-width: 821px) and (min-height: 521px) { #cmds { width: 600px } #cmds b { font-size: 12px } #cmds button.ic { padding-left: 42px; background-size: 38px 38px, auto } }
+  #cmds kbd { position: absolute; top: 3px; right: 4px; font: 600 9.5px/1 system-ui, sans-serif; color: #f2dca8; background: rgba(0,0,0,.35); border: 1px solid #6b4f28; border-radius: 3px; padding: 2px 3px; min-width: 9px; text-align: center }
+  #cmds button.poor { opacity: 1 } #cmds button.poor b { color: #b8a27a } #cmds button.poor.ic { filter: saturate(.55) }
+  .hp { height: 16px } .hp span { display: block; text-align: center; padding: 0; line-height: 15px; font-size: 10.5px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 1px #000, 0 0 3px #000 }
+  #wave, #clock { display: inline-flex; gap: 5px; align-items: baseline; font-variant-numeric: tabular-nums }
+  #wave em, #clock em { font-style: normal; color: #bba67c; font-size: 11px; text-transform: uppercase; letter-spacing: .06em }
+  #wave b { color: #ffb4a0 } #wave.soon b { color: #ff6a50; animation: pulse 1s infinite alternate }
+  @keyframes pulse { to { opacity: .55 } }
+  /* short screens (a phone on its side): slimmer bars, more of the field */
+  @media (max-height: 520px) {
+    #top { height: 34px } #top .r { padding: 1px 7px 1px 2px } #top .r i { width: 18px; height: 18px } #top .lbl { display: none }
+    #msgs { top: 40px }
+    #bottom { height: 124px; padding: 14px 6px 6px; gap: 6px }
+    #minimap { width: 104px; height: 104px }
+    #selinfo { padding: 4px 8px; font-size: 12px } #selinfo h3 { font-size: 15px } .tip { font-size: 11.5px; margin-top: 3px }
+    .chips span i { width: 20px; height: 20px } .chips span { font-size: 11px; padding: 1px 5px }
+    #cmds { width: 56%; gap: 4px; max-height: 104px } #cmds button { min-height: 32px; padding: 2px 4px }
+    #cmds b { font-size: 11.5px; padding-right: 13px } #cmds small { font-size: 10px; gap: 4px } #cmds kbd { font-size: 8.5px; padding: 1px 2px; top: 2px; right: 2px }
+    #cmds button.ic { padding-left: 29px; background-size: 27px 27px, auto; background-position: 1px center, 0 0 } .rc { width: 11px; height: 11px; margin-right: 1px }
+    #wave em, #clock { display: none }
+  }
 </style>
 </head>
 <body>
@@ -219,8 +248,8 @@
     <span class="r" title="Gold"><i style="background:#f2c94c"></i><span class="lbl">Gold</span> <span id="gold">0</span></span>
     <span class="r" title="Population"><i style="background:#6fb3e0"></i><span class="lbl">Pop</span> <span id="pop">0</span></span>
     <span class="sp"></span>
-    <small id="wave"></small>
-    <small id="clock">0:00</small>
+    <small id="wave" title="Next enemy attack"></small>
+    <small id="clock" title="Time in this battle"><em>Time</em><b>0:00</b></small>
     <button class="icon" id="musicbtn" title="Music">🎵</button>
     <button class="icon" id="soundbtn" title="Sound">🔊</button>
     <button class="icon" id="pausebtn" title="Pause (Esc)">❚❚</button>

@@ -7,7 +7,7 @@ pal({
   leather: "#7a5232", leatherD: "#523620", wood: "#9c6a4d", woodD: "#6e4535",
   iron: { color: "#8c929c", metal: 0.6, rough: 0.45 }, ironD: { color: "#5e646e", metal: 0.6, rough: 0.5 },
   gold: { color: "#e2b440", metal: 0.5, rough: 0.35 }, crest: "#b0303a", purple: "#6a3a90", purpleD: "#4a2668",
-  mud: "#cfa86e", mudD: "#a8824e", mudL: "#e2c590", palmwood: "#7a5a3a",
+  mud: "#f0d9ae", mudD: "#c99a62", mudL: "#fbedd0", palmwood: "#7a5a3a",
   stone: "#bdb4a2", stoneD: "#8e8676", tile: "#a84a36", tileD: "#7e3426",
   leaf: "#4f8a3c", leafD: "#36652a", leafL: "#77ab4e", palm: "#4f6b30", palmL: "#6f8a3e", dates: "#a8561e", athl: "#7d8a64", athlD: "#66734f", athlL: "#95a07a", trunk: "#8a6a44", trunkD: "#6a4e30",
   rock: "#a08a6a", rockD: "#7a684e", ore: { color: "#f0c040", metal: 0.6, rough: 0.3, emit: "#6a4a00", glow: 0.4 },

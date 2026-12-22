@@ -14,24 +14,25 @@ const costStr = (c) => Object.entries(c || {}).map(([k, v]) => `${v} ${RES_NAME[
 // ------------------------------------------------------------------ renderer and scene
 const canvas = $("#view");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const PHONE = matchMedia("(pointer: coarse)").matches;                 // touch devices: lighter rendering for mid-range Android
+renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
-const HORIZON = new THREE.Color("#efd3a2"), ZENITH = new THREE.Color("#7da6cf");
+const HORIZON = new THREE.Color("#f7e4bd"), ZENITH = new THREE.Color("#4f9fe0");
 scene.background = HORIZON.clone();
 scene.fog = new THREE.Fog(HORIZON.getHex(), 120, 300);
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 900);
-const hemi = new THREE.HemisphereLight("#d6e4f2", "#a27c4c", 0.95); scene.add(hemi);
-const sun = new THREE.DirectionalLight("#ffdcaa", 2.7);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const hemi = new THREE.HemisphereLight("#cfe4ff", "#d99a58", 1.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight("#ffe9c4", 2.7);
+sun.castShadow = true; sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 320 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const SUN_DIR = new THREE.Vector3(-0.62, 0.52, 0.58).normalize();   // a low afternoon sun: long, warm shadows
+const SUN_DIR = new THREE.Vector3(-0.5, 0.78, 0.42).normalize();    // a high, bright sun: short, clean shadows that keep battles readable
 
 // sky: a gradient dome from warm haze at the horizon to blue overhead, with a glow around the sun
 const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 16), new THREE.ShaderMaterial({
@@ -98,14 +99,17 @@ const waterMats = [];
 function makeGround() {
   const S = MAP + 260, geo = new THREE.PlaneGeometry(S, S, 200, 200); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = [], uv = geo.attributes.uv;
-  const c1 = new THREE.Color("#f7f0e4"), c2 = new THREE.Color("#e0d3bd"), c3 = new THREE.Color("#b5ab94"), tmp = new THREE.Color();
-  const cBank = new THREE.Color("#9aa064"), cWet = new THREE.Color("#7d6a50");
+  const c1 = new THREE.Color("#e7bd7c"), c2 = new THREE.Color("#d9a663"), c3 = new THREE.Color("#c78c4c"), cScrub = new THREE.Color("#a3ab5c"), tmp = new THREE.Color();
+  const cBank = new THREE.Color("#93b35a"), cWet = new THREE.Color("#b08a5a");
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), y = groundH(x, z);
     pos.setY(i, y);
     const n = Math.sin(x * 0.03) * Math.cos(z * 0.025) * 0.5 + Math.sin(x * 0.09 + z * 0.05) * 0.3 + 0.5;
     tmp.copy(c1).lerp(c2, clamp(n, 0, 1)); if (y > 3) tmp.lerp(c1, clamp((y - 3) / 10, 0, 0.6));
     if (Math.sin(x * 0.17 + z * 0.11) * Math.cos(z * 0.13) > 0.75) tmp.lerp(c3, 0.35);
+    // patches of desert scrub, soft-edged, so the plain has colour and the eye has landmarks
+    const sc = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.052 - 0.7) + Math.sin(x * 0.11 - z * 0.08) * 0.35;
+    if (sc > 0.62) tmp.lerp(cScrub, clamp((sc - 0.62) * 3.2, 0, 0.7));
     if (RIVER) {
       // a sunken bed under the water, dark wet sand at the edge, a green margin of grass and reeds beyond
       const d = riverD(x, z), hw = RIVER.w / 2, wob = Math.sin(z * 0.21 + x * 0.05) * 1.2 + Math.sin(z * 0.07) * 1.5;
@@ -117,11 +121,11 @@ function makeGround() {
     uv.setXY(i, x / 9, z / 9);
   }
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const t = TEX.sand, m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#f2f0ee", roughness: 0.95, map: t && t.map, normalMap: t && t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9) }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#ffffff", roughness: 1 }));
   m.receiveShadow = true; scene.add(m);
   addCloudShadows(m.material);
   // far hills: a ring of hazy rocky ridges
-  const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: "#b8926a", roughness: 1, flatShading: true });
+  const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: "#e0a874", roughness: 1, flatShading: true });
   for (let i = 0; i < 40; i++) {
     const a = i / 40 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(330, 420), h = rand(18, 55);
     const g = new THREE.ConeGeometry(rand(40, 80), h, 6, 1); const p = g.attributes.position;
@@ -133,7 +137,7 @@ function makeGround() {
   if (RIVER) {
     // moving water: a glossy surface whose ripples drift downstream
     const nm = TEX.sand ? TEX.sand.normalMap.clone() : null; if (nm) { nm.repeat.set(2, 30); nm.needsUpdate = true }
-    const wm = new THREE.MeshStandardMaterial({ color: "#4f8ba5", roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.88, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
+    const wm = new THREE.MeshStandardMaterial({ color: "#3fb0c8", roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.9, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
     waterMats.length = 0; waterMats.push(wm);
     const w = new THREE.Mesh(new THREE.PlaneGeometry(RIVER.w + 1.2, (MAP + 260) / Math.cos(RIVER.ang), 1, 1), wm);
     w.rotateX(-Math.PI / 2); w.position.set(RIVER.x0, 0.56, 0); w.rotation.z = 0; w.userData.decor = true;
@@ -215,7 +219,8 @@ async function fetchModel(n) {
   return out.buffer;
 }
 // which materials get which loom texture, and how many metres one tile covers
-const TEXMAP = { mud: ["adobe", 2.6], mudD: ["adobe", 2.6], mudL: ["adobe", 2.6], stone: ["stone", 3], stoneD: ["stone", 3], wood: ["wood", 1.4], woodD: ["wood", 1.4], palmwood: ["wood", 1.4], soil: ["sand", 4], soilD: ["sand", 4] };
+// palette materials that once took photo textures; the art is now painted in flat colour, so none do
+const TEXMAP = {};
 // texture coordinates projected from the side each face looks toward
 function boxUV(g, scale) {
   const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
@@ -227,7 +232,7 @@ function boxUV(g, scale) {
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.userData.boxUV = scale;
 }
 async function loadModels(progress) {
-  await Promise.all([loadTex("sand"), loadTex("adobe"), loadTex("stone"), loadTex("wood")]).catch((e) => console.warn(e));
+  await loadTex("sand").catch((e) => console.warn(e));             // only for the water ripples: the art is painted in flat colour
   const loader = new GLTFLoader(); let done = 0;
   await Promise.all(MODEL_NAMES.map(async (n) => {
     const g = await loader.parseAsync(await fetchModel(n), "");

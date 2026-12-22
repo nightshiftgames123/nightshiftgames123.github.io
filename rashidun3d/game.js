@@ -250,27 +250,43 @@ async function loadModels(progress) {
 // portraits of the commanders, rendered once from their models
 const PORTRAIT = {};
 function makePortraits() {
-  const size = 192, rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  // formal medallion portraits: head and shoulders in three-quarter view, a warm key light, cool fill and a rim light,
+  // on deep green with a faint eight-pointed star, inside a double gold ring
+  const size = 256, rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
   rt.texture.colorSpace = THREE.SRGBColorSpace;
-  const ps = new THREE.Scene(); ps.background = new THREE.Color("#e9cf9c");
-  ps.add(new THREE.HemisphereLight("#fff6e4", "#8a6a44", 1.4));
-  const key = new THREE.DirectionalLight("#fff0d6", 2.6); key.position.set(1.2, 1.6, 2); ps.add(key, key.target);
-  const pc = new THREE.PerspectiveCamera(30, 1, 0.05, 50), px = new Uint8Array(size * size * 4);
-  const cv = document.createElement("canvas"); cv.width = cv.height = size; const cx2 = cv.getContext("2d");
+  const ps = new THREE.Scene();
+  ps.add(new THREE.HemisphereLight("#fff4e0", "#3a4a3a", 0.9));
+  const key = new THREE.DirectionalLight("#ffe6c4", 2.6), fill = new THREE.DirectionalLight("#bcd4ff", 0.6), rim = new THREE.DirectionalLight("#fff0c8", 2.2);
+  ps.add(key, key.target, fill, fill.target, rim, rim.target);
+  const pc = new THREE.PerspectiveCamera(28, 1, 0.05, 50), px = new Uint8Array(size * size * 4);
+  const cv = document.createElement("canvas"); cv.width = cv.height = size; const g = cv.getContext("2d");
+  const fig = document.createElement("canvas"); fig.width = fig.height = size; const fg = fig.getContext("2d");
+  const oldA = renderer.getClearAlpha(), oldC = renderer.getClearColor(new THREE.Color()); renderer.setClearColor(0x000000, 0);
   for (const [type, d] of Object.entries(UNITS)) {
     if (!d.hero) continue;
     const m = makeMesh(d.model, "player"); ps.add(m); m.updateMatrixWorld(true);
     const head = m.userData.parts.head || m;
     const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3());
-    key.target.position.copy(c);
-    pc.position.set(c.x + 0.3, c.y + 0.02, c.z + 1.55); pc.lookAt(c.x, c.y - 0.1, c.z);
-    renderer.setRenderTarget(rt); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
-    const img = cx2.createImageData(size, size);
+    for (const [l, o] of [[key, [-1.4, 1.2, 1.6]], [fill, [1.6, -0.2, 1.2]], [rim, [1.0, 0.9, -1.6]]]) { l.target.position.copy(c); l.position.set(c.x + o[0], c.y + o[1], c.z + o[2]) }
+    pc.position.set(c.x + 0.7, c.y + 0.02, c.z + 1.85); pc.lookAt(c.x + 0.02, c.y - 0.12, c.z);
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
+    const img = fg.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
-    cx2.putImageData(img, 0, 0); PORTRAIT[type] = cv.toDataURL("image/png");
+    fg.clearRect(0, 0, size, size); fg.putImageData(img, 0, 0);
+    // compose the medallion
+    const R = size / 2;
+    g.clearRect(0, 0, size, size); g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.clip();
+    const bg = g.createRadialGradient(R * 0.85, R * 0.7, 10, R, R, R); bg.addColorStop(0, "#3d7a55"); bg.addColorStop(0.6, "#1f4a33"); bg.addColorStop(1, "#0c2216"); g.fillStyle = bg; g.fillRect(0, 0, size, size);
+    g.strokeStyle = "rgba(230,190,100,.16)"; g.lineWidth = 3; for (const rot of [0, Math.PI / 4]) { g.save(); g.translate(R, R * 0.9); g.rotate(rot); g.strokeRect(-R * 0.62, -R * 0.62, R * 1.24, R * 1.24); g.restore() }
+    g.drawImage(fig, 0, 0);
+    const vg = g.createRadialGradient(R, R, R * 0.7, R, R, R); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.45)"); g.fillStyle = vg; g.fillRect(0, 0, size, size);
+    g.restore();
+    g.strokeStyle = "#e2b440"; g.lineWidth = 5; g.beginPath(); g.arc(R, R, R - 4, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = "#7a5a1a"; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 10, 0, Math.PI * 2); g.stroke();
+    PORTRAIT[type] = cv.toDataURL("image/png");
     ps.remove(m);
   }
-  rt.dispose();
+  renderer.setClearColor(oldC, oldA); rt.dispose();
   makeIcons();
 }
 // icons of every unit and building, rendered once from their models on a clear background
@@ -300,7 +316,7 @@ function makeIcons() {
   renderer.setClearColor(oldC, old); rt.dispose();
   const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u}),linear-gradient(#5e4428,#3a2815 60%,#2e1f10)}`).join("\n"); document.head.appendChild(st);
 }
-const PART_NAMES = ["legL", "legR", "armL", "armR", "legsA", "flag", "head"];
+const PART_NAMES = ["legL", "legR", "armL", "armR", "flag", "head", "legFL", "legFR", "legBL", "legBR", "kneeFL", "kneeFR", "kneeBL", "kneeBR"];
 function makeMesh(name, team, shadow = true) {
   const o = MODELS[name].clone(true); const parts = {};
   o.traverse((c) => {
@@ -661,7 +677,18 @@ function animate(e, dt) {
   e.anim += dt * (e.moving ? e.d.speed * 1.6 : 0);
   const sw = e.moving ? Math.sin(e.anim) : 0;
   if (p.legL) { p.legL.rotation.x = p.legL.userData.rest.x + sw * 0.6; p.legR.rotation.x = p.legR.userData.rest.x - sw * 0.6 }
-  if (p.legsA) p.legsA.rotation.x = p.legsA.userData.rest.x + sw * 0.12;
+  if (p.legFL) {
+    // four-legged gaits: horses canter (back pair, then front pair, slightly staggered), camels pace (same side together), elephants walk
+    const ph = e.d.kind === "ele" ? { BL: 0, FL: 0.25, BR: 0.5, FR: 0.75 } : e.type.includes("camel") ? { FL: 0, BL: 0, FR: 0.5, BR: 0.5 } : { BL: 0, BR: 0.12, FL: 0.45, FR: 0.57 };
+    const amp = e.d.kind === "ele" ? 0.25 : e.type.includes("camel") ? 0.38 : 0.48, kn = e.d.kind === "ele" ? 0.3 : 0.85;
+    for (const k of ["FL", "FR", "BL", "BR"]) {
+      const leg = p["leg" + k], knee = p["knee" + k], a = e.anim * 0.8 + ph[k] * Math.PI * 2;
+      const swing = e.moving ? Math.sin(a) * amp : 0, lift = e.moving ? Math.max(0, Math.cos(a)) * kn : 0;
+      leg.rotation.x = leg.userData.rest.x - swing;
+      // front knees fold the hoof back; hind hocks fold it forward
+      if (knee) knee.rotation.x = knee.userData.rest.x + (k[0] === "F" ? lift : -lift * 0.7);
+    }
+  }
   if (p.armL) p.armL.rotation.x = p.armL.userData.rest.x - sw * 0.4;
   if (e.atkAnim > 0) e.atkAnim -= dt;
   if (p.armR) { const a = e.atkAnim > 0 ? Math.sin((1 - e.atkAnim / 0.35) * Math.PI) * -1.6 : sw * 0.4; p.armR.rotation.x = p.armR.userData.rest.x + a }
@@ -670,7 +697,10 @@ function animate(e, dt) {
     const big = e.d.kind === "cav" || e.d.kind === "ele"; e.dustT = big ? 0.16 : 0.7;
     puff(e.x - e.vx * 0.12 + rand(-0.3, 0.3), groundH(e.x, e.z) + 0.25, e.z - e.vz * 0.12 + rand(-0.3, 0.3), { color: "#dcc193", size: big ? 0.9 : 0.5, grow: big ? 2.6 : 1.2, life: big ? 1.4 : 0.9, vy: 0.35, alpha: big ? 0.45 : 0.3 });
   }
-  m.position.y = groundH(e.x, e.z) + (e.moving ? Math.abs(Math.sin(e.anim)) * (e.d.kind === "cav" ? 0.12 : 0.05) : 0);
+  const quad = !!p.legFL;
+  m.position.y = groundH(e.x, e.z) + (e.moving ? (quad ? (Math.sin(e.anim * 1.6) * 0.5 + 0.5) * (e.d.kind === "ele" ? 0.05 : 0.1) : Math.abs(Math.sin(e.anim)) * 0.05) : 0);
+  // a canter rocks the body: nose down as the forelegs land, up as the hind legs push
+  if (quad && !e.dead) m.children[0].rotation.x = e.moving && e.d.kind !== "ele" ? Math.sin(e.anim * 0.8 + 1.2) * 0.045 : 0;
 }
 
 function updateBuilding(b, dt) {
@@ -938,7 +968,7 @@ function panel() {
     const team = e.team ? TEAMS[e.team].name : "Resource";
     if (e.d.hero && PORTRAIT[e.type]) h += `<img class="portrait" src="${PORTRAIT[e.type]}" alt="">`;
     else if (ICON[e.type]) h += `<i class="portrait icon3d i-${e.type}"></i>`;
-    h += `<h3>${name}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
+    h += `<h3>${name}${e.d.hero ? ` <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span>` : ""}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
     else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
     if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
@@ -1135,7 +1165,7 @@ function mainMenu() {
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => { Sound.init(); briefing(MISSIONS[+b.dataset.m]) });
 }
 function briefing(m) {
-  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt=""><figcaption><b>${n}</b>${sub}</figcaption></figure>`).join("");
+  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="Portrait of ${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);

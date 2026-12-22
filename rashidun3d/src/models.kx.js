@@ -26,34 +26,35 @@ function face({ skin = "skin", beard = "black", beardLen = 0.12, r = 0.15 } = {}
   return [
     sphere(r, { mat: skin, detail: 2, scale: [0.9, 1.08, 0.98], smooth: 60 }),
     sym("x",
-      sphere(0.026, { mat: "eyeW", detail: 1, pos: [0.05, 0.012, 0.124], scale: [1.25, 0.72, 0.6] }),
-      sphere(0.0155, { mat: "eye", detail: 1, pos: [0.05, 0.012, 0.137], scale: [1, 1, 0.6] }),
-      box(0.056, 0.014, 0.022, { mat: "brow", pos: [0.05, 0.036, 0.136], rot: [0, 0, -9] }),
-      sphere(0.04, { mat: skin, detail: 1, pos: [0.066, -0.032, 0.103], smooth: 60 }),
+      sphere(0.026, { mat: "eyeW", detail: 2, pos: [0.049, 0.006, 0.121], scale: [1.2, 0.86, 0.6] }),
+      sphere(0.0155, { mat: "eye", detail: 2, pos: [0.049, 0.006, 0.134], scale: [1, 1, 0.6] }),
+      sphere(0.0035, { mat: "eyeW", pos: [0.054, 0.011, 0.1425] }),
+      box(0.052, 0.012, 0.018, { mat: "brow", pos: [0.049, 0.042, 0.135], rot: [0, 0, 3], bevel: 0.004 }),
+      sphere(0.03, { mat: skin, detail: 1, pos: [0.062, -0.03, 0.1], smooth: 60 }),
       sphere(0.032, { mat: skin, detail: 1, pos: [r * 0.9, 0.0, 0], scale: [0.55, 1, 0.8] })),
     box(0.032, 0.066, 0.04, { mat: skin, pos: [0, -0.055, 0.136], rot: [-14, 0, 0], bevel: 0.012 }),     // nose
     box(0.048, 0.012, 0.016, { mat: "lip", pos: [0, -0.078, 0.141], bevel: 0.004 }),                       // lips
-    beard ? [sphere(0.135, { mat: beard, detail: 1, pos: [0, -0.1 - beardLen * 0.15, 0.022], scale: [0.95, 0.8 + beardLen * 1.2, 0.9], smooth: 50 }),
+    beard ? [sphere(0.135, { mat: beard, detail: 1, pos: [0, -0.105 - beardLen * 0.15, 0.015], scale: [0.84, 0.78 + beardLen * 1.1, 0.88], smooth: 50 }),
       sym("x", box(0.04, 0.014, 0.02, { mat: beard, pos: [0.024, -0.062, 0.147], rot: [0, 0, 16], bevel: 0.004 }))] : [],
   ]
 }
 // a wound turban with its tail (ʿadhaba) hanging behind
 function turban(mat, r = 0.15) {
-  return [sphere(r * 1.18, { mat, detail: 2, pos: [0, 0.115, -0.015], scale: [1, 0.62, 1] }), torus(r * 1.02, 0.042, { mat, pos: [0, 0.078, -0.012], sides: 6, rings: 16 }),
+  return [sphere(r * 1.18, { mat, detail: 2, pos: [0, 0.135, -0.02], scale: [1, 0.6, 1] }), torus(r * 1.0, 0.04, { mat, pos: [0, 0.1, -0.015], sides: 6, rings: 16 }),
     box(0.1, 0.34, 0.03, { mat, pos: [0, -0.28, -r - 0.02], rot: [-8, 0, 0] })]
 }
 function headgear(kind, r = 0.15) {
   if (kind === "wrap") return turban("wrap", r)
   if (kind === "black") return turban("black", r)
-  if (kind === "redcap") return [cyl(r * 0.95, 0.2, { mat: "red", sides: 12, top: r * 0.75, pos: [0, 0.075, -0.012] }), torus(r * 1.02, 0.045, { mat: "black", pos: [0, 0.088, -0.012], sides: 6, rings: 16 }),
+  if (kind === "redcap") return [cyl(r * 0.95, 0.2, { mat: "red", sides: 12, top: r * 0.75, pos: [0, 0.095, -0.015] }), torus(r * 1.0, 0.042, { mat: "black", pos: [0, 0.105, -0.015], sides: 6, rings: 16 }),
     box(0.1, 0.32, 0.03, { mat: "black", pos: [0, -0.26, -r - 0.02] })]
-  if (kind === "helmet") return [sphere(r * 1.18, { mat: "iron", detail: 2, pos: [0, 0.1, -0.012], scale: [1, 0.75, 1] }), cone(0.035, 0.14, { mat: "iron", sides: 6, pos: [0, 0.22, -0.012] }),
-    torus(r * 1.08, 0.028, { mat: "black", pos: [0, 0.062, -0.012], sides: 6, rings: 16 }), box(0.32, 0.24, 0.03, { mat: "ironD", pos: [0, -0.13, -r - 0.01] })]
-  if (kind === "roman") return [sphere(r * 1.2, { mat: "iron", detail: 2, pos: [0, 0.1, -0.012], scale: [1, 0.72, 1] }), sym("x", box(0.03, 0.15, 0.1, { mat: "iron", pos: [r * 1.05, -0.06, 0.04] })),
+  if (kind === "helmet") return [sphere(r * 1.18, { mat: "iron", detail: 2, pos: [0, 0.125, -0.02], scale: [1, 0.7, 1] }), cone(0.035, 0.14, { mat: "iron", sides: 6, pos: [0, 0.22, -0.012] }),
+    torus(r * 1.05, 0.026, { mat: "black", pos: [0, 0.092, -0.015], sides: 6, rings: 16 }), box(0.32, 0.24, 0.03, { mat: "ironD", pos: [0, -0.13, -r - 0.01] })]
+  if (kind === "roman") return [sphere(r * 1.2, { mat: "iron", detail: 2, pos: [0, 0.125, -0.02], scale: [1, 0.68, 1] }), sym("x", box(0.03, 0.15, 0.1, { mat: "iron", pos: [r * 1.05, -0.06, 0.04] })),
     box(0.05, 0.12, 0.34, { mat: "crest", pos: [0, 0.2, -0.02] }), box(0.3, 0.035, 0.26, { mat: "ironD", pos: [0, 0.055, -0.04] })]
-  if (kind === "persian") return [cone(r * 1.08, 0.3, { mat: "gold", sides: 10, pos: [0, 0.06, -0.012] }), torus(r * 1.04, 0.025, { mat: "ironD", pos: [0, 0.07, -0.012], sides: 5, rings: 16 }), sphere(0.035, { mat: "gold", pos: [0, 0.38, -0.012] }),
+  if (kind === "persian") return [cone(r * 1.06, 0.3, { mat: "gold", sides: 10, pos: [0, 0.08, -0.015] }), torus(r * 1.02, 0.024, { mat: "ironD", pos: [0, 0.09, -0.015], sides: 5, rings: 16 }), sphere(0.035, { mat: "gold", pos: [0, 0.38, -0.012] }),
     box(0.32, 0.24, 0.04, { mat: "ironD", pos: [0, -0.14, -r - 0.01] }), sym("x", box(0.03, 0.2, 0.12, { mat: "ironD", pos: [r * 1.05, -0.12, 0.02] }))]
-  if (kind === "ridda") return [sphere(r * 1.15, { mat: "leather", detail: 2, pos: [0, 0.105, -0.012], scale: [1, 0.62, 1] }), box(0.08, 0.3, 0.03, { mat: "leatherD", pos: [0, -0.24, -r - 0.02] })]
+  if (kind === "ridda") return [sphere(r * 1.15, { mat: "leather", detail: 2, pos: [0, 0.13, -0.02], scale: [1, 0.6, 1] }), box(0.08, 0.3, 0.03, { mat: "leatherD", pos: [0, -0.24, -r - 0.02] })]
   return []
 }
 function shieldR(x, y, z, kind = "round") {
@@ -99,19 +100,29 @@ model("ridda", { smooth: 40, ao: true }, ...person({ weapon: "sword", shield: "r
 
 // ---------- mounts ----------
 // a horse with shaped body, arched neck, head with muzzle and ears, mane and tail
+// four legs, each a hip part with a nested knee part, so gaits can be animated (legFL, legFR, legBL, legBR; kneeFL ...)
+function quadLegs(spots, hip, knee, upper, lower) {
+  return spots.map(([n, x, z]) => part("leg" + n, { pivot: [x, hip, z] }, upper(x, z),
+    part("knee" + n, { pivot: [x, knee, z] }, lower(x, z))))
+}
 function horse(c, cD, { h = 1.0, len = 1.7, mane = "black", armour = false } = {}) {
   const leg = (x, z) => [cyl(0.075, h * 0.55, { mat: cD, sides: 6, top: 0.06, pos: [x, h * 0.45, z] }), cyl(0.06, h * 0.45, { mat: cD, sides: 6, top: 0.055, pos: [x, 0.04, z] }),
     cyl(0.07, 0.07, { mat: "black", sides: 6, pos: [x, 0, z] })]
   return [
-    sphere(0.42, { mat: c, detail: 2, pos: [0, h + 0.18, 0], scale: [0.85, 0.9, len * 0.85] }),      // barrel
-    sphere(0.36, { mat: c, detail: 2, pos: [0, h + 0.22, len * 0.36], scale: [0.95, 1, 0.9] }),      // chest
-    sphere(0.36, { mat: c, detail: 2, pos: [0, h + 0.24, -len * 0.36], scale: [1, 1, 0.95] }),      // rump
+    // one smooth body: rump, barrel and chest swept as a single tube, with rounded ends
+    tube([0, h + 0.26, -len * 0.4, 0, h + 0.2, -len * 0.12, 0, h + 0.18, len * 0.12, 0, h + 0.24, len * 0.38], 0.34, { mat: c, sides: 14, scale: [0.88, 1, 1], smooth: 70 }),
+    sphere(0.34, { mat: c, detail: 2, pos: [0, h + 0.26, -len * 0.4], scale: [0.88, 1, 0.7], smooth: 70 }),
+    sphere(0.34, { mat: c, detail: 2, pos: [0, h + 0.24, len * 0.38], scale: [0.88, 1, 0.75], smooth: 70 }),
+    sphere(0.3, { mat: c, detail: 2, pos: [0, h + 0.05, 0], scale: [0.85, 0.7, 1.4], smooth: 70 }),          // belly
     tube([0, h + 0.35, len * 0.45, 0, h + 0.78, len * 0.58, 0, h + 1.05, len * 0.62], 0.17, { mat: c, sides: 8 }),   // neck
     tf({ pos: [0, h + 1.08, len * 0.64], rot: [118, 0, 0] }, cyl(0.14, 0.6, { mat: c, sides: 8, top: 0.09 }), sphere(0.1, { mat: cD, pos: [0, 0.6, 0] })),  // head, muzzle
     sym("x", cone(0.04, 0.14, { mat: c, sides: 4, pos: [0.07, h + 1.16, len * 0.6] }), box(0.02, 0.035, 0.035, { mat: "eye", pos: [0.125, h + 0.98, len * 0.64 + 0.14] })),
     box(0.06, 0.12, 0.5, { mat: mane, pos: [0, h + 0.85, len * 0.5], rot: [-50, 0, 0] }),          // mane
-    tube([0, h + 0.4, -len * 0.62, 0, h + 0.1, -len * 0.72, 0, h - 0.35, -len * 0.7], 0.06, { mat: mane, sides: 5 }),  // tail
-    part("legsA", { pivot: [0, h, 0] }, sym("x", leg(0.2, len * 0.36), leg(0.2, -len * 0.36))),
+    tube([0, h + 0.42, -len * 0.6, 0, h + 0.3, -len * 0.7, 0, h + 0.0, -len * 0.74], 0.07, { mat: mane, sides: 6 }),  // tail: dock, then a full switch
+    lathe([0.0, -0.75, 0.07, -0.6, 0.1, -0.3, 0.085, 0.0], { mat: mane, sides: 7, pos: [0, h + 0.05, -len * 0.74], rot: [-12, 0, 0] }),
+    quadLegs([["FL", -0.2, len * 0.36], ["FR", 0.2, len * 0.36], ["BL", -0.2, -len * 0.36], ["BR", 0.2, -len * 0.36]], h + 0.1, h * 0.45,
+      (x, z) => cyl(0.085, h * 0.6, { mat: cD, sides: 7, top: 0.065, pos: [x, h * 0.45, z] }),
+      (x, z) => [cyl(0.06, h * 0.47, { mat: cD, sides: 6, top: 0.055, pos: [x, 0.04, z] }), cyl(0.07, 0.07, { mat: "black", sides: 6, pos: [x, 0, z] })]),
     // saddle cloth in team colour with a gold fringe, saddle
     lathe([0.46, 0, 0.47, 0.05], { mat: "team", sides: 12, pos: [0, h + 0.42, -0.05], scale: [1, 1, 1.25] }),
     torus(0.465, 0.02, { mat: "gold", pos: [0, h + 0.42, -0.05], scale: [1, 1, 1.25], sides: 4, rings: 20 }),
@@ -129,7 +140,9 @@ function camel() {
     tf({ pos: [0, h + 0.98, 1.27], rot: [100, 0, 0] }, cyl(0.12, 0.45, { mat: "camel", sides: 8, top: 0.08 })),
     sym("x", box(0.02, 0.035, 0.035, { mat: "eye", pos: [0.115, h + 1.0, 1.4] }), cone(0.03, 0.09, { mat: "camel", sides: 4, pos: [0.08, h + 1.1, 1.22] })),
     tube([0, h + 0.2, -0.65, 0, h - 0.1, -0.75], 0.04, { mat: "camelD", sides: 5 }),
-    part("legsA", { pivot: [0, h, 0] }, sym("x", leg(0.2, 0.5), leg(0.2, -0.5))),
+    quadLegs([["FL", -0.2, 0.5], ["FR", 0.2, 0.5], ["BL", -0.2, -0.5], ["BR", 0.2, -0.5]], h + 0.05, 0.64,
+      (x, z) => cyl(0.08, 0.72, { mat: "camelD", sides: 6, top: 0.06, pos: [x, 0.62, z] }),
+      (x, z) => [cyl(0.055, 0.64, { mat: "camelD", sides: 6, pos: [x, 0.02, z] }), cyl(0.09, 0.05, { mat: "camelD", sides: 6, pos: [x, 0, z] })]),
     lathe([0.4, 0, 0.42, 0.06], { mat: "team", sides: 12, pos: [0, h + 0.75, -0.1], scale: [1, 1, 1.2] }),
     box(0.5, 0.18, 0.55, { mat: "leatherD", pos: [0, h + 0.85, -0.1], bevel: 0.05 }),
   ]
@@ -156,7 +169,9 @@ model("camel_rider", { smooth: 40, ao: true }, ...camel(), rider(2.25, -0.1, { w
 model("cataphract", { smooth: 40, ao: true }, ...horse("horseB", "horseBD", { armour: true }), rider(1.58, -0.05, { weapon: "lance", head: "helmet", torso: "iron", robe: "ironD", cloak: "crest", beard: null }))
 model("elephant", { smooth: 40, ao: true },
   sphere(0.95, { mat: "ele", detail: 2, pos: [0, 1.75, 0], scale: [0.85, 0.85, 1.35] }),
-  part("legsA", { pivot: [0, 1.4, 0] }, sym("x", cyl(0.26, 1.45, { mat: "eleD", sides: 10, top: 0.22, pos: [0.42, 0, 0.75] }), cyl(0.26, 1.45, { mat: "eleD", sides: 10, top: 0.22, pos: [0.42, 0, -0.75] }))),
+  quadLegs([["FL", -0.42, 0.75], ["FR", 0.42, 0.75], ["BL", -0.42, -0.75], ["BR", 0.42, -0.75]], 1.45, 0.7,
+    (x, z) => cyl(0.24, 0.8, { mat: "eleD", sides: 10, top: 0.26, pos: [x, 0.68, z] }),
+    (x, z) => [cyl(0.25, 0.72, { mat: "eleD", sides: 10, top: 0.24, pos: [x, 0, z] }), cyl(0.27, 0.06, { mat: "tusk", sides: 10, pos: [x, 0, z] })]),
   sphere(0.55, { mat: "ele", detail: 2, pos: [0, 2.1, 1.35], scale: [0.95, 1, 0.9] }),
   sym("x", sphere(0.5, { mat: "eleD", detail: 1, pos: [0.52, 2.05, 1.2], scale: [0.15, 1, 0.8] }), cone(0.07, 0.75, { mat: "tusk", sides: 6, pos: [0.25, 1.75, 1.65], rot: [115, 0, 0] }),
     box(0.05, 0.05, 0.02, { mat: "eye", pos: [0.32, 2.25, 1.8] })),

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MEDALLIONS } from "./medallions.js";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS } from "./data.js";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -66,13 +66,116 @@ function resize() {
   overlay.width = w * devicePixelRatio; overlay.height = h * devicePixelRatio;
 }
 
-// ground height: a gentle swell inside the battlefield, real dunes beyond it
-function groundH(x, z) {
+// ------------------------------------------------------------------ the battlefield's terrain, built from each battle's map
+// Each land has its own colours: the sands of Najd and of the desert edge of Iraq, the dry grass and black basalt of the Ḥawrān,
+// the orchards of the Ghūṭa of Damascus, the green Sawād beyond the ʿAtīq, the mountain meadows of the Zagros.
+const LAND = {
+  najd:   { c1: "#e7bd7c", c2: "#d9a663", c3: "#c78c4c", grn: "#a3ab5c", rock: "#b98a5a", far: "#e0a874", edge: 1, base: 0 },
+  hauran: { c1: "#d8be86", c2: "#c6a66c", c3: "#8f7d60", grn: "#a6a65c", rock: "#5d5750", far: "#b9a17c", edge: 0.5, base: 0.12 },
+  ghouta: { c1: "#d9c28e", c2: "#c9ae76", c3: "#ad915e", grn: "#83a24c", rock: "#a38d72", far: "#c2a47e", edge: 1.3, base: 0.42 },
+  sawad:  { c1: "#e6c184", c2: "#d8aa68", c3: "#c69354", grn: "#89ab55", rock: "#b08a5a", far: "#e2b47c", edge: 1, base: 0 },
+  zagros: { c1: "#bfb47c", c2: "#a9a76b", c3: "#938b67", grn: "#7c9a50", rock: "#8d867a", far: "#9a948a", edge: 2.4, base: 0.55, snow: true },
+};
+let MAPD = null, LANDP = LAND.najd;
+const HG_STEP = 2, HG_MIN = -250, HG_N = 251;
+let HW = null, HR = null;            // heights to walk on, and to draw; they differ only under bridges and dams
+function baseH(x, z) {
   const swell = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038) * 0.35 + Math.sin(x * 0.11 + z * 0.07) * 0.12;
   const edge = Math.max(Math.abs(x), Math.abs(z)) - HALF + 6;
   if (edge <= 0) return swell;
-  const dune = (Math.sin(x * 0.06 + z * 0.025) * 0.5 + 0.5) * (Math.sin(z * 0.05 - x * 0.02) * 0.5 + 0.7);
-  return swell + Math.min(1, edge / 30) * (4 + dune * 14) * Math.min(1, edge / 12);
+  const amp = LANDP.edge, dune = (Math.sin(x * 0.06 + z * 0.025) * 0.5 + 0.5) * (Math.sin(z * 0.05 - x * 0.02) * 0.5 + 0.7);
+  return swell + Math.min(1, edge / 30) * (4 + dune * 14) * amp * Math.min(1, edge / 12);
+}
+const hgAt = (A, x, z) => {
+  const fx = clamp((x - HG_MIN) / HG_STEP, 0, HG_N - 1.001), fz = clamp((z - HG_MIN) / HG_STEP, 0, HG_N - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * HG_N + i;
+  return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + HG_N] * (1 - u) + A[k + HG_N + 1] * u) * v;
+};
+function groundH(x, z) { return HW ? hgAt(HW, x, z) : baseH(x, z) }
+const renderH = (x, z) => HR ? hgAt(HR, x, z) : baseH(x, z);
+// a smooth curve through a map's control points, one sample about every 3 m
+function smoothLine(pts) {
+  const out = [], P = (i) => pts[clamp(i, 0, pts.length - 1)];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 3));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3))) }
+  }
+  out.push(pts[pts.length - 1]); return out;
+}
+// distance from a point to a curve, with the curve's direction there
+function nearLine(L, x, z) {
+  let best = 1e18, tx = 1, tz = 0, px = 0, pz = 0;
+  for (let i = 0; i < L.length - 1; i++) {
+    const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), qx = ax + dx * t, qz = az + dz * t, d2 = (x - qx) ** 2 + (z - qz) ** 2;
+    if (d2 < best) { best = d2; const l = Math.sqrt(l2); tx = dx / l; tz = dz / l; px = qx; pz = qz }
+  }
+  return { d: Math.sqrt(best), tx, tz, px, pz };
+}
+function prepMap(m) {
+  m = m || { land: "najd" };
+  const M = { ...m, cuts: [], ridges: [], hills: m.hills || [] };
+  LANDP = LAND[m.land] || LAND.najd;
+  for (const c of m.cuts || []) {
+    const L = smoothLine(c.pts), xs = L.map((p) => p[0]), zs = L.map((p) => p[1]), pad = c.w / 2 + 4;
+    const cross = (c.cross || []).map((k) => { const n = nearLine(L, k.at[0], k.at[1]); return { ...k, x: n.px, z: n.pz, tx: n.tx, tz: n.tz, r: k.kind === "ford" ? 7 : k.kind === "gap" ? 4.5 : 3.2 } });
+    M.cuts.push({ ...c, L, cross, bb: [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad] });
+  }
+  for (const r of m.ridges || []) { const L = smoothLine(r.pts), xs = L.map((p) => p[0]), zs = L.map((p) => p[1]), pad = r.w / 2 + 2; M.ridges.push({ ...r, L, bb: [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad] }) }
+  return M;
+}
+const inBB = (o, x, z) => x > o.bb[0] && x < o.bb[2] && z > o.bb[1] && z < o.bb[3];
+function crossAt(c, x, z) { for (const k of c.cross) if (Math.abs((x - k.x) * k.tx + (z - k.z) * k.tz) < k.r && Math.hypot(x - k.x, z - k.z) < c.w / 2 + 6) return k; return null }
+// the height of the land before rivers, gorges, wadis and trenches are cut into it
+function preH(x, z) {
+  let h = baseH(x, z);
+  for (const H of MAPD.hills) { const d = Math.hypot(x - H.at[0], z - H.at[1]); if (d < H.r) h += H.h * (0.5 + 0.5 * Math.cos(Math.PI * d / H.r)) }
+  for (const r of MAPD.ridges) if (inBB(r, x, z)) { const d = nearLine(r.L, x, z).d, hw = r.w / 2; if (d < hw) { const k = 1 - d / hw; h += r.h * k * k * (3 - 2 * k) * (0.8 + 0.2 * Math.sin(x * 0.21 + z * 0.13) * Math.cos(x * 0.07)) } }
+  return h;
+}
+// how deep each kind of cut goes at a distance d from its line; bridges and dams keep the land whole to walk on
+function cutDepth(c, d, cr) {
+  const hw = c.w / 2;
+  if (c.kind === "river") return (cr && cr.kind === "ford" ? 0.8 : 1.6) * clamp((hw + 1.2 - d) / 2.2, 0, 1);
+  if (c.kind === "gorge") { const k = clamp((hw + 0.5 - d) / 6.5, 0, 1); return c.depth * k * k * (3 - 2 * k) }
+  if (c.kind === "wadi") return d < hw ? c.depth * (0.5 + 0.5 * Math.cos(Math.PI * d / hw)) : 0;
+  if (c.kind === "ditch") return c.depth * clamp((hw + 0.3 - d) / 1.1, 0, 1);
+  return 0;
+}
+function cutH(x, z, h, draw) {
+  for (const c of MAPD.cuts) {
+    if (!inBB(c, x, z)) continue;
+    const d = nearLine(c.L, x, z).d; if (d > c.w / 2 + 4.5) continue;
+    const cr = crossAt(c, x, z);
+    if (cr && cr.kind === "gap") continue;
+    if (cr && (cr.kind === "bridge" || cr.kind === "dam") && !draw) continue;
+    h -= cutDepth(c, d, cr);
+  }
+  return h;
+}
+const waterLevel = (c, x, z) => c.kind === "gorge" ? preH(x, z) - c.depth + 1.3 : preH(x, z) - 0.6;
+let terrainBlk = new Uint8Array(1), TFX = new Uint8Array(1);
+function buildTerrain() {
+  HW = new Float32Array(HG_N * HG_N); HR = new Float32Array(HG_N * HG_N);
+  for (let j = 0; j < HG_N; j++) for (let i = 0; i < HG_N; i++) {
+    const x = HG_MIN + i * HG_STEP, z = HG_MIN + j * HG_STEP, h = preH(x, z), k = j * HG_N + i;
+    HW[k] = cutH(x, z, h, false); HR[k] = MAPD.cuts.some((c) => c.cross.some((q) => q.kind === "bridge" || q.kind === "dam")) ? cutH(x, z, h, true) : HW[k];
+  }
+  // what no army can cross: deep water, gorges, trenches and mountainsides
+  terrainBlk = new Uint8Array(N * N); TFX = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = wx(i), z = wx(j), k = j * N + i;
+    for (const c of MAPD.cuts) {
+      if (!inBB(c, x, z)) continue;
+      const d = nearLine(c.L, x, z).d, cr = crossAt(c, x, z), hw = c.w / 2;
+      if (c.kind === "river" && d < hw + 0.4) { if (!cr) terrainBlk[k] = 1; else if (cr.kind === "ford") TFX[k] = 1 }
+      if (c.kind === "gorge" && d < hw + 1 && !(cr && cr.kind === "bridge")) terrainBlk[k] = 1;
+      if (c.kind === "ditch" && d < hw + 0.6 && !(cr && cr.kind === "gap")) terrainBlk[k] = 1;
+    }
+    if (preH(x, z) - baseH(x, z) > 2.6 && MAPD.ridges.length) { for (const r of MAPD.ridges) if (inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.62) terrainBlk[k] = 1 }
+  }
+  for (const [x0, z0, r] of MAPD.caltrops || []) for (let j = cz(z0 - r); j <= cz(z0 + r); j++) for (let i = cx(x0 - r); i <= cx(x0 + r); i++) if (Math.hypot(wx(i) - x0, wx(j) - z0) < r && !terrainBlk[j * N + i]) TFX[j * N + i] = 2;
+  blocked.set(terrainBlk); compDirty = true;
 }
 
 // textures made with loom, loaded once
@@ -90,68 +193,90 @@ function loadTex(name, rep = 1) {
   });
 }
 
-// ground: textured sand with colour drift, dunes at the edges, distant hills, grass and stones scattered over it
-// the river, if the battlefield has one: centre line x = x0 + z·tan(ang), width w, shallow fords at the given z
-let RIVER = null;
-const riverD = (x, z) => RIVER ? Math.abs(x - RIVER.x0 - z * Math.tan(RIVER.ang)) * Math.cos(RIVER.ang) : 1e9;
-const nearFord = (z) => RIVER && RIVER.fords.some((f) => Math.abs(z - f) < 9);
+// ground: painted sand with colour drift, the land's own greens, bare rock on steep sides, rivers that follow their courses
 const waterMats = [];
+function greenAt(x, z) {
+  let g = LANDP.base * clamp(0.6 + Math.sin(x * 0.05 + 0.4) * Math.cos(z * 0.043 - 1.1) * 0.6, 0, 1);
+  for (const G of MAPD.green || []) {
+    if (G.cut !== undefined) { const c = MAPD.cuts[G.cut], d = nearLine(c.L, x, z).d; g = Math.max(g, clamp(1 - d / (G.w / 2), 0, 1) * 0.9) }
+    if (G.east !== undefined) g = Math.max(g, clamp((x - G.east) / G.soft, 0, 1) * (0.75 + 0.2 * Math.sin(x * 0.09) * Math.cos(z * 0.08)));
+  }
+  return g;
+}
 function makeGround() {
-  const S = MAP + 260, geo = new THREE.PlaneGeometry(S, S, 200, 200); geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position, col = [], uv = geo.attributes.uv;
-  const c1 = new THREE.Color("#e7bd7c"), c2 = new THREE.Color("#d9a663"), c3 = new THREE.Color("#c78c4c"), cScrub = new THREE.Color("#a3ab5c"), tmp = new THREE.Color();
-  const cBank = new THREE.Color("#93b35a"), cWet = new THREE.Color("#b08a5a");
+  const S = MAP + 260, R = PHONE ? 220 : 320, geo = new THREE.PlaneGeometry(S, S, R, R); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, col = [];
+  const L = LANDP, c1 = new THREE.Color(L.c1), c2 = new THREE.Color(L.c2), c3 = new THREE.Color(L.c3), cGrn = new THREE.Color(L.grn), cRock = new THREE.Color(L.rock), tmp = new THREE.Color();
+  const cBank = new THREE.Color("#93b35a"), cWet = new THREE.Color("#a88a5c"), cSnow = new THREE.Color("#f4f6f8"), cDitch = new THREE.Color("#6e5236"), cIron = new THREE.Color("#7a7268");
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), y = groundH(x, z);
+    const x = pos.getX(i), z = pos.getZ(i), y = renderH(x, z);
     pos.setY(i, y);
     const n = Math.sin(x * 0.03) * Math.cos(z * 0.025) * 0.5 + Math.sin(x * 0.09 + z * 0.05) * 0.3 + 0.5;
-    tmp.copy(c1).lerp(c2, clamp(n, 0, 1)); if (y > 3) tmp.lerp(c1, clamp((y - 3) / 10, 0, 0.6));
+    tmp.copy(c1).lerp(c2, clamp(n, 0, 1));
     if (Math.sin(x * 0.17 + z * 0.11) * Math.cos(z * 0.13) > 0.75) tmp.lerp(c3, 0.35);
-    // patches of desert scrub, soft-edged, so the plain has colour and the eye has landmarks
     const sc = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.052 - 0.7) + Math.sin(x * 0.11 - z * 0.08) * 0.35;
-    if (sc > 0.62) tmp.lerp(cScrub, clamp((sc - 0.62) * 3.2, 0, 0.7));
-    if (RIVER) {
-      // a sunken bed under the water, dark wet sand at the edge, a green margin of grass and reeds beyond
-      const d = riverD(x, z), hw = RIVER.w / 2, wob = Math.sin(z * 0.21 + x * 0.05) * 1.2 + Math.sin(z * 0.07) * 1.5;
-      if (d < hw + 0.6 && !nearFord(z)) pos.setY(i, Math.min(y, 0.56 - 0.9 * clamp((hw + 0.6 - d) / 2, 0, 1)));
-      const g = clamp(1 - (d - hw - 1.5 - wob) / 7, 0, 1); tmp.lerp(cBank, g * 0.75);
+    if (sc > 0.62) tmp.lerp(cGrn, clamp((sc - 0.62) * 3.2, 0, 0.6));
+    tmp.lerp(cGrn, greenAt(x, z) * 0.85);
+    for (const c of MAPD.cuts) {
+      if (!inBB(c, x, z) || c.kind === "ditch" || c.kind === "wadi") continue;
+      const d = nearLine(c.L, x, z).d, hw = c.kind === "gorge" ? c.water / 2 : c.w / 2, wob = Math.sin(z * 0.21 + x * 0.05) * 1.2 + Math.sin(z * 0.07) * 1.5;
+      if (c.kind === "river") tmp.lerp(cBank, clamp(1 - (d - hw - 1.5 - wob) / 7, 0, 1) * 0.75);
       tmp.lerp(cWet, clamp(1 - (d - hw) / 2.2, 0, 1) * 0.85);
     }
+    // trenches show dark earth; caltrop fields a grey scatter of iron
+    for (const c of MAPD.cuts) if (c.kind === "ditch" && inBB(c, x, z)) { const d = nearLine(c.L, x, z).d; if (d < c.w / 2 + 1.5 && !crossAt(c, x, z)) tmp.lerp(cDitch, clamp((c.w / 2 + 1.5 - d) / 1.5, 0, 1) * 0.75) }
+    for (const [x0, z0, r] of MAPD.caltrops || []) { const d = Math.hypot(x - x0, z - z0); if (d < r) tmp.lerp(cIron, clamp((r - d) / 2, 0, 1) * (0.35 + 0.15 * Math.sin(x * 2.1) * Math.cos(z * 1.7))) }
+    // bare rock where the ground is steep: gorge walls, mountainsides, the edge of the world
+    const sl = Math.hypot(renderH(x + 1.2, z) - renderH(x - 1.2, z), renderH(x, z + 1.2) - renderH(x, z - 1.2)) / 2.4;
+    tmp.lerp(cRock, clamp((sl - 0.3 + Math.sin(x * 0.7 + z * 0.4) * 0.12) * 0.85, 0, 0.85));
+    if (L.snow && y > 26) tmp.lerp(cSnow, clamp((y - 26) / 8, 0, 0.9));
     col.push(tmp.r, tmp.g, tmp.b);
-    uv.setXY(i, x / 9, z / 9);
   }
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#ffffff", roughness: 1 }));
   m.receiveShadow = true; scene.add(m);
   addCloudShadows(m.material);
-  // far hills: a ring of hazy rocky ridges
-  const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: "#e0a874", roughness: 1, flatShading: true });
+  // far hills: a ring of hazy ridges in the land's colour; in the Zagros, snow-capped peaks
+  const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: L.far, roughness: 1, flatShading: true }), sm = new THREE.MeshStandardMaterial({ color: "#f2f4f6", roughness: 0.9, flatShading: true });
+  const big = L.snow ? 2.2 : L.edge > 1 ? 1.3 : 1;
   for (let i = 0; i < 40; i++) {
-    const a = i / 40 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(330, 420), h = rand(18, 55);
-    const g = new THREE.ConeGeometry(rand(40, 80), h, 6, 1); const p = g.attributes.position;
+    const a = i / 40 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(330, 420), h = rand(18, 55) * big, rb = rand(40, 80);
+    const g = new THREE.ConeGeometry(rb, h, 6, 1); const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) if (p.getY(k) < h / 2 - 1) { p.setX(k, p.getX(k) * rand(0.8, 1.25)); p.setZ(k, p.getZ(k) * rand(0.8, 1.25)) }
     g.computeVertexNormals();
     const c = new THREE.Mesh(g, hm); c.position.set(Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r); c.rotation.y = rand(0, 6); hills.add(c);
+    if (L.snow && h > 70) { const cap = new THREE.Mesh(new THREE.ConeGeometry(rb * 0.3 + 1, h * 0.3, 6, 1), sm); cap.position.set(c.position.x, h - 4 - h * 0.15 + 0.6, c.position.z); cap.rotation.y = c.rotation.y; hills.add(cap) }
   }
   hills.traverse((o) => { if (o.isMesh) o.userData.decor = true }); scene.add(hills);
-  if (RIVER) {
-    // moving water: a glossy surface whose ripples drift downstream
-    const nm = TEX.sand ? TEX.sand.normalMap.clone() : null; if (nm) { nm.repeat.set(2, 30); nm.needsUpdate = true }
+  // moving water along every river and gorge: a glossy ribbon whose ripples drift downstream
+  waterMats.length = 0;
+  const wet = MAPD.cuts.filter((c) => c.kind === "river" || c.kind === "gorge");
+  if (wet.length) {
+    const nm = TEX.sand ? TEX.sand.normalMap.clone() : null; if (nm) { nm.repeat.set(1, 1); nm.needsUpdate = true }
     const wm = new THREE.MeshStandardMaterial({ color: "#3fb0c8", roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.9, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
-    waterMats.length = 0; waterMats.push(wm);
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(RIVER.w + 1.2, (MAP + 260) / Math.cos(RIVER.ang), 1, 1), wm);
-    w.rotateX(-Math.PI / 2); w.position.set(RIVER.x0, 0.56, 0); w.rotation.z = 0; w.userData.decor = true;
-    const pivot = new THREE.Group(); pivot.add(w); pivot.rotation.y = RIVER.ang; w.position.set(0, 0.56, 0); pivot.position.x = RIVER.x0; w.receiveShadow = true;
-    // fords: pale shallows with stones along their edges, so the crossings read at a glance
-    const ac = document.createElement("canvas"); ac.width = ac.height = 64; const ag = ac.getContext("2d"), gr = ag.createRadialGradient(32, 32, 4, 32, 32, 32);
-    gr.addColorStop(0, "#fff"); gr.addColorStop(0.55, "#ccc"); gr.addColorStop(1, "#000"); ag.fillStyle = gr; ag.fillRect(0, 0, 64, 64);
-    const fm = new THREE.MeshStandardMaterial({ color: "#c7b08a", roughness: 0.4, transparent: true, opacity: 0.9, alphaMap: new THREE.CanvasTexture(ac), depthWrite: false });
-    for (const fz of RIVER.fords) {
-      const f = new THREE.Mesh(new THREE.CircleGeometry(1, 28), fm); f.rotation.x = -Math.PI / 2; f.scale.set(RIVER.w * 0.75, 7.5, 1);
-      const g = new THREE.Group(); g.add(f); g.position.set(RIVER.x0 + fz * Math.tan(RIVER.ang), 0.6, fz); g.rotation.y = RIVER.ang; g.traverse((o) => o.userData.decor = true); scene.add(g);
-      if (MODELS.rock_a) for (let k = 0; k < 14; k++) { const r = makeMesh("rock_a", null, true), side = k % 2 ? 1 : -1; r.position.set(rand(-RIVER.w / 2, RIVER.w / 2), 0.35, side * rand(5.6, 7)); r.scale.setScalar(rand(0.25, 0.5)); r.rotation.y = rand(0, 6); g.add(r) }
+    waterMats.push(wm);
+    for (const c of wet) {
+      const half = c.kind === "gorge" ? c.water / 2 + 0.9 : c.w / 2 + 0.5, P = [], U = [], I = []; let run = 0;
+      c.L.forEach(([x, z], i) => {
+        const [ax, az] = c.L[Math.max(0, i - 1)], [bx, bz] = c.L[Math.min(c.L.length - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+        if (i) run += Math.hypot(x - c.L[i - 1][0], z - c.L[i - 1][1]);
+        const y = waterLevel(c, x, z);
+        P.push(x + nx * half, y, z + nz * half, x - nx * half, y, z - nz * half); U.push(0, run / 8, 1, run / 8);
+        if (i) { const b = (i - 1) * 2; I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3) }
+      });
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+      const w = new THREE.Mesh(g, wm); w.receiveShadow = true; w.userData.decor = true; scene.add(w);
+      // fords: pale shallows with stones along their edges, so the crossings read at a glance
+      for (const k of c.cross.filter((q) => q.kind === "ford")) {
+        const grp = new THREE.Group(); grp.position.set(k.x, waterLevel(c, k.x, k.z) + 0.05, k.z); grp.rotation.y = Math.atan2(k.tx, k.tz);
+        const ac = document.createElement("canvas"); ac.width = ac.height = 64; const ag = ac.getContext("2d"), gr = ag.createRadialGradient(32, 32, 4, 32, 32, 32);
+        gr.addColorStop(0, "#fff"); gr.addColorStop(0.55, "#ccc"); gr.addColorStop(1, "#000"); ag.fillStyle = gr; ag.fillRect(0, 0, 64, 64);
+        const f = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshStandardMaterial({ color: "#c7b08a", roughness: 0.4, transparent: true, opacity: 0.85, alphaMap: new THREE.CanvasTexture(ac), depthWrite: false }));
+        f.rotation.x = -Math.PI / 2; f.scale.set(c.w * 0.7, 7, 1); grp.add(f);
+        if (MODELS.rock_a) for (let q = 0; q < 12; q++) { const r = makeMesh("rock_a", null, true), side = q % 2 ? 1 : -1; r.position.set(rand(-c.w / 2, c.w / 2), -0.25, side * rand(5.6, 7)); r.scale.setScalar(rand(0.25, 0.5)); r.rotation.y = rand(0, 6); grp.add(r) }
+        grp.traverse((o) => o.userData.decor = true); scene.add(grp);
+      }
     }
-    pivot.traverse((o) => o.userData.decor = true); scene.add(pivot);
   }
   return m;
 }
@@ -176,6 +301,7 @@ function addCloudShadows(mat) {
   };
   mat.needsUpdate = true;
 }
+const wetOrCut = (x, z) => MAPD.cuts.some((c) => c.kind !== "wadi" && inBB(c, x, z) && nearLine(c.L, x, z).d < c.w / 2 + 1.2);
 // many copies of one small model, drawn in one call
 function scatter(name, n, s0, s1, shadow, where) {
   const src = MODELS[name]; if (!src) return;
@@ -185,7 +311,7 @@ function scatter(name, n, s0, s1, shadow, where) {
   for (let i = 0; i < n * (where ? 40 : 3) && spots.length < n; i++) {
     const x = rand(-HALF - 60, HALF + 60), z = rand(-HALF - 60, HALF + 60);
     if (Math.abs(x) < HALF && Math.abs(z) < HALF && blocked[cz(z) * N + cx(x)]) continue;
-    if (where ? !where(x, z) : RIVER && riverD(x, z) < RIVER.w / 2 + 1) continue;
+    if (where ? !where(x, z) : wetOrCut(x, z)) continue;
     const s = rand(s0, s1); e.set(0, rand(0, 6.28), 0); q.setFromEuler(e); v.set(x, groundH(x, z) - (shadow ? s * 0.25 : 0), z); sc.set(s, s * rand(0.7, 1.2), s);
     spots.push(new THREE.Matrix4().compose(v, q, sc));
   }
@@ -201,7 +327,9 @@ function scatter(name, n, s0, s1, shadow, where) {
 const MODELS = {};
 const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya", "khalid", "abu_ubayda", "qaqa", "sad",
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
-  "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"];
+  "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass",
+  "numan", "watchtower", "storehouse", "market", "forge", "wall_mud", "gate_mud", "tower_mud", "wall_stone", "gate_stone", "tower_stone",
+  "bridge", "dam", "qasr", "caltrop", "stakes", "rock_b", "oak", "orchard"];
 const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
@@ -338,42 +466,75 @@ function makeMesh(name, team, shadow = true) {
 // ------------------------------------------------------------------ pathfinding grid
 const CELL = 2, N = MAP / CELL;
 const REACH = 2.3; // how close a worker must stand to a tree, mine or building (blocked cells round up to the grid)
-let blocked = new Uint8Array(N * N);
+let blocked = new Uint8Array(N * N), gateMask = new Uint8Array(N * N);
 const cx = (x) => clamp(Math.floor((x + HALF) / CELL), 0, N - 1), cz = cx;
 const wx = (i) => i * CELL - HALF + CELL / 2;
-function markRect(x, z, size, v) {
+// a gate lets its own side through and shuts out the other
+const blk = (k, team) => blocked[k] && !(gateMask[k] && team && team !== "player");
+let compDirty = true;
+function markRect(x, z, size, v, gate) {
   const h = size / 2 - 0.2;
-  for (let i = cx(x - h); i <= cx(x + h); i++) for (let j = cz(z - h); j <= cz(z + h); j++) blocked[j * N + i] = v;
+  for (let i = cx(x - h); i <= cx(x + h); i++) for (let j = cz(z - h); j <= cz(z + h); j++) { const k = j * N + i; blocked[k] = v || terrainBlk[k] || 0; gateMask[k] = v && gate ? 1 : 0 }
+  compDirty = true;
 }
-function freeNear(i, j) {
-  if (!blocked[j * N + i]) return [i, j];
-  for (let r = 1; r < 12; r++) for (let a = -r; a <= r; a++) for (const [di, dj] of [[a, -r], [a, r], [-r, a], [r, a]]) {
-    const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < N && jj < N && !blocked[jj * N + ii]) return [ii, jj];
+function freeNear(i, j, team) {
+  if (!blk(j * N + i, team)) return [i, j];
+  for (let r = 1; r < 14; r++) for (let a = -r; a <= r; a++) for (const [di, dj] of [[a, -r], [a, r], [-r, a], [r, a]]) {
+    const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < N && jj < N && !blk(jj * N + ii, team)) return [ii, jj];
   }
   return [i, j];
 }
-function lineFree(x0, z0, x1, z1) {
+function lineFree(x0, z0, x1, z1, team) {
   const d = Math.hypot(x1 - x0, z1 - z0), steps = Math.ceil(d / (CELL * 0.5));
-  for (let s = 1; s < steps; s++) { const t = s / steps; if (blocked[cz(z0 + (z1 - z0) * t) * N + cx(x0 + (x1 - x0) * t)]) return false }
+  for (let s = 1; s < steps; s++) { const t = s / steps; if (blk(cz(z0 + (z1 - z0) * t) * N + cx(x0 + (x1 - x0) * t), team)) return false }
   return true;
 }
-function findPath(x0, z0, x1, z1) {
-  if (lineFree(x0, z0, x1, z1)) return [[x1, z1]];
-  const [si, sj] = freeNear(cx(x0), cz(z0)), [gi, gj] = freeNear(cx(x1), cz(z1));
+// which open ground joins which: one labelling for the player, one for the enemy (whose gates are open to it)
+const COMP = { player: new Int32Array(N * N), other: new Int32Array(N * N) };
+function comps() {
+  if (!compDirty) return; compDirty = false;
+  for (const [key, team] of [["player", "player"], ["other", "enemy"]]) {
+    const C = COMP[key]; C.fill(-1); let lab = 0; const st = [];
+    for (let s0 = 0; s0 < N * N; s0++) {
+      if (C[s0] >= 0 || blk(s0, team)) continue;
+      C[s0] = lab; st.push(s0);
+      while (st.length) { const k = st.pop(), i = k % N, j = k / N | 0;
+        for (const kk of [i > 0 ? k - 1 : -1, i < N - 1 ? k + 1 : -1, j > 0 ? k - N : -1, j < N - 1 ? k + N : -1]) if (kk >= 0 && C[kk] < 0 && !blk(kk, team)) { C[kk] = lab; st.push(kk) } }
+      lab++;
+    }
+  }
+}
+function reachable(team, x0, z0, x1, z1) {
+  comps(); const C = COMP[team === "player" ? "player" : "other"];
+  const [si, sj] = freeNear(cx(x0), cz(z0), team), [gi, gj] = freeNear(cx(x1), cz(z1), team);
+  return C[sj * N + si] === C[gj * N + gi];
+}
+function findPath(x0, z0, x1, z1, team) {
+  if (lineFree(x0, z0, x1, z1, team)) return [[x1, z1]];
+  const [si, sj] = freeNear(cx(x0), cz(z0), team);
+  let [gi, gj] = freeNear(cx(x1), cz(z1), team);
+  if (!reachable(team, x0, z0, x1, z1)) {
+    // the goal is behind a wall or across a gorge: head for the nearest ground on this side of it
+    const C = COMP[team === "player" ? "player" : "other"], want = C[sj * N + si], seen = new Uint8Array(N * N), q = [cz(z1) * N + cx(x1)]; seen[q[0]] = 1; let found = -1;
+    for (let h = 0; h < q.length && found < 0; h++) { const k = q[h], i = k % N, j = k / N | 0; if (C[k] === want) { found = k; break }
+      for (const kk of [i > 0 ? k - 1 : -1, i < N - 1 ? k + 1 : -1, j > 0 ? k - N : -1, j < N - 1 ? k + N : -1]) if (kk >= 0 && !seen[kk]) { seen[kk] = 1; q.push(kk) } }
+    if (found < 0) return Object.assign([[x1, z1]], { unreachable: true });
+    gi = found % N; gj = found / N | 0; x1 = wx(gi); z1 = wx(gj);
+  }
   const start = sj * N + si, goal = gj * N + gi;
   const g = new Float32Array(N * N).fill(1e9), came = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
   const heap = [[0, start]]; g[start] = 0; let iter = 0;
   const h = (k) => { const dx = Math.abs(k % N - gi), dy = Math.abs((k / N | 0) - gj); return dx + dy - 0.59 * Math.min(dx, dy) };
   const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p } heap[i] = it };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < (m === i ? last[0] : heap[m][0])) m = l; if (r < heap.length && heap[r][0] < (m === i ? last[0] : heap[m][0])) m = r; if (m === i) break; heap[i] = heap[m]; i = m } heap[i] = last } return top };
-  while (heap.length && iter++ < 6000) {
+  while (heap.length && iter++ < N * N) {
     const [, k] = pop(); if (closed[k]) continue; closed[k] = 1; if (k === goal) break;
     const i = k % N, j = k / N | 0;
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       if (!di && !dj) continue; const ii = i + di, jj = j + dj;
       if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const kk = jj * N + ii;
-      if (blocked[kk] || closed[kk]) continue;
-      if (di && dj && (blocked[j * N + ii] || blocked[jj * N + i])) continue;
+      if (blk(kk, team) || closed[kk]) continue;
+      if (di && dj && (blk(j * N + ii, team) || blk(jj * N + i, team))) continue;
       const ng = g[k] + (di && dj ? 1.414 : 1);
       if (ng < g[kk]) { g[kk] = ng; came[kk] = k; push([ng + h(kk), kk]) }
     }
@@ -384,7 +545,7 @@ function findPath(x0, z0, x1, z1) {
   // string-pull: keep only the cells we cannot see past
   const pts = cells.map((k) => [wx(k % N), wx(k / N | 0)]); pts[pts.length - 1] = [x1, z1];
   const out = []; let ax = x0, az = z0, i = 0;
-  while (i < pts.length) { let j = pts.length - 1; while (j > i && !lineFree(ax, az, pts[j][0], pts[j][1])) j--; out.push(pts[j]); [ax, az] = pts[j]; i = j + 1 }
+  while (i < pts.length) { let j = pts.length - 1; while (j > i && !lineFree(ax, az, pts[j][0], pts[j][1], team)) j--; out.push(pts[j]); [ax, az] = pts[j]; i = j + 1 }
   return out;
 }
 
@@ -535,7 +696,7 @@ function nearestEnemy(u, radius, unitsOnly) {
   // soldiers come first; buildings only when no soldier is near
   let best = null, bd = 1e9;
   for (const e of ents) {
-    if (e.cat === "res" || e.dead || !enemyOf(u, e) || (unitsOnly && e.cat !== "unit")) continue;
+    if (e.cat === "res" || e.dead || !enemyOf(u, e) || (unitsOnly && e.cat !== "unit") || e.d.wall) continue;
     const d = edgeDist(u, e); if (d > radius) continue;
     const score = d + (e.cat === "building" ? 12 : e.type === "worker" ? 3 : 0);
     if (score < bd) { bd = score; best = e }
@@ -549,6 +710,7 @@ function aura(u) {
 }
 function armourOf(u) { return u.d.armor + (u.team === "player" && G.research.armour && u.type !== "worker" ? 2 : 0) }
 function damage(att, tgt, amount) {
+  if (att.team === "player") { if (G.research.blades && att.cat === "unit" && !att.d.ranged && att.type !== "worker") amount += 2; if (G.research.bows && att.d.ranged) amount += 2 }
   if (tgt.dead) return;
   let mult = 1; const b = att.d.bonus || {};
   if (tgt.cat === "unit") { if (b[tgt.d.kind]) mult *= b[tgt.d.kind]; if (b.ranged && tgt.d.ranged) mult *= b.ranged }
@@ -569,6 +731,8 @@ function kill(e, by) {
   if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
   if (by && by.cat === "unit" && e.cat === "unit") by.kills = (by.kills || 0) + 1;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
+  if (e.d.gate) msg(`${e.nm || e.d.name} is broken open!`, "good");
+  else if (e.d.wall && G.time - (G.breachMsg || -99) > 8) { G.breachMsg = G.time; msg(`A breach in the ${e.d.name.toLowerCase()}!`, "good") }
   if (e.d.hero) msg(`${e.d.name} is wounded and carried from the field. His rāya is lowered.`, "bad");
   removeEnt(e); sfx(e.cat === "building" ? "build" : "tap");
   checkEnd();
@@ -582,7 +746,14 @@ function orderMove(units, x, z, attackMove) {
   units = units.filter((u) => !u.dead);
   if (!units.length) return;
   if (units.length === 1) { units[0].order = { type: attackMove ? "amove" : "move", x, z }; units[0].path = null; return }
-  const cx0 = units.reduce((s, u) => s + u.x, 0) / units.length, cz0 = units.reduce((s, u) => s + u.z, 0) / units.length;
+  // bodies of troops far apart (or with a wall or a gorge between them) march as separate formations
+  if (units.length > 1 && !units._split) {
+    const groups = [];
+    for (const u of units) { const g = groups.find((g) => Math.hypot(g[0].x - u.x, g[0].z - u.z) < 30 && reachable(u.team, g[0].x, g[0].z, u.x, u.z)); if (g) g.push(u); else groups.push([u]) }
+    if (groups.length > 1) { for (const g of groups) { g._split = true; orderMove(g, x, z, attackMove) } return }
+  }
+  let cx0 = units.reduce((s, u) => s + u.x, 0) / units.length, cz0 = units.reduce((s, u) => s + u.z, 0) / units.length;
+  if (blk(cz(cz0) * N + cx(cx0), units[0].team) || !reachable(units[0].team, units[0].x, units[0].z, cx0, cz0)) { cx0 = units[0].x; cz0 = units[0].z }
   let fx = x - cx0, fz = z - cz0; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
   // lay out the ranks: wider than deep, each rank spaced for its widest member
   const sorted = [...units].sort((a, b) => RANK(a) - RANK(b) || a.type.localeCompare(b.type));
@@ -596,7 +767,7 @@ function orderMove(units, x, z, attackMove) {
   // the body is centred on its anchor, which walks to the clicked point
   const half = (depth - Math.max(...sorted.slice(-cols).map((u) => u.r)) * 2 - 0.7) / 2;
   for (const [u, sl] of slots) sl[1] -= half;
-  const fm = { x: cx0, z: cz0, tx: x, tz: z, fx, fz, state: "form", t: 0, tick: -1, path: null, w: 1, arrT: 0,
+  const fm = { x: cx0, z: cz0, tx: x, tz: z, fx, fz, state: "form", t: 0, tick: -1, path: null, w: 1, arrT: 0, team: units[0].team,
     speed: Math.min(...units.map((u) => u.d.speed)) * 0.92, members: units };
   for (const u of units) { u.order = { type: attackMove ? "amove" : "move", x, z, fm, slot: slots.get(u) }; u.path = null }
 }
@@ -605,10 +776,10 @@ function slotPos(fm, sl) {
   const ox = sl[0] * fm.w, oy = sl[1];
   const x = fm.x + fm.fz * ox - fm.fx * oy, z = fm.z - fm.fx * ox - fm.fz * oy;
   const i = cx(x), j = cz(z);
-  if (!blocked[j * N + i]) return [x, z];
-  const [i2, j2] = freeNear(i, j); return [wx(i2), wx(j2)];
+  if (!blk(j * N + i, fm.team)) return [x, z];
+  const [i2, j2] = freeNear(i, j, fm.team); return [wx(i2), wx(j2)];
 }
-const slotBlocked = (fm, sl, w) => { const ox = sl[0] * w; return !!blocked[cz(fm.z - fm.fx * ox - fm.fz * sl[1]) * N + cx(fm.x + fm.fz * ox - fm.fx * sl[1])] };
+const slotBlocked = (fm, sl, w) => { const ox = sl[0] * w; return !!blk(cz(fm.z - fm.fx * ox - fm.fz * sl[1]) * N + cx(fm.x + fm.fz * ox - fm.fx * sl[1]), fm.team) };
 function advanceFormation(fm, dt) {
   if (fm.tick === G.time) return; fm.tick = G.time; fm.t += dt;
   const alive = fm.members.filter((u) => !u.dead && u.order && u.order.fm === fm);
@@ -620,7 +791,7 @@ function advanceFormation(fm, dt) {
   if (fm.state === "form") {
     // wait until the ranks are dressed (or a moment has passed), then march
     const ready = alive.every((u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.hypot(sx - u.x, sz - u.z) < 1.4 });
-    if (ready || fm.t > 2.2) { fm.state = "march"; fm.path = findPath(fm.x, fm.z, fm.tx, fm.tz) }
+    if (ready || fm.t > 2.2) { fm.state = "march"; fm.path = findPath(fm.x, fm.z, fm.tx, fm.tz, fm.team) }
     return;
   }
   if (fm.state !== "march") return;
@@ -646,7 +817,7 @@ function keepFormation(u, o, dt) {
   o.chk = (o.chk || 0) - dt;
   if (o.chk <= 0) { if (o.lastD !== undefined && d > 1 && d > o.lastD - 0.25) o.detour = 2.5; o.lastD = d; o.chk = 0.8 }
   if (o.detour > 0) o.detour -= dt;
-  if (d > 7 || o.detour > 0 || (d > 0.6 && !lineFree(u.x, u.z, sx, sz))) {
+  if (d > 7 || o.detour > 0 || (d > 0.6 && !lineFree(u.x, u.z, sx, sz, u.team))) {
     if (d > 0.6) steer(u, sx, sz, dt, 0.5);
     return false;
   }
@@ -678,7 +849,7 @@ function steer(u, tx, tz, dt, stop) {
   const d = Math.hypot(tx - u.x, tz - u.z);
   if (d <= stop) return true;
   u.repath -= dt;
-  if (!u.path || u.repath <= 0 || Math.hypot(u.goalX - tx, u.goalZ - tz) > 3) { u.path = findPath(u.x, u.z, tx, tz); u.goalX = tx; u.goalZ = tz; u.repath = 1.5 + Math.random() }
+  if (!u.path || u.repath <= 0 || Math.hypot(u.goalX - tx, u.goalZ - tz) > 3) { u.path = findPath(u.x, u.z, tx, tz, u.team); u.goalX = tx; u.goalZ = tz; u.repath = 1.5 + Math.random() }
   let wp = u.path[0]; while (wp && u.path.length > 1 && Math.hypot(wp[0] - u.x, wp[1] - u.z) < 1.0) { u.path.shift(); wp = u.path[0] }
   if (!wp) wp = [tx, tz];
   const dx = wp[0] - u.x, dz = wp[1] - u.z, l = Math.hypot(dx, dz) || 1;
@@ -690,6 +861,9 @@ function steer(u, tx, tz, dt, stop) {
 
 function updateUnit(u, dt) {
   u.moving = false; u.cool -= dt; if (u.hitT) u.hitT -= dt;
+  // fords slow the march; caltrops slow it more and wound feet and hooves
+  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1;
+  if (fx === 2 && u.wasMoving) { u.hp -= dt * (u.d.kind === "cav" ? 3 : 2); u.hitT = 0.1; if (u.hp <= 0) { kill(u, null); return } }
   const o = u.order;
   // healing near a mosque or a banner
   if (u.team === "player" && u.hp < u.d.hp) {
@@ -714,7 +888,12 @@ function updateUnit(u, dt) {
     // while besieging a building, turn on any soldier who comes close
     if (t.cat === "building") { u.scan -= dt; if (u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 14 : 9, true); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } } }
     const d = edgeDist(u, t);
-    if (d > u.d.range + u.r * 0.5 + (t.cat !== "unit" ? REACH - 1 : 0)) { steer(u, t.x, t.z, dt, 0); return }
+    if (d > u.d.range + u.r * 0.5 + (t.cat !== "unit" ? REACH - 1 : 0)) {
+      // walled in: go for the nearest gate, or failing that the nearest stretch of wall
+      if (u.team === "player" && !t.d.wall && (u.breachT = (u.breachT || 0) - dt) <= 0) { u.breachT = 1.2;
+        if (!reachable(u.team, u.x, u.z, t.x, t.z)) { const w = breachTarget(u, t); if (w) { u.order = { type: "attack", target: w.id, then: o }; u.path = null; return } } }
+      steer(u, t.x, t.z, dt, 0); return;
+    }
     u.face = Math.atan2(t.x - u.x, t.z - u.z);
     if (u.cool <= 0) {
       u.cool = u.d.cd; u.atkAnim = 0.35;
@@ -751,6 +930,11 @@ function updateUnit(u, dt) {
     if (r.cat === "res") { r.amount -= rate * dt; if (r.amount <= 0) { removeEnt(r); u.order.target = null } }
   }
 }
+function breachTarget(u, t) {
+  let best = null, bs = 1e9;
+  for (const e of ents) if (e.d.wall && enemyOf(u, e) && !e.dead) { const sc = Math.hypot(e.x - u.x, e.z - u.z) + Math.hypot(e.x - t.x, e.z - t.z) * 0.6 - (e.d.gate ? 18 : 0) + (e.d.atk ? 6 : 0); if (sc < bs) { bs = sc; best = e } }
+  return best;
+}
 function nearestOwn(u, f) { let best = null, bd = 1e9; for (const e of ents) if (e.team === u.team && e.cat === "building" && f(e)) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; best = e } } return best }
 function nearestRes(u, res, radius = 40) { let best = null, bd = radius; for (const e of ents) if ((e.cat === "res" && e.d.res === res) || (res === "f" && e.cat === "building" && e.d.food && e.team === u.team && e.built >= 1)) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; best = e } } return best }
 function autoGather(u) { const r = nearestRes(u, "w", 30) || nearestRes(u, "f", 30); if (r) u.order = { type: "gather", target: r.id, res: r.cat === "res" ? r.d.res : "f" } }
@@ -760,16 +944,16 @@ const arrowMat = new THREE.MeshBasicMaterial({ color: "#3a2a1a" });
 function shoot(u, t) {
   const m = new THREE.Mesh(arrowGeo, arrowMat); m.userData.decor = true; scene.add(m);
   const d = Math.hypot(t.x - u.x, t.z - u.z);
-  projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12 });
+  projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12, y0: u.cat === "building" ? groundH(u.x, u.z) + (u.d.wall ? 5.5 : 6.6) : 1.5 });
   if (Math.random() < 0.3) sfxNear("tap", u);
 }
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i]; p.t += dt; const k = Math.min(1, p.t / p.dur);
     if (!p.to.dead) { p.x1 = p.to.x; p.z1 = p.to.z }
-    const x = p.x0 + (p.x1 - p.x0) * k, z = p.z0 + (p.z1 - p.z0) * k, y = 1.5 + Math.sin(k * Math.PI) * p.h;
+    const x = p.x0 + (p.x1 - p.x0) * k, z = p.z0 + (p.z1 - p.z0) * k, y = p.y0 + (groundH(p.x1, p.z1) + 1.2 - p.y0) * k + Math.sin(k * Math.PI) * p.h;
     p.m.position.set(x, y, z); p.m.lookAt(p.x1, 1.2 + Math.sin(Math.min(1, k + 0.05) * Math.PI) * p.h - (k > 0.5 ? 1 : 0), p.z1);
-    if (k >= 1) { scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: UNITS.archer, team: "player", cat: "unit", x: p.x0, z: p.z0 }, p.to, UNITS.archer.atk) }
+    if (k >= 1) { scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: p.from.d || UNITS.archer, team: p.from.team, cat: p.from.cat, x: p.x0, z: p.z0 }, p.to, (p.from.d || UNITS.archer).atk) }
   }
 }
 
@@ -782,7 +966,7 @@ function separate() {
       if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2), push = (min - d) * 0.5, nx = dx / d, nz = dz / d; const wa = a.moving ? 0.35 : 0.65, wb = b.moving ? 0.35 : 0.65; a.x -= nx * push * wa; a.z -= nz * push * wa; b.x += nx * push * wb; b.z += nz * push * wb }
     }
     // stay out of buildings and off the map edge
-    if (blocked[cz(a.z) * N + cx(a.x)]) { const [i2, j2] = freeNear(cx(a.x), cz(a.z)); a.x += (wx(i2) - a.x) * 0.2; a.z += (wx(j2) - a.z) * 0.2 }
+    if (blk(cz(a.z) * N + cx(a.x), a.team)) { const [i2, j2] = freeNear(cx(a.x), cz(a.z), a.team); a.x += (wx(i2) - a.x) * 0.2; a.z += (wx(j2) - a.z) * 0.2 }
     a.x = clamp(a.x, -HALF + 1, HALF - 1); a.z = clamp(a.z, -HALF + 1, HALF - 1);
   }
 }
@@ -829,6 +1013,9 @@ function updateBuilding(b, dt) {
     b.smokeT = 0.25 + hp * 0.4; const y = groundH(b.x, b.z) + b.d.size * 0.5, ox = rand(-0.3, 0.3) * b.d.size, oz = rand(-0.3, 0.3) * b.d.size;
     puff(b.x + ox, y, b.z + oz, { color: hp < 0.3 ? "#3a332e" : "#6e655c", size: 1.2, grow: 4, life: 3.5, vy: 2.2, vx: 0.6, alpha: 0.55 });
     if (hp < 0.3) puff(b.x + ox, y - 0.5, b.z + oz, { color: "#ff9a3a", size: 1.1, grow: 0.6, life: 0.6, vy: 1.6, alpha: 0.9, add: true });
+  }
+  if (b.d.atk && b.built >= 1 && (b.cool = (b.cool || 0) - dt) <= 0) {
+    const e = nearestEnemy(b, b.d.range, true); b.cool = e ? b.d.cd : 0.4; if (e) shoot(b, e);
   }
   if (b.built < 1 || !b.queue.length) return;
   const item = b.queue[0], isRes = !!RESEARCH[item];
@@ -883,56 +1070,104 @@ function checkEnd() {
 }
 
 // ------------------------------------------------------------------ map setup
+// a model placed for scenery, on the ground, optionally in a side's colours and blocking the way
+function prop(name, x, z, { rot = rand(0, 6.28), s = 1, team = null, block = 0, y = null } = {}) {
+  if (!MODELS[name]) return null;
+  const m = makeMesh(name, team, true); m.position.set(x, y ?? groundH(x, z) - 0.1, z); m.rotation.y = rot; m.scale.setScalar(s); m.userData.decor = true; scene.add(m);
+  if (block) { markRect(x, z, block, 1); for (let i = cx(x - block / 2); i <= cx(x + block / 2); i++) for (let j = cz(z - block / 2); j <= cz(z + block / 2); j++) terrainBlk[j * N + i] = 1 }
+  return m;
+}
+// a walled garden or city: a ring of wall pieces with towers at the corners (and along long stone sides) and its named gates
+function buildWalls(W, team) {
+  const [x0, z0, x1, z1] = W.rect, mud = W.kind === "mud", wall = mud ? "wall_mud" : "wall_stone", gate = mud ? "gate_mud" : "gate_stone", tower = mud ? "tower_mud" : "tower_stone";
+  const sides = { N: [[x0, z0], [x1, z0], Math.PI, 0], S: [[x0, z1], [x1, z1], 0, 0], W: [[x0, z0], [x0, z1], -Math.PI / 2, Math.PI / 2], E: [[x1, z0], [x1, z1], Math.PI / 2, Math.PI / 2] };
+  const put = (type, x, z, rot, name) => { const e = spawnBuilding(type, team, x, z); e.mesh.rotation.y = rot; if (name) e.nm = name; if (BUILDINGS[type].gate) markRect(x, z, 4, 1, true); return e };
+  for (const [side, [[ax, az], [bx, bz], out, along]] of Object.entries(sides)) {
+    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 4);
+    const gates = (W.gates || []).filter((g) => g.side === side).map((g) => ({ ...g, i: clamp(Math.round(((side === "N" || side === "S" ? g.at - ax : g.at - az)) / len * n), 1, n - 1) }));
+    for (let i = 1; i < n; i++) {
+      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g = gates.find((q) => q.i === i);
+      if (g) put(gate, x, z, out, g.name);
+      else if (!mud && i % 6 === 0 && n - i > 2) put(tower, x, z, out);
+      else put(wall, x, z, along);
+    }
+  }
+  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) put(tower, x, z, 0);
+}
 function setupMission(mission) {
   newGameState(mission);
-  const river = mission.id === "yarmuk" ? 0 : mission.id === "qadisiyya" ? -96 : null;
   scene.children.filter((o) => (o.isMesh || o.isGroup) && !o.userData.keep && !ents.some((e) => e.mesh === o)).forEach((o) => scene.remove(o));
-  RIVER = river === null ? null : river === 0 ? { x0: 0, ang: 0.5, w: 8, fords: [30, -40] } : { x0: river, ang: 0, w: 14, fords: [] };
-  makeGround();
-  const P = [-62, 58], E = [62, -60];
+  gateMask = new Uint8Array(N * N);
+  const map = mission.map || {};
+  MAPD = prepMap(map); buildTerrain(); makeGround();
+  const P = map.P || [-62, 58], E = map.E || [62, -60], rally = map.rally || [P[0] + 16, P[1] - 16], foe = mission.enemy;
+  G.labels = map.labels || [];
   spawnBuilding("town_center", "player", P[0], P[1]);
-  // enough houses for the starting host, with room for five more
   // what the campaign carries into this battle
   const camp = loadCamp(), vets = [...camp.veterans, ...(G.boons.includes("muhajirun") ? ["spearman", "spearman"] : [])];
   for (const k of ["f", "w", "g"]) G.res[k] += camp.spoils[k] || 0;
   if (G.boons.includes("stores")) { G.res.f += 150; G.res.w += 100 }
   if (G.boons.includes("diwan")) G.research.diwan = true;
   if (G.boons.includes("mail")) G.research.armour = true;
-  const startPop = mission.workers + Object.entries(mission.startArmy).reduce((s, [t, n]) => s + UNITS[t].pop * n, 0) + vets.reduce((s, t) => s + UNITS[t].pop, 0);
-  const spots = [[12, 4], [-11, -6], [12, 10], [-11, 0], [-11, 6], [0, 12]];
-  for (let i = 0; i < Math.max(2, Math.ceil((startPop + 5 - 10) / 5)) && i < spots.length; i++) spawnBuilding("house", "player", P[0] + spots[i][0], P[1] + spots[i][1]);
+  const extra = mission.banners.reduce((s, b) => s + Object.entries((b[3] && b[3].army) || {}).reduce((q, [t, n]) => q + UNITS[t].pop * n, 0), 0);
+  const startPop = mission.workers + Object.entries(mission.startArmy).reduce((s, [t, n]) => s + UNITS[t].pop * n, 0) + vets.reduce((s, t) => s + UNITS[t].pop, 0) + extra;
+  // enough houses for the starting host, with room for five more
+  const spots = [[12, 4], [-11, -6], [12, 10], [-11, 0], [-11, 6], [0, 12], [12, -4], [-4, -12]];
+  for (let i = 0, made = 0; i < spots.length && made < Math.max(2, Math.ceil((startPop + 5 - 10) / 5)); i++) { const x = P[0] + spots[i][0], z = P[1] + spots[i][1]; if (placeOK("house", x, z)) { spawnBuilding("house", "player", x, z); made++ } }
   for (let i = 0; i < mission.workers; i++) spawnUnit("worker", "player", P[0] + 6 + (i % 3) * 1.6, P[1] - 7 - (i / 3 | 0) * 1.6);
-  let k = 0;
-  for (const [type, n] of Object.entries(mission.startArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, "player", P[0] + 14 + (k % 6) * 1.9, P[1] - 14 - Math.floor(k / 6) * 2.2);
-  vets.forEach((t, i) => makeVeteran(spawnUnit(t, "player", P[0] + 6 + (i % 4) * 2.2, P[1] - 18 - Math.floor(i / 4) * 2.4)));
-  mission.banners.forEach((b, i) => { const r = spawnUnit(b[2], "player", P[0] + 18 + i * 5, P[1] - 10); r.label = b[0]; r.sub = b[1] });
-  // resources near the player
-  if (river === 0) addRiver(0);
-  const clump = (type, x, z, n, spread) => { for (let i = 0; i < n; i++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (!blocked[cz(pz) * N + cx(px)]) spawnResource(type, px, pz) } };
-  clump("palm", P[0] - 20, P[1] + 12, 9, 7); clump("tamarisk", P[0] + 6, P[1] + 24, 12, 9); clump("tamarisk", P[0] - 26, P[1] - 20, 8, 6);
-  spawnResource("gold_mine", P[0] + 24, P[1] + 12); spawnResource("gold_mine", P[0] - 8, P[1] - 30);
-  clump("palm", 0, 10, 8, 10); clump("tamarisk", 20, 40, 8, 8); clump("tamarisk", -30, -30, 8, 8); spawnResource("gold_mine", 0, -10);
-  // the enemy stronghold and its camp
-  const hq = spawnBuilding(mission.hq, mission.enemy, E[0], E[1]);
-  hq.mesh.rotation.y = Math.PI * 0.75;
-  for (const [dx, dz] of [[-14, 6], [6, 14], [-18, -8], [14, -14]]) spawnBuilding("tent", mission.enemy, E[0] + dx, E[1] + dz);
-  clump("palm", E[0] + 20, E[1] + 20, 6, 6); clump("tamarisk", E[0] - 25, E[1] + 25, 6, 6);
-  k = 0;
-  for (const [type, n] of Object.entries(mission.enemyArmy)) for (let i = 0; i < n; i++, k++) spawnUnit(type, mission.enemy, E[0] - 14 + (k % 7) * 2.4, E[1] + 16 + Math.floor(k / 7) * 2.6);
-  // scenery
-  scatter("dune_grass", 520, 0.8, 2.2, false); scatter("rock_a", 90, 0.15, 0.55, true);
-  if (RIVER) { scatter("dune_grass", 900, 1.4, 2.4, false, (x, z) => { const d = riverD(x, z) - RIVER.w / 2; return d > 0.4 && d < 4.5 && !nearFord(z) }); scatter("tamarisk", 40, 0.8, 1.2, true, (x, z) => { const d = riverD(x, z) - RIVER.w / 2; return d > 3 && d < 9 && !nearFord(z) && (Math.abs(x) > HALF || Math.abs(z) > HALF || !blocked[cz(z) * N + cx(x)]) }) }
-  for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)]) { decor("rock_a", x, z, rand(0.8, 2)); markRect(x, z, 2, 1) } }
-  cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 70 : 48;
-}
-function addRiver(x0) {
-  // the Yarmūk: a river between the armies with two fords
-  const ang = 0.5;
-  for (let z = -HALF; z <= HALF; z += CELL / 2) {
-    if (Math.abs(z - 30) < 6 || Math.abs(z + 40) < 6) continue;
-    const xi = x0 + z * Math.tan(ang);
-    for (let dx = -4; dx <= 4; dx += 1) blocked[cz(z) * N + cx(xi + dx)] = 1;
+  const host = (army, at, team) => { let k = 0; const list = Object.entries(army).flatMap(([t, n]) => Array(n).fill(t)), cols = Math.ceil(Math.sqrt(list.length * 2));
+    for (const t of list) { const x = at[0] + ((k % cols) - (cols - 1) / 2) * 2.1, z = at[1] + Math.floor(k / cols) * 2.3; k++; const [i, j] = freeNear(cx(x), cz(z), team); spawnUnit(t, team, blk(cz(z) * N + cx(x), team) ? wx(i) : x, blk(cz(z) * N + cx(x), team) ? wx(j) : z) } };
+  host(mission.startArmy, rally, "player");
+  vets.forEach((t, i) => makeVeteran(spawnUnit(t, "player", rally[0] - 6 + (i % 4) * 2.2, rally[1] - 5 - Math.floor(i / 4) * 2.4)));
+  mission.banners.forEach((b, i) => {
+    const o = b[3] || {}, at = o.at || [rally[0] + 4 + i * 5, rally[1] - 6];
+    const r = spawnUnit(b[2], "player", at[0], at[1]); r.label = b[0]; r.sub = b[1];
+    if (o.army) host(o.army, [at[0] + 4, at[1] + 4], "player");
+  });
+  // the enemy stronghold, its walls, its camp, its town and fields
+  if (map.walls) buildWalls(map.walls, foe);
+  const hq = spawnBuilding(mission.hq, foe, E[0], E[1]); hq.mesh.rotation.y = Math.atan2(P[0] - E[0], P[1] - E[1]);
+  if (map.walls && map.walls.kind === "mud") hq.nm = "Musaylima's garden";
+  for (const [x, z] of map.tents || []) spawnBuilding("tent", foe, x, z).mesh.rotation.y = Math.atan2(P[0] - x, P[1] - z);
+  if (map.village) {
+    const V = map.village, team = V.team || null;
+    for (let i = 0, tries = 0; i < V.n && tries < 200; tries++) {
+      let x, z;
+      if (V.inside) { const [x0, z0, x1, z1] = map.walls.rect; x = rand(x0 + 7, x1 - 7); z = rand(z0 + 7, z1 - 7); if (Math.hypot(x - E[0], z - E[1]) < 12) continue }
+      else { const a = rand(0, 6.28), r = rand(0, 12); x = V.at[0] + Math.cos(a) * r; z = V.at[1] + Math.sin(a) * r }
+      if (!placeOK("house", x, z)) continue;
+      prop("house", x, z, { rot: Math.round(rand(0, 4)) * Math.PI / 2, team, block: 4.2 }); i++;
+    }
   }
+  if (map.fields) for (const [x, z] of map.fields.spots) prop("farm", x, z, { rot: rand(-0.2, 0.2), team: map.fields.team });
+  // bridges and dams stand where the sources put the crossings; other landmarks too
+  for (const c of MAPD.cuts) for (const k of c.cross) {
+    if (k.kind === "bridge") prop("bridge", k.x, k.z, { rot: Math.atan2(-k.tx, -k.tz), y: groundH(k.x, k.z) - 5.05, s: c.w > 16 ? 1.2 : 1 });
+    if (k.kind === "dam") prop("dam", k.x, k.z, { rot: Math.atan2(-k.tx, -k.tz), y: waterLevel(c, k.x, k.z) - 1.25, s: c.w / 14 });
+  }
+  for (const L of map.landmarks || []) if (L.model !== "bridge" && L.model !== "dam") prop(L.model, L.at[0], L.at[1], { rot: Math.atan2(P[0] - L.at[0], P[1] - L.at[1]), block: L.size || 0 });
+  // a palisade of stakes along the Persian trench
+  if (map.stakes) { const c = MAPD.cuts[map.stakes.cut]; for (let i = 2; i < c.L.length - 1; i += 2) {
+    const [x, z] = c.L[i], [bx, bz] = c.L[i + 1], l = Math.hypot(bx - x, bz - z) || 1, tx = (bx - x) / l, tz = (bz - z) / l, sx = x - tz * (c.w / 2 + 1.8) * map.stakes.side, sz = z + tx * (c.w / 2 + 1.8) * map.stakes.side;
+    if (crossAt(c, x, z)) continue; prop("stakes", sx, sz, { rot: Math.atan2(-tz, tx) }) } }
+  // groves, mines and the enemy host
+  const clump = (type, x, z, n, spread) => { for (let i = 0, t = 0; i < n && t < n * 6; t++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (Math.abs(px) < HALF - 3 && Math.abs(pz) < HALF - 3 && !blocked[cz(pz) * N + cx(px)] && !TFX[cz(pz) * N + cx(px)]) { spawnResource(type, px, pz); i++ } } };
+  for (const [type, x, z, n, sp] of map.groves || [["palm", P[0] - 20, P[1] + 12, 9, 7], ["tamarisk", P[0] + 6, P[1] + 24, 12, 9]]) clump(type, x, z, n, sp);
+  for (const [x, z] of map.gold || [[P[0] + 24, P[1] + 12]]) { const [i, j] = freeNear(cx(x), cz(z)); spawnResource("gold_mine", wx(i), wx(j)) }
+  host(mission.enemyArmy, map.army || [E[0] - 14, E[1] + 16], foe);
+  // scenery
+  const rough = LANDP.snow || map.rocks === "basalt";
+  scatter("dune_grass", rough ? 700 : 520, 0.8, 2.2, false); scatter(map.rocks === "basalt" ? "rock_b" : "rock_a", map.rocks === "basalt" ? 260 : 90, 0.15, map.rocks === "basalt" ? 0.8 : 0.55, true);
+  for (const c of MAPD.cuts.filter((q) => q.kind === "river")) {
+    scatter("dune_grass", 600, 1.4, 2.4, false, (x, z) => { const d = nearLine(c.L, x, z).d - c.w / 2; return d > 0.4 && d < 4.5 && !crossAt(c, x, z) });
+    scatter("tamarisk", 30, 0.8, 1.2, true, (x, z) => { const d = nearLine(c.L, x, z).d - c.w / 2; return d > 3 && d < 9 && !crossAt(c, x, z) && (Math.abs(x) > HALF || Math.abs(z) > HALF || !blocked[cz(z) * N + cx(x)]) });
+  }
+  for (const c of MAPD.cuts.filter((q) => q.kind === "gorge")) scatter("rock_b", 160, 0.3, 1.2, true, (x, z) => { const d = nearLine(c.L, x, z).d; return d > c.w / 2 - 3 && d < c.w / 2 + 3 });
+  for (const r of MAPD.ridges) { scatter("rock_a", 140, 0.6, 2.2, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.8); if (MODELS.oak) scatter("oak", 120, 0.8, 1.3, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.75 && preH(x, z) < 20) }
+  for (const [x0, z0, r] of map.caltrops || []) scatter("caltrop", Math.round(r * r * 1.2), 1.8, 2.6, false, (x, z) => Math.hypot(x - x0, z - z0) < r);
+  for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)] && !TFX[cz(z) * N + cx(x)] && !wetOrCut(x, z)) prop(map.rocks === "basalt" ? "rock_b" : "rock_a", x, z, { s: rand(0.8, 2), block: 2 }) }
+  drawMinimapBase();
+  cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 70 : 48;
 }
 
 // ------------------------------------------------------------------ input
@@ -1090,7 +1325,7 @@ function panel() {
   if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; cmds.innerHTML = cmdButtons([]); return }
   if (sel.length === 1) {
     const e = sel[0];
-    const name = e.d.name;
+    const name = e.nm || e.d.name;
     const team = e.team ? TEAMS[e.team].name : "Resource";
     if (e.d.hero && PORTRAIT[e.type]) h += `<img class="portrait" src="${PORTRAIT[e.type]}" alt="">`;
     else if (ICON[e.type]) h += `<i class="portrait icon3d i-${e.type}"></i>`;
@@ -1117,7 +1352,8 @@ function cmdButtons(sel) {
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
     for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip, ICON[t]));
-    for (const r of b.d.research || []) if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, r === "diwan" ? "Q" : "W", RESEARCH[r].tip));
+    (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, "QWE"[i], RESEARCH[r].tip)) });
+    for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
   if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small>X</small></button>`);
   out.push(`<button data-act="idle" title="Next idle worker (.)"><b>Idle worker</b><small>.</small></button>`);
@@ -1137,6 +1373,10 @@ function act(a, arg) {
     if (a === "train" && popUsed("player") + UNITS[arg].pop > popCap("player")) { msg("Build more houses: the population is full.", "bad"); return }
     if (b.queue.length >= 8) return;
     pay(cost); b.queue.push(arg); sfx("coins");
+  }
+  if (a === "trade") {
+    const T = TRADES[arg]; if (!canPay(T.give)) { msg(`Not enough: ${costStr(T.give)}.`, "bad"); return }
+    pay(T.give); refund(T.get); sfx("coins"); msg(`Traded ${costStr(T.give)} for ${costStr(T.get)}.`);
   }
   if (a === "stop") for (const u of G.sel) if (u.cat === "unit") u.order = null;
   if (a === "idle") selectIdleWorker();
@@ -1165,6 +1405,14 @@ function drawOverlay() {
     if (e.cat === "building" && e.built < 1) { oc.fillStyle = "#ffd166"; oc.fillRect(x - bw / 2, y + 5, bw * e.built, 2) }
     if (e.cat === "building" && e.queue && e.queue.length && e.team === "player") { oc.fillStyle = "#8fd0ff"; oc.fillRect(x - bw / 2, y + 5, bw * e.prog, 2) }
   }
+  // the names of places, written on the field
+  oc.textAlign = "center";
+  if (G.labels && G.labels.length) {
+    oc.font = "italic 600 14px Amiri, Georgia, serif"; oc.globalAlpha = clamp((cam.dist - 18) / 26, 0.25, 0.95); oc.lineWidth = 3; oc.lineJoin = "round";
+    for (const [t, x, z] of G.labels) { const [sx, sy, sz] = toScreen(x, groundH(x, z) + 2, z); if (sz > 1 || sx < -120 || sy < -20 || sx > w / k + 120 || sy > h / k + 20) continue;
+      oc.strokeStyle = "rgba(48,30,12,.8)"; oc.strokeText(t, sx, sy); oc.fillStyle = "#fff4d6"; oc.fillText(t, sx, sy) }
+    oc.globalAlpha = 1;
+  }
   // banner labels
   oc.font = "600 12px Amiri, Georgia, serif"; oc.textAlign = "center";
   // commander name plates: a dark plaque with a gold rule, nudged up so plates never overlap
@@ -1181,13 +1429,26 @@ function drawOverlay() {
   if (drag && !drag.pan && !drag.touch) { const r = canvas.getBoundingClientRect(); oc.strokeStyle = "#ffe9a0"; oc.lineWidth = 1.5; oc.fillStyle = "rgba(255,233,160,.12)"; const x = Math.min(drag.x0, drag.x) - r.left, y = Math.min(drag.y0, drag.y) - r.top, ww = Math.abs(drag.x - drag.x0), hh = Math.abs(drag.y - drag.y0); oc.fillRect(x, y, ww, hh); oc.strokeRect(x, y, ww, hh) }
 }
 
-const mini = $("#minimap"), mc = mini.getContext("2d");
+const mini = $("#minimap"), mc = mini.getContext("2d"), miniBase = document.createElement("canvas");
+// the land under the minimap, drawn once per battle: sand and green, water, rock and walls
+function drawMinimapBase() {
+  miniBase.width = miniBase.height = N; const g = miniBase.getContext("2d"), img = g.createImageData(N, N), tmp = new THREE.Color();
+  const c1 = new THREE.Color(LANDP.c2), cg = new THREE.Color(LANDP.grn), cr = new THREE.Color(LANDP.rock), cw = new THREE.Color("#3f9fc0");
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = wx(i), z = wx(j), k = j * N + i, wet = MAPD.cuts.some((c) => (c.kind === "river" || c.kind === "gorge") && inBB(c, x, z) && nearLine(c.L, x, z).d < (c.kind === "gorge" ? c.water / 2 + 1 : c.w / 2));
+    tmp.copy(c1).lerp(cg, greenAt(x, z) * 0.8);
+    if (terrainBlk[k]) tmp.lerp(cr, 0.75); if (wet) tmp.copy(cw); if (TFX[k] === 2) tmp.lerp(new THREE.Color("#6a6060"), 0.5);
+    img.data.set([tmp.r * 255, tmp.g * 255, tmp.b * 255, 255], k * 4);
+  }
+  g.putImageData(img, 0, 0);
+}
 function drawMinimap() {
-  const s = mini.width / MAP; mc.fillStyle = "#d9b77e"; mc.fillRect(0, 0, mini.width, mini.height);
+  const s = mini.width / MAP; mc.imageSmoothingEnabled = true; mc.drawImage(miniBase, 0, 0, mini.width, mini.height);
   for (const e of ents) {
     const x = (e.x + HALF) * s, y = (e.z + HALF) * s;
     if (e.cat === "res") { mc.fillStyle = e.d.res === "g" ? "#f0c040" : e.d.res === "f" ? "#4f8a3c" : "#36652a"; mc.fillRect(x - 1, y - 1, 2, 2); continue }
     mc.fillStyle = e.team === "player" ? "#2e8b4a" : TEAMS[e.team].css;
+    if (e.d.wall) mc.fillStyle = e.d.gate ? "#3a2410" : "#6a5a48";
     const z = e.cat === "building" ? e.d.size * s : e.d.hero ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
   }
   // the view on the minimap
@@ -1240,7 +1501,7 @@ function sfxNear(n, e) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d <
 
 // ------------------------------------------------------------------ loop
 function simulate(dt) {
-  for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") updateUnit(e, dt); else if (e.cat === "building") updateBuilding(e, dt) }
+  for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") { updateUnit(e, dt); e.wasMoving = e.moving } else if (e.cat === "building") updateBuilding(e, dt) }
   separate(); updateProjectiles(dt); updateAI(dt);
   for (const e of ents) animate(e, dt);
 }
@@ -1278,8 +1539,8 @@ function showMenu(html) { $("#menu-body").innerHTML = html; $("#menu").classList
 function hideMenu() { $("#menu").classList.remove("show") }
 function mainMenu() {
   const done = JSON.parse(store.get("rashidun3d.done") || "{}");
-  showMenu(`<div class="kicker">A real-time strategy game · 11–15 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
-    <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in three battles of the early conquests.</p>
+  showMenu(`<div class="kicker">A real-time strategy game · 11–21 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
+    <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <div class="row"><button id="newcamp" class="small">Start the campaign anew</button></div>
@@ -1287,6 +1548,8 @@ function mainMenu() {
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
       <li>Arrow keys or screen edges: move the camera. Wheel: zoom. <b>[</b> and <b>]</b>, Shift+wheel, Alt+drag or middle-drag: rotate. Home: face north. Minimap: jump.</li>
+      <li>With workers selected, the letter on each button builds it: houses H, fields F, barracks B, range A, stable S, mosque M, watchtower V, storehouse D, market K, forge G.</li>
+      <li>Walled towns and gardens: soldiers ordered at something behind a wall go for the nearest gate. Arrows do little to walls; towers shoot back. Fords and caltrops slow an army; caltrops also wound.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
   $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); mainMenu() };
@@ -1298,17 +1561,20 @@ function mainMenu() {
 }
 // ------------------------------------------------------------------ the campaign map
 // a painted map of Arabia, Syria and Iraq: each battle is a land to claim. al-Yamāma comes first (the Ridda wars of 11–12 AH);
-// winning it opens the marches into Syria (al-Yarmūk) and Iraq (al-Qādisiyya), both fought in 15 AH.
+// winning it opens the marches into Syria (Damascus, then al-Yarmūk) and Iraq (al-Qādisiyya, then Nahāwand in the mountains of al-Jibāl).
 const LANDS = {
   yamama: { name: "al-Yamāma", ar: "اليمامة", region: "Najd", at: [478, 338], poly: "380,262 560,248 575,382 430,415 360,342", needs: [] },
-  yarmuk: { name: "al-Yarmūk", ar: "اليرموك", region: "al-Shām", at: [104, 82], poly: "80,22 222,12 236,122 150,176 78,140", needs: ["yamama"] },
-  qadisiyya: { name: "al-Qādisiyya", ar: "القادسية", region: "al-ʿIrāq", at: [402, 104], poly: "300,40 472,58 540,160 470,196 360,152 318,92", needs: ["yamama"] },
+  damascus: { name: "Dimashq", ar: "دمشق", region: "al-Shām", at: [214, 40], poly: "112,4 250,0 262,82 186,104 118,70", needs: ["yamama"] },
+  yarmuk: { name: "al-Yarmūk", ar: "اليرموك", region: "al-Shām", at: [92, 160], poly: "80,74 184,106 196,160 130,196 74,150", needs: ["damascus"] },
+  qadisiyya: { name: "al-Qādisiyya", ar: "القادسية", region: "al-ʿIrāq", at: [396, 120], poly: "300,40 466,52 510,108 540,160 470,196 360,152 318,92", needs: ["yamama"] },
+  nahawand: { name: "Nahāwand", ar: "نهاوند", region: "al-Jibāl", at: [548, 46], poly: "480,22 598,4 598,128 548,146 514,102", needs: ["qadisiyya"] },
 };
 function campaignMap(done) {
   const open = (id) => location.hash.includes("debug") || LANDS[id].needs.every((n) => done[n]);
   const won = MISSIONS.filter((m) => done[m.id]).length;
   const land = (id) => { const L = LANDS[id], st = done[id] ? "won" : open(id) ? "open" : "locked"; return `<polygon class="land ${st}" points="${L.poly}"/>` };
-  const route = (id) => { const [x, y] = LANDS[id].at; return `<path class="route ${done[id] ? "won" : open(id) ? "open" : ""}" d="M231 346 Q ${(231 + x) / 2 + (x > 231 ? -30 : 40)} ${(346 + y) / 2 - 20} ${x} ${y}"/>` };
+  // each road leaves from the land that opens it, or from al-Madīna
+  const route = (id) => { const [x, y] = LANDS[id].at, from = LANDS[id].needs[0], [x0, y0] = from ? LANDS[from].at : [231, 346]; return `<path class="route ${done[id] ? "won" : open(id) ? "open" : ""}" d="M${x0} ${y0} Q ${(x0 + x) / 2 + (x > x0 ? -30 : 40)} ${(y0 + y) / 2 - 20} ${x} ${y}"/>` };
   const svg = `<svg viewBox="0 0 600 440" aria-hidden="true">
     <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#cfb588"/><line x1="0" y1="0" x2="0" y2="8" stroke="#b89a6a" stroke-width="3"/></pattern>
       <radialGradient id="sand" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#f1d49c"/><stop offset="1" stop-color="#d9a964"/></radialGradient></defs>
@@ -1321,7 +1587,7 @@ function campaignMap(done) {
     <path class="river" d="M182 18 Q 300 40 428 128 T 520 160"/><path class="river" d="M300 0 Q 380 50 440 100 T 506 152"/><path class="river" d="M98 58 L102 112"/>
     ${Object.keys(LANDS).map(route).join("")}
     <g class="town"><circle cx="231" cy="346" r="9"/><text x="231" y="374">al-Madīna</text><text class="arl" x="231" y="390">المدينة</text></g>
-    <text class="reg" x="160" y="290">al-Ḥijāz</text><text class="reg" x="196" y="190">al-Shām</text><text class="reg" x="520" y="70">al-ʿIrāq</text><text class="reg" x="470" y="276">Najd</text>
+    <text class="reg" x="160" y="290">al-Ḥijāz</text><text class="reg" x="214" y="132">al-Shām</text><text class="reg" x="440" y="190">al-ʿIrāq</text><text class="reg" x="560" y="120">al-Jibāl</text><text class="reg" x="470" y="276">Najd</text>
     <text class="sea-l" x="6" y="178">al-Baḥr al-Rūmī</text><text class="sea-l" x="128" y="330" transform="rotate(58 128 330)">al-Baḥr al-Aḥmar</text>
   </svg>`;
   const nodes = MISSIONS.map((m, i) => {
@@ -1369,7 +1635,7 @@ function endScreen(win) {
     ${carried}
     ${council.length ? `<div class="council"><b>The war council</b><p>The commanders meet. Choose one advantage to keep for the rest of the campaign.</p>
       <div class="boons">${council.map((k) => `<button data-boon="${k}"><b>${BOONS[k].name}</b><span>${BOONS[k].tip}</span></button>`).join("")}</div></div>` : ""}
-    ${win && MISSIONS.every((x) => done[x.id]) ? `<p class="lead">All three lands are claimed. The campaign of the conquests is complete.</p>` : ""}
+    ${win && MISSIONS.every((x) => done[x.id]) ? `<p class="lead">All the lands are claimed. The campaign of the conquests is complete.</p>` : ""}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="again" ${council.length ? "disabled" : ""}>${win ? "Return to the campaign map" : "Try again"}</button></div>`);
   $("#menu-body").querySelectorAll("button[data-boon]").forEach((b) => b.onclick = () => {
@@ -1405,7 +1671,7 @@ function showLoadError(e) {
   makePortraits();
   $("#loading").remove();
   // a quiet scene behind the menu
-  RIVER = null; makeGround();
+  MAPD = prepMap(null); HW = HR = null; makeGround();
   // a small oasis town, with the host drawn up before it
   const put = (name, x, z, ry = 0, sc = 1) => { const m = makeMesh(name, null, true); m.position.set(x, groundH(x, z), z); m.rotation.y = ry; m.scale.setScalar(sc); m.userData.decor = true; scene.add(m); return m };
   put("town_center", 0, -10, 0); put("mosque", 13, -12, -0.3); put("house", -10, -4, 0.2); put("house", -12, -12, 0.1); put("house", 11, -2, -0.15); put("house", 17, -4, -0.3);
@@ -1421,5 +1687,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON };
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable };
 })().catch(showLoadError);

@@ -18,6 +18,8 @@ pal({
   horseG: "#a9a59c", horseGD: "#7c786f", horseB: "#3a2a20", horseBD: "#251a14", tent: "#e6dcc4", tentD: "#bfb294",
   clay: "#b0623c", clayD: "#8a4a2c", frond: "#a8955c", frondD: "#806e40", straw: "#d9c27a", rope: "#b8a27a", mat: "#b49a62", brick: "#c8a070",
   water: { color: "#3f7f9e", rough: 0.08, metal: 0.1 },
+  basalt: "#55504a", basaltD: "#3c3834", fire: { color: "#ff9a3a", emit: "#ff7a1a", glow: 3 }, coal: "#2a2220", apricot: "#e8902a", oakL: "#6e8f46", oak: "#556f36", oakD: "#3f5428",
+  reed: "#c8b070", reedD: "#9e8a50", earth: "#a08058", earthD: "#7e6242", rug: "#8e2a2a", rugB: "#2a4e7e", spice: "#c8702a", brickL: "#d8b88a",
 })
 
 // ---------- people ----------
@@ -433,7 +435,124 @@ model("gold_mine",
 model("rock_a", rock(0.9, { mat: "rock", seed: 9, squash: 0.7 }))
 model("dune_grass", [0, 1, 2, 3, 4, 5].map((i) => cone(0.04, 0.45 + (i % 3) * 0.15, { mat: i % 2 ? "athlD" : "athl", sides: 3, pos: [i * 0.07 - 0.17, 0, (i % 2) * 0.1], rot: [(i % 3 - 1) * 10, 0, (i - 2.5) * 10] })))
 
+
+// ---------- new buildings: a watchtower, a storehouse, a market and a forge ----------
+model("watchtower", B,
+  box(3.3, 0.1, 3.3, { mat: "soilD", bevel: 0.03 }),
+  cyl(1.55, 6.4, { mat: "mud", sides: 4, top: 0.8, rot: [0, 45, 0], pos: [0, 0.08, 0] }),
+  box(2.6, 0.3, 2.6, { mat: "mudL", pos: [0, 6.45, 0], bevel: 0.04 }), parapet(2.6, 2.6, 6.75),
+  vents(2, [0, 4.6, 0.9]), vents(2, [0.9, 3.2, 0], 90), box(0.5, 0.8, 0.08, { mat: "black", pos: [0, 5.2, 0.86] }),
+  vigas(2.0, "x", 1.3, 6.2, 1), door([0, 0.08, 1.12], 0.7, 1.4),
+  // a palm-trunk ladder to the platform
+  tf({ pos: [-1.2, 0.08, 1.25], rot: [-10, 0, 0] }, sym("x", cyl(0.05, 6.8, { mat: "palmwood", sides: 5, pos: [0.22, 0, 0] })),
+    [...Array(13)].map((_, i) => box(0.5, 0.05, 0.06, { mat: "palmwood", pos: [0, 0.4 + i * 0.5, 0] }))),
+  pennant([0.8, 7.05, 0.8], 2.2, 1.0))
+model("storehouse", B,
+  box(4.3, 0.1, 4.3, { mat: "soilD", bevel: 0.03 }),
+  box(3.6, 2.2, 2.4, { mat: "mud", pos: [0, 0.08, -0.8], bevel: 0.06 }), parapet(3.6, 2.4, 2.28).map((p) => tf({ pos: [0, 0, -0.8] }, p)),
+  vents(4, [0, 1.6, 0.42]), door([0, 0.08, 0.42], 1.1, 1.6), vigas(3.2, "x", 0.4, 2.0, 1),
+  arish(3.6, 1.6, 2.0, [0, 0.08, 1.2]), valance(3.6, [0, 2.05, 2.0]),
+  [[-1.3, 1.2], [-0.8, 1.5], [-1.1, 1.85], [1.2, 1.4], [1.5, 1.8]].map(([x, z], k) => sphere(0.32, { mat: k % 2 ? "straw" : "mat", detail: 1, pos: [x, 0.3, z], scale: [1, 1.15, 0.9], jitter: 0.06, seed: k })),
+  [[0.2, 1.7], [0.6, 1.4]].map(([x, z]) => tf({ pos: [x, 0.08, z] }, cyl(0.3, 0.32, { mat: "frond", sides: 10, top: 1.15 }), sphere(0.25, { mat: "dates", detail: 1, pos: [0, 0.32, 0], scale: [1, 0.5, 1] }))),
+  jar(1.7, -0.9), jar(1.95, -0.5, 0.85, "clayD"), jar(-1.8, -0.4, 0.9))
+const stall = (pos, ry, goods) => tf({ pos, rot: [0, ry, 0] }, arish(1.9, 1.5, 2.0, [0, 0, 0]), box(1.7, 0.7, 0.6, { mat: "palmwood", pos: [0, 0, 0.35], bevel: 0.03 }),
+  box(1.75, 0.04, 0.65, { mat: goods === 0 ? "rug" : "rugB", pos: [0, 0.72, 0.35] }),
+  goods === 0 ? [-0.55, 0, 0.55].map((x, k) => tf({ pos: [x, 0.76, 0.35] }, cyl(0.2, 0.18, { mat: "frond", sides: 8, top: 1.2 }), sphere(0.17, { mat: ["spice", "dates", "wheat"][k], detail: 1, pos: [0, 0.17, 0], scale: [1, 0.55, 1] }))) :
+  goods === 1 ? [-0.5, 0, 0.5].map((x, k) => box(0.4, 0.12 + k * 0.05, 0.45, { mat: ["rug", "rugB", "team"][k], pos: [x, 0.76, 0.35], bevel: 0.03 })) :
+  [jar(-0.5, 0.35, 0.6), jar(0, 0.35, 0.7, "clayD"), jar(0.5, 0.35, 0.55)].map((j) => tf({ pos: [0, 0.74, 0] }, j)))
+model("market", B,
+  box(6.4, 0.1, 6.4, { mat: "soilD", bevel: 0.03 }),
+  box(5.4, 0.04, 1.8, { mat: "stone", pos: [0, 0.08, 0.2] }),
+  stall([-1.9, 0.08, -1.4], 0, 0), stall([1.9, 0.08, -1.4], 0, 1), stall([2.0, 0.08, 1.9], 180, 2),
+  tf({ pos: [-1.9, 0.08, 2.0] }, box(1.6, 0.04, 1.1, { mat: "rug" }), box(1.3, 0.045, 0.8, { mat: "rugB", pos: [0, 0.01, 0] }), [[-0.4, 0.1], [0.4, -0.1]].map(([x, z]) => cyl(0.18, 0.12, { mat: "leather", sides: 8, pos: [x, 0.04, z] }))),
+  [[0, 2.6], [-0.4, 2.9]].map(([x, z]) => jar(x, z, 0.9)),
+  sphere(0.35, { mat: "straw", detail: 1, pos: [0.2, 0.3, -2.7], scale: [1.4, 0.8, 0.9] }), pennant([0, 0.08, -2.8], 3.4, 1.2))
+model("forge", B,
+  box(5.4, 0.1, 5.4, { mat: "soilD", bevel: 0.03 }),
+  box(4.6, 2.3, 0.45, { mat: "mud", pos: [0, 0.08, -2.2], bevel: 0.05 }), shurfa(4.6, "x", -2.2, 2.38),
+  sym("x", box(0.45, 2.3, 1.8, { mat: "mud", pos: [2.1, 0.08, -1.3], bevel: 0.05 })),
+  arish(4.4, 2.6, 2.4, [0, 0.08, -0.9]), valance(4.4, [0, 2.45, 0.42]),
+  // the furnace: a mud dome with a glowing mouth and a chimney
+  tf({ pos: [-1.2, 0.08, -1.4] }, lathe([1.0, 0, 1.0, 0.6, 0.85, 1.1, 0.5, 1.45, 0.25, 1.6, 0, 1.62], { mat: "mudD", sides: 10 }),
+    cyl(0.22, 1.8, { mat: "mudD", sides: 8, pos: [0, 1.4, -0.2] }), extrude(archPts(0.6, 0.6, 6), 0.1, { mat: "fire", pos: [0, 0.12, 0.92] }),
+    sphere(0.32, { mat: "fire", detail: 1, pos: [0, 0.32, 0.6], scale: [1, 0.5, 1] }), box(0.7, 0.4, 0.5, { mat: "leather", pos: [0.95, 0.1, 0.2], rot: [0, -30, 0] })),
+  // anvil, quenching trough and a rack of new blades
+  tf({ pos: [0.6, 0.08, 0.2] }, cyl(0.25, 0.55, { mat: "trunkD", sides: 8 }), box(0.6, 0.2, 0.25, { mat: "ironD", pos: [0, 0.55, 0], bevel: 0.03 }), cone(0.12, 0.25, { mat: "ironD", sides: 4, pos: [0.38, 0.6, 0], rot: [0, 0, -90] })),
+  tf({ pos: [1.5, 0.08, 1.3] }, box(1.2, 0.45, 0.55, { mat: "woodD" }), box(1.05, 0.05, 0.4, { mat: "water", pos: [0, 0.42, 0] })),
+  tf({ pos: [1.6, 0.08, -1.5] }, box(1.4, 0.08, 0.1, { mat: "woodD", pos: [0, 1.3, 0] }), sym("x", cyl(0.05, 1.5, { mat: "woodD", sides: 5, pos: [0.65, 0, 0] })),
+    [-0.45, -0.15, 0.15, 0.45].map((x) => box(0.05, 1.0, 0.015, { mat: "iron", pos: [x, 0.3, 0.06] }))),
+  tf({ pos: [-2.0, 0.08, 1.6] }, [0, 1, 2].map((k) => box(0.6, 0.12, 0.3, { mat: k === 1 ? "iron" : "ironD", pos: [k * 0.1, k * 0.12, 0], rot: [0, k * 20, 0] }))))
+
+// ---------- walls, gates and towers: Najdi mud brick (the walled garden) and Roman stone (Damascus) ----------
+model("wall_mud", B, box(4.05, 3.4, 1.0, { mat: "mudD", bevel: 0.05 }), shurfa(4.0, "x", 0, 3.4, 0, "mud"), vents(3, [0, 2.5, 0.51]), vents(3, [0, 2.5, -0.51], 180))
+model("gate_mud", B,
+  sym("x", tf({ pos: [1.6, 0, 0] }, box(1.2, 4.2, 1.4, { mat: "mudD", bevel: 0.05 }), parapet(1.2, 1.4, 4.2, "mud"))),
+  box(2.2, 0.9, 1.0, { mat: "mudD", pos: [0, 3.0, 0] }), shurfa(2.2, "x", 0, 3.9, 0, "mud"),
+  box(2.0, 3.0, 0.16, { mat: "palmwood", pos: [0, 0, 0] }), box(1.85, 2.9, 0.2, { mat: "doorP", pos: [0, 0, 0] }),
+  [0.6, 1.4, 2.2].map((y) => box(1.85, 0.08, 0.24, { mat: "iron", pos: [0, y, 0] })), box(0.06, 2.9, 0.24, { mat: "palmwood" }),
+  box(0.7, 0.9, 0.04, { mat: "team", pos: [1.6, 2.6, 0.72] }))
+model("tower_mud", B, cyl(2.0, 4.8, { mat: "mud", sides: 4, top: 0.86, rot: [0, 45, 0] }), box(2.5, 0.25, 2.5, { mat: "mudL", pos: [0, 4.8, 0] }), parapet(2.5, 2.5, 5.05, "mud"), vents(2, [0, 3.6, 1.2]), vents(2, [1.2, 3.6, 0], 90))
+model("wall_stone", B, box(4.05, 5.0, 1.4, { mat: "stone", bevel: 0.05 }), box(4.05, 0.3, 1.6, { mat: "stoneD", pos: [0, 4.9, 0] }),
+  [-1.5, -0.5, 0.5, 1.5].flatMap((x) => [-0.6, 0.6].map((z) => box(0.5, 0.5, 0.35, { mat: "stoneD", pos: [x, 5.2, z] }))),
+  [1.2, 2.6, 4.0].map((y) => box(4.06, 0.06, 1.42, { mat: "stoneD", pos: [0, y, 0] })))
+model("gate_stone", B,
+  sym("x", tf({ pos: [2.1, 0, 0] }, box(1.6, 6.4, 2.0, { mat: "stone", bevel: 0.05 }), box(1.8, 0.3, 2.2, { mat: "stoneD", pos: [0, 6.4, 0] }),
+    [-0.4, 0.4].flatMap((x) => [-0.7, 0.7].map((z) => box(0.4, 0.5, 0.4, { mat: "stoneD", pos: [x, 6.7, z] }))), box(0.18, 0.6, 0.1, { mat: "black", pos: [0, 4.6, 1.0] }))),
+  box(2.6, 1.6, 1.6, { mat: "stone", pos: [0, 4.0, 0] }), box(2.6, 0.3, 1.8, { mat: "stoneD", pos: [0, 5.6, 0] }),
+  extrude(archPts(2.6, 4.0, 10), 0.08, { mat: "stoneD", pos: [0, 0, 0.82] }), extrude(archPts(2.2, 3.8, 10), 0.3, { mat: "woodD", pos: [0, 0, 0.6] }),
+  [1.0, 2.0, 3.0].map((y) => box(2.1, 0.08, 0.34, { mat: "iron", pos: [0, y, 0.66] })), box(0.06, 3.6, 0.34, { mat: "black", pos: [0, 0, 0.66] }),
+  box(1.0, 1.3, 0.04, { mat: "team", pos: [0, 4.3, 0.82] }))
+model("tower_stone", B, box(4.0, 7.0, 4.0, { mat: "stone", bevel: 0.06 }), box(4.3, 0.3, 4.3, { mat: "stoneD", pos: [0, 7.0, 0] }),
+  cone(3.1, 2.0, { mat: "tile", sides: 4, rot: [0, 45, 0], pos: [0, 7.3, 0] }), [2.4, 4.4, 6.0].map((y) => sym("z", box(0.22, 0.65, 0.1, { mat: "black", pos: [0, y, 2.0] }))),
+  [1.6, 3.6].map((y) => box(4.02, 0.07, 4.02, { mat: "stoneD", pos: [0, y, 0] })), tf({ pos: [0, 9.2, 0] }, cyl(0.04, 1.8, { mat: "woodD", sides: 5 }), box(0.9, 0.6, 0.03, { mat: "team", pos: [0.47, 1.1, 0] })))
+
+// ---------- landmarks of the battlefields ----------
+// a Roman stone bridge, deck along x, its deck top 5 m above its base
+model("bridge", B,
+  box(18, 0.5, 4.6, { mat: "stoneD", pos: [0, 4.5, 0] }), box(18, 0.12, 3.8, { mat: "earth", pos: [0, 5.0, 0] }),
+  sym("z", [...Array(12)].map((_, i) => box(1.45, 0.7, 0.4, { mat: "stone", pos: [-8.25 + i * 1.5, 5.0, 2.1] }))),
+  sym("z", [-6, -2, 2, 6].map((x) => tf({ pos: [x, 0, 1.9] }, extrude(archPts(3.2, 3.6, 10), 0.4, { mat: "black", pos: [0, 0.2, 0] })))),
+  [-8, -4, 0, 4, 8].map((x) => box(1.0, 4.6, 4.2, { mat: "stone", pos: [x, 0, 0], bevel: 0.05 })),
+  [-6, -2, 2, 6].map((x) => box(3.0, 1.0, 4.2, { mat: "stone", pos: [x, 3.6, 0] })),
+  sym("z", [-4, 0, 4].map((x) => cone(0.8, 1.6, { mat: "stoneD", sides: 3, pos: [x, 0, 2.3], rot: [90, 0, 0], scale: [1, 1, 0.5] }))))
+// the Persians' dam across the ʿAtīq: earth and bundles of reed, packed overnight (al-Ṭabarī)
+model("dam", { ao: { dist: 0.4 } },
+  tf({ rot: [0, 90, 0] }, extrude([-2.6, 0, 2.6, 0, 1.5, 1.2, -1.5, 1.2], 16, { mat: "earth", pos: [0, 0, 0] })),
+  [...Array(18)].map((_, i) => cyl(0.32, 2.6, { mat: i % 2 ? "reed" : "reedD", sides: 7, rot: [90, 0, 0], pos: [-7.2 + i * 0.85, 1.05 + (i % 3) * 0.12, 0] })),
+  [...Array(10)].map((_, i) => cyl(0.06, 1.7, { mat: "woodD", sides: 4, pos: [-6.8 + i * 1.5, 0.5, (i % 2 ? 1 : -1) * 1.45], rot: [(i % 2 ? -1 : 1) * 15, 0, 0] })))
+// Qaṣr Qudays: the old fort at al-Qādisiyya, from whose roof Saʿd directed the battle
+model("qasr", B,
+  box(11, 0.2, 11, { mat: "earthD", bevel: 0.04 }),
+  sym("x", box(0.8, 4.2, 8.6, { mat: "brick", pos: [4.6, 0.2, 0], bevel: 0.05 })), box(8.6, 4.2, 0.8, { mat: "brick", pos: [0, 0.2, -4.6], bevel: 0.05 }),
+  sym("x", box(3.4, 4.2, 0.8, { mat: "brick", pos: [2.9, 0.2, 4.6], bevel: 0.05 })), box(2.0, 1.2, 0.8, { mat: "brick", pos: [0, 3.2, 4.6] }),
+  extrude(archPts(2.0, 3.0, 8), 0.2, { mat: "black", pos: [0, 0.2, 4.92] }),
+  sym("x", sym("z", tf({ pos: [4.6, 0.2, 4.6] }, cyl(1.3, 5.4, { mat: "brickL", sides: 10 }), cyl(1.4, 0.3, { mat: "brick", sides: 10, pos: [0, 5.4, 0] }),
+    [...Array(8)].map((_, k) => tf({ rot: [0, k * 45, 0] }, merlon([0, 5.7, 1.15], "brick")))))),
+  sym("x", shurfa(8.6, "z", 4.6, 4.4, 0, "brickL")), shurfa(8.6, "x", -4.6, 4.4, 0, "brickL"),
+  [-2.6, -0.9, 0.9, 2.6].map((x) => box(0.5, 0.8, 0.1, { mat: "black", pos: [x, 2.4, 4.96] })),
+  tf({ pos: [0, 0.2, -1.5] }, box(5.0, 5.6, 4.0, { mat: "brickL", bevel: 0.05 }), parapet(5.0, 4.0, 5.6, "brick"), arish(2.4, 1.8, 1.6, [0.8, 5.6, 0.4])))
+// iron caltrops (ḥasak), scattered before the Persian lines at Nahāwand
+model("caltrop", [0, 120, 240].map((a) => cone(0.05, 0.28, { mat: "ironD", sides: 3, rot: [110, a, 0] })), cone(0.05, 0.3, { mat: "iron", sides: 3 }))
+// a palisade of sharpened stakes along a trench
+model("stakes", { ao: { dist: 0.3 } }, box(4.1, 0.35, 0.9, { mat: "earthD" }),
+  [...Array(9)].map((_, i) => tf({ pos: [-1.8 + i * 0.45, 0.2, 0], rot: [(i % 2 ? 1 : -1) * 22, 0, (i % 3 - 1) * 5] }, cyl(0.07, 1.6, { mat: "woodD", sides: 5 }), cone(0.07, 0.3, { mat: "wood", sides: 5, pos: [0, 1.6, 0] }))))
+// Ḥawrān basalt and trees of the north: Zagros and Golan oaks, the orchards of the Ghūṭa
+model("rock_b", rock(0.9, { mat: "basalt", seed: 4, squash: 0.65 }), rock(0.45, { mat: "basaltD", seed: 7, pos: [0.7, 0, 0.3] }))
+model("oak", { ao: true, smooth: 70 },
+  tube([0, 0, 0, 0.1, 1.0, 0.05, 0.05, 1.8, 0.1], 0.17, { mat: "trunkD", sides: 7 }), tube([0.05, 1.2, 0.05, 0.6, 1.9, 0.2], 0.09, { mat: "trunkD", sides: 6 }),
+  tube([0.05, 1.1, 0.05, -0.5, 1.9, -0.25], 0.08, { mat: "trunkD", sides: 6 }),
+  [...Array(9)].map((_, k) => { const a = k * 2.3, r = k < 2 ? 0.1 : 0.75; return sphere(0.75 + (k % 3) * 0.15, { mat: ["oak", "oakD", "oakL"][k % 3], detail: 1, pos: [Math.cos(a) * r, 2.3 + (k % 3) * 0.3 + (k < 2 ? 0.5 : 0), Math.sin(a) * r], scale: [1, 0.8, 1], seed: k }) }))
+model("orchard", { ao: true, smooth: 70 },
+  tube([0, 0, 0, 0.05, 0.9, 0, 0.1, 1.3, 0.05], 0.12, { mat: "trunk", sides: 6 }),
+  [...Array(7)].map((_, k) => { const a = k * 2.4, r = k ? 0.55 : 0; return sphere(0.6, { mat: ["leaf", "leafD", "leafL"][k % 3], detail: 1, pos: [Math.cos(a) * r, 1.7 + (k % 2) * 0.3, Math.sin(a) * r], scale: [1, 0.85, 1], seed: k }) }),
+  [...Array(9)].map((_, k) => { const a = k * 0.7, r = 0.85 + (k % 2) * 0.1; return sphere(0.09, { mat: "apricot", pos: [Math.cos(a) * r, 1.6 + (k % 3) * 0.25, Math.sin(a) * r] }) }))
+// al-Nuʿmān ibn Muqarrin, commander at Nahāwand
+model("numan", { smooth: 40, ao: true }, ...horse("horse", "horseD", { len: 1.75 }),
+  rider(1.58, -0.05, { weapon: "lance", head: "black", torso: "leather", robe: "clothD", cloak: "team", veil: true }), banner(-0.3, 0.6, 3.6, 0.3))
+
 pack("rts", ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya", "khalid", "abu_ubayda", "qaqa", "sad",
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
-  "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"])
+  "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass",
+  "watchtower", "storehouse", "market", "forge", "wall_mud", "gate_mud", "tower_mud", "wall_stone", "gate_stone", "tower_stone",
+  "bridge", "dam", "qasr", "caltrop", "stakes", "rock_b", "oak", "orchard", "numan"])
 

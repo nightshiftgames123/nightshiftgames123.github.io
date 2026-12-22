@@ -2,7 +2,7 @@
 // The Prophet ﷺ and the other prophets are never modelled. Commanders carry their own banner (rāya).
 pal({
   skin: "#b07a52", skinL: "#d6a57a", eye: "#1e1612",
-  cloth: "#efe6cf", clothD: "#c9b996", wrap: "#f4efe2", black: "#262321",
+  cloth: "#efe6cf", clothD: "#c9b996", wrap: "#f4efe2", veil: { color: "#f6efdf", rough: 0.75 }, veilS: { color: "#e4d8bf", rough: 0.8 }, goldD: { color: "#a8781e", metal: 0.5, rough: 0.4 }, black: "#262321",
   team: "#2f7a43", teamD: "#215a30",
   leather: "#7a5232", leatherD: "#523620", wood: "#9c6a4d", woodD: "#6e4535",
   iron: { color: "#8c929c", metal: 0.6, rough: 0.45 }, ironD: { color: "#5e646e", metal: 0.6, rough: 0.5 },
@@ -24,11 +24,29 @@ pal({
 // A face that reads up close: open eyes with irises, brows, a real nose, cheeks, moustache, lips and a jaw beard.
 function face({ skin = "skin", beard = "black", beardLen = 0.12, r = 0.15, veil = false } = {}) {
   // the named Companions are never given a face: a plain white veil covers the head, as in the old miniatures
-  if (veil) return [
-    sphere(r * 1.03, { mat: "wrap", detail: 2, scale: [0.92, 1.1, 1.0], smooth: 60 }),
-    lathe([r * 0.95, -0.2, r * 1.05, -0.08, r * 0.98, 0.02], { mat: "wrap", sides: 14, pos: [0, -0.06, 0.005], scale: [1, 1, 1.02], smooth: 60 }),
-    torus(r * 0.9, 0.012, { mat: "gold", pos: [0, -0.23, 0.0], sides: 4, rings: 18 }),
-  ]
+  // the named Companions are never given a face: a fine ivory veil falls from the crown over the shoulders, as in the old
+  // miniatures, held by a gold-embroidered band, with soft folds and an embroidered hem
+  if (veil) {
+    // profile of the drape, bottom to top: [radius, y]; R(y) reads it back so trims can sit on the cloth
+    const prof = [[r * 1.78, -0.34], [r * 1.72, -0.27], [r * 1.5, -0.205], [r * 1.12, -0.16], [r * 0.9, -0.115], [r * 0.98, -0.05], [r * 1.03, 0.02], [r * 0.92, 0.1], [r * 0.6, 0.155], [0, 0.17]]
+    const R = (y) => { for (let i = 0; i < prof.length - 1; i++) { const [r0, y0] = prof[i], [r1, y1] = prof[i + 1]; if (y >= y0 && y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0) } return prof[0][0] }
+    const on = (x, y, lift = 0.006) => { const rr = R(y) + lift; return [x, y, Math.sqrt(Math.max(0, rr * rr - x * x))] }
+    // the scarf's two front edges, crossing under the chin and falling open over the chest
+    const edge = (sx) => tube([0.075, 0.04, 0.06, -0.04, 0.0, -0.125, 0.035, -0.2, 0.075, -0.33].reduce((a, v, i, arr) => i % 2 ? a : [...a, ...on(sx * arr[i], arr[i + 1])], []), 0.0065, { mat: "gold", sides: 5, smooth: 70 })
+    return [
+      sphere(r * 0.99, { mat: "veil", detail: 3, scale: [0.9, 1.0, 0.98], smooth: 70 }),
+      lathe(prof.flat(), { mat: "veil", sides: 36, scale: [0.95, 1, 1.0], smooth: 80 }),
+      // a long, sheer fall down the back, like a mantle
+      lathe([r * 1.65, -0.5, r * 1.6, -0.3, r * 1.05, -0.12, r * 1.02, 0.02, r * 0.7, 0.12], { mat: "veilS", sides: 24, pos: [0, 0, -0.05], scale: [1.0, 1, 0.72], smooth: 80 }),
+      edge(1), edge(-1),
+      // gold band across the brow, embroidered hem over the shoulders
+      torus(r * 1.0, 0.01, { mat: "gold", pos: [0, 0.05, 0], scale: [0.92, 1, 1.0], sides: 6, rings: 32 }),
+      torus(r * 1.79, 0.011, { mat: "gold", pos: [0, -0.337, 0], scale: [0.95, 1, 1.0], sides: 6, rings: 40 }),
+      torus(r * 1.76, 0.005, { mat: "goldD", pos: [0, -0.31, 0], scale: [0.95, 1, 1.0], sides: 4, rings: 40 }),
+      // a small gold clasp where the edges cross
+      sphere(0.016, { mat: "gold", detail: 1, pos: on(0, -0.125, 0.012) }),
+    ]
+  }
   return [
     sphere(r, { mat: skin, detail: 2, scale: [0.9, 1.08, 0.98], smooth: 60 }),
     sym("x",
@@ -410,3 +428,4 @@ model("dune_grass", [0, 1, 2, 3, 4, 5].map((i) => cone(0.04, 0.45 + (i % 3) * 0.
 pack("rts", ["worker", "spearman", "swordsman", "archer", "roman", "persian", "ridda", "cavalry", "camel_rider", "cataphract", "elephant", "raya", "khalid", "abu_ubayda", "qaqa", "sad",
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
   "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass"])
+

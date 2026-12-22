@@ -21,35 +21,39 @@ pal({
 })
 
 // ---------- people ----------
-// A face that reads up close: eye whites, pupils, brows, nose, ears, mouth and beard.
+// A face that reads up close: open eyes with irises, brows, a real nose, cheeks, moustache, lips and a jaw beard.
 function face({ skin = "skin", beard = "black", beardLen = 0.12, r = 0.15 } = {}) {
   return [
-    sphere(r, { mat: skin, detail: 2, scale: [0.92, 1.06, 1] }),
-    sym("x", box(0.045, 0.03, 0.02, { mat: "eyeW", pos: [0.055, 0.025, r * 0.92] }), box(0.022, 0.028, 0.02, { mat: "eye", pos: [0.055, 0.025, r * 0.97] }),
-      box(0.06, 0.018, 0.03, { mat: "brow", pos: [0.057, 0.065, r * 0.93], rot: [0, 0, -8] }), sphere(0.032, { mat: skin, pos: [r * 0.96, 0.0, 0], scale: [0.6, 1, 1] })),
-    cone(0.03, 0.07, { mat: skin, sides: 4, pos: [0, -0.03, r * 0.98], rot: [80, 0, 0] }),       // nose
-    box(0.06, 0.013, 0.02, { mat: "lip", pos: [0, -0.075, r * 0.93] }),
-    beard ? [sphere(0.13, { mat: beard, detail: 1, pos: [0, -0.09 - beardLen * 0.3, 0.05], scale: [1, 0.6 + beardLen * 2.5, 0.8] }),
-      box(0.1, 0.025, 0.03, { mat: beard, pos: [0, -0.052, r * 0.95] })] : [],
+    sphere(r, { mat: skin, detail: 2, scale: [0.9, 1.08, 0.98], smooth: 60 }),
+    sym("x",
+      sphere(0.026, { mat: "eyeW", detail: 1, pos: [0.05, 0.012, 0.124], scale: [1.25, 0.72, 0.6] }),
+      sphere(0.0155, { mat: "eye", detail: 1, pos: [0.05, 0.012, 0.137], scale: [1, 1, 0.6] }),
+      box(0.056, 0.014, 0.022, { mat: "brow", pos: [0.05, 0.036, 0.136], rot: [0, 0, -9] }),
+      sphere(0.04, { mat: skin, detail: 1, pos: [0.066, -0.032, 0.103], smooth: 60 }),
+      sphere(0.032, { mat: skin, detail: 1, pos: [r * 0.9, 0.0, 0], scale: [0.55, 1, 0.8] })),
+    box(0.032, 0.066, 0.04, { mat: skin, pos: [0, -0.055, 0.136], rot: [-14, 0, 0], bevel: 0.012 }),     // nose
+    box(0.048, 0.012, 0.016, { mat: "lip", pos: [0, -0.078, 0.141], bevel: 0.004 }),                       // lips
+    beard ? [sphere(0.135, { mat: beard, detail: 1, pos: [0, -0.1 - beardLen * 0.15, 0.022], scale: [0.95, 0.8 + beardLen * 1.2, 0.9], smooth: 50 }),
+      sym("x", box(0.04, 0.014, 0.02, { mat: beard, pos: [0.024, -0.062, 0.147], rot: [0, 0, 16], bevel: 0.004 }))] : [],
   ]
 }
 // a wound turban with its tail (ʿadhaba) hanging behind
 function turban(mat, r = 0.15) {
-  return [sphere(r * 1.18, { mat, detail: 2, pos: [0, 0.07, -0.01], scale: [1, 0.72, 1] }), torus(r * 1.05, 0.045, { mat, pos: [0, 0.03, -0.01], sides: 6, rings: 16 }),
+  return [sphere(r * 1.18, { mat, detail: 2, pos: [0, 0.115, -0.015], scale: [1, 0.62, 1] }), torus(r * 1.02, 0.042, { mat, pos: [0, 0.078, -0.012], sides: 6, rings: 16 }),
     box(0.1, 0.34, 0.03, { mat, pos: [0, -0.28, -r - 0.02], rot: [-8, 0, 0] })]
 }
 function headgear(kind, r = 0.15) {
   if (kind === "wrap") return turban("wrap", r)
   if (kind === "black") return turban("black", r)
-  if (kind === "redcap") return [cyl(r * 0.95, 0.2, { mat: "red", sides: 12, top: r * 0.75, pos: [0, 0.06, -0.01] }), torus(r * 1.05, 0.05, { mat: "black", pos: [0, 0.07, -0.01], sides: 6, rings: 16 }),
+  if (kind === "redcap") return [cyl(r * 0.95, 0.2, { mat: "red", sides: 12, top: r * 0.75, pos: [0, 0.075, -0.012] }), torus(r * 1.02, 0.045, { mat: "black", pos: [0, 0.088, -0.012], sides: 6, rings: 16 }),
     box(0.1, 0.32, 0.03, { mat: "black", pos: [0, -0.26, -r - 0.02] })]
-  if (kind === "helmet") return [sphere(r * 1.18, { mat: "iron", detail: 2, pos: [0, 0.06, -0.01], scale: [1, 0.9, 1] }), cone(0.035, 0.14, { mat: "iron", sides: 6, pos: [0, 0.22, -0.01] }),
-    torus(r * 1.12, 0.03, { mat: "black", pos: [0, 0.02, -0.01], sides: 6, rings: 16 }), box(0.32, 0.24, 0.03, { mat: "ironD", pos: [0, -0.13, -r - 0.01] })]
-  if (kind === "roman") return [sphere(r * 1.2, { mat: "iron", detail: 2, pos: [0, 0.06, 0], scale: [1, 0.85, 1] }), sym("x", box(0.03, 0.15, 0.1, { mat: "iron", pos: [r * 1.05, -0.06, 0.04] })),
-    box(0.05, 0.12, 0.34, { mat: "crest", pos: [0, 0.2, -0.02] }), box(0.3, 0.04, 0.3, { mat: "ironD", pos: [0, -0.02, -0.02] })]
-  if (kind === "persian") return [cone(r * 1.15, 0.34, { mat: "gold", sides: 10, pos: [0, -0.02, 0] }), sphere(0.035, { mat: "gold", pos: [0, 0.34, 0] }),
+  if (kind === "helmet") return [sphere(r * 1.18, { mat: "iron", detail: 2, pos: [0, 0.1, -0.012], scale: [1, 0.75, 1] }), cone(0.035, 0.14, { mat: "iron", sides: 6, pos: [0, 0.22, -0.012] }),
+    torus(r * 1.08, 0.028, { mat: "black", pos: [0, 0.062, -0.012], sides: 6, rings: 16 }), box(0.32, 0.24, 0.03, { mat: "ironD", pos: [0, -0.13, -r - 0.01] })]
+  if (kind === "roman") return [sphere(r * 1.2, { mat: "iron", detail: 2, pos: [0, 0.1, -0.012], scale: [1, 0.72, 1] }), sym("x", box(0.03, 0.15, 0.1, { mat: "iron", pos: [r * 1.05, -0.06, 0.04] })),
+    box(0.05, 0.12, 0.34, { mat: "crest", pos: [0, 0.2, -0.02] }), box(0.3, 0.035, 0.26, { mat: "ironD", pos: [0, 0.055, -0.04] })]
+  if (kind === "persian") return [cone(r * 1.08, 0.3, { mat: "gold", sides: 10, pos: [0, 0.06, -0.012] }), torus(r * 1.04, 0.025, { mat: "ironD", pos: [0, 0.07, -0.012], sides: 5, rings: 16 }), sphere(0.035, { mat: "gold", pos: [0, 0.38, -0.012] }),
     box(0.32, 0.24, 0.04, { mat: "ironD", pos: [0, -0.14, -r - 0.01] }), sym("x", box(0.03, 0.2, 0.12, { mat: "ironD", pos: [r * 1.05, -0.12, 0.02] }))]
-  if (kind === "ridda") return [sphere(r * 1.15, { mat: "leather", detail: 2, pos: [0, 0.05, -0.01], scale: [1, 0.7, 1] }), box(0.08, 0.3, 0.03, { mat: "leatherD", pos: [0, -0.24, -r - 0.02] })]
+  if (kind === "ridda") return [sphere(r * 1.15, { mat: "leather", detail: 2, pos: [0, 0.105, -0.012], scale: [1, 0.62, 1] }), box(0.08, 0.3, 0.03, { mat: "leatherD", pos: [0, -0.24, -r - 0.02] })]
   return []
 }
 function shieldR(x, y, z, kind = "round") {

@@ -118,6 +118,7 @@ function makeGround() {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
   const t = TEX.sand, m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, color: "#f2f0ee", roughness: 0.95, map: t && t.map, normalMap: t && t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9) }));
   m.receiveShadow = true; scene.add(m);
+  addCloudShadows(m.material);
   // far hills: a ring of hazy rocky ridges
   const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: "#b8926a", roughness: 1, flatShading: true });
   for (let i = 0; i < 40; i++) {
@@ -148,6 +149,27 @@ function makeGround() {
     pivot.traverse((o) => o.userData.decor = true); scene.add(pivot);
   }
   return m;
+}
+// slow cloud shadows drifting over the ground
+const cloudU = { value: 0 };
+const cloudTex = (() => {
+  const S = 256, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 18 + rnd() * 46;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); gr.addColorStop(0, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2) }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+})();
+function addCloudShadows(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.cloudMap = { value: cloudTex }; sh.uniforms.cloudT = cloudU;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloud;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloud = (modelMatrix * vec4(transformed, 1.0)).xz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D cloudMap; uniform float cloudT; varying vec2 vCloud;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\nfloat cl = texture2D(cloudMap, vCloud / 170.0 + vec2(cloudT * 0.0045, cloudT * 0.0021)).r;\ndiffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.25, 0.7, cl);");
+  };
+  mat.needsUpdate = true;
 }
 // many copies of one small model, drawn in one call
 function scatter(name, n, s0, s1, shadow, where) {
@@ -241,7 +263,7 @@ function makePortraits() {
     const head = m.userData.parts.head || m;
     const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3());
     key.target.position.copy(c);
-    pc.position.set(c.x + 0.35, c.y + 0.06, c.z + 1.25); pc.lookAt(c.x, c.y - 0.04, c.z);
+    pc.position.set(c.x + 0.3, c.y + 0.02, c.z + 1.55); pc.lookAt(c.x, c.y - 0.1, c.z);
     renderer.setRenderTarget(rt); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
     const img = cx2.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
@@ -384,8 +406,18 @@ function spawnResource(type, x, z) {
 }
 function decor(name, x, z, s = 1) { const m = makeMesh(name, null, name !== "dune_grass"); m.position.set(x, groundH(x, z) - 0.1, z); m.rotation.y = rand(0, 6.28); m.scale.setScalar(s); m.userData.decor = true; scene.add(m) }
 const ringGeo = new THREE.RingGeometry(0.85, 1, 40); ringGeo.rotateX(-Math.PI / 2);
-const ringMat = new THREE.MeshBasicMaterial({ color: "#fff6c0", transparent: true, opacity: 0.9, depthWrite: false });
-function selRing(r) { const m = new THREE.Mesh(ringGeo, ringMat); m.scale.setScalar(r); m.position.y = 0.08; m.visible = false; m.userData.noPick = true; return m }
+// selection rings: a bright rim with a soft glow and four ticks, gold for ours, red for theirs
+const ringTex = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 34, 64, 64, 64); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.62, "rgba(255,255,255,.16)"); gr.addColorStop(0.8, "rgba(255,255,255,.9)"); gr.addColorStop(0.86, "rgba(255,255,255,1)"); gr.addColorStop(0.92, "rgba(255,255,255,.35)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = "#fff"; g.lineWidth = 5; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44); g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); g.stroke() }
+  return new THREE.CanvasTexture(c);
+})();
+const ringPlane = new THREE.PlaneGeometry(2.3, 2.3); ringPlane.rotateX(-Math.PI / 2);
+const RING = Object.fromEntries([["player", "#ffd76a"], ["enemy", "#ff5a4a"], ["res", "#e8f4ff"]].map(([k, c]) => [k, new THREE.MeshBasicMaterial({ color: c, map: ringTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })]));
+const ringMat = RING.player;
+function selRing(r) { const m = new THREE.Mesh(ringPlane, ringMat); m.scale.setScalar(r); m.position.y = 0.1; m.visible = false; m.userData.noPick = true; m.renderOrder = 2; return m }
 
 function removeEnt(e) {
   e.dead = true;
@@ -825,7 +857,7 @@ addEventListener("keydown", (e) => {
 let lastKey = null;
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false });
 
-function setSel(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) s.ring.visible = true; panel() }
+function setSel(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) { s.ring.visible = true; s.ring.material = s.team === "player" ? RING.player : s.team ? RING.enemy : RING.res } panel() }
 function clickSelect(hit, add) {
   if (!hit) { if (!add) setSel([]); return }
   const now = performance.now();
@@ -1061,7 +1093,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
   for (const m of waterMats) if (m.normalMap) m.normalMap.offset.y -= dt * 0.012;
-  if (!G) { renderer.render(scene, camera); return }
+  cloudU.value += dt;
+  if (!G) { cam.yaw += dt * 0.025; placeCamera(); renderer.render(scene, camera); return }
   if (!G.paused) {
     G.time += dt;
     const sp = cam.dist * 0.9 * dt, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
@@ -1089,9 +1122,9 @@ function showMenu(html) { $("#menu-body").innerHTML = html; $("#menu").classList
 function hideMenu() { $("#menu").classList.remove("show") }
 function mainMenu() {
   const done = JSON.parse(store.get("rashidun3d.done") || "{}");
-  showMenu(`<h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
-    <p class="lead">A real-time strategy game of the early conquests. Gather dates, wood and gold, raise a camp and lead the armies of the caliphate.</p>
-    <div class="missions">${MISSIONS.map((m, i) => `<button data-m="${i}"><b>${m.title}</b><span>${m.year}</span><span class="vs">against ${TEAMS[m.enemy].name}</span>${done[m.id] ? `<em>won</em>` : ""}</button>`).join("")}</div>
+  showMenu(`<div class="kicker">A real-time strategy game · 11–15 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
+    <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in three battles of the early conquests.</p>
+    <div class="missions">${MISSIONS.map((m, i) => `<button data-m="${i}"><i class="art i-${m.hq}"></i><b>${m.title}</b><span>${m.year}</span><span class="vs">against ${TEAMS[m.enemy].name}</span>${done[m.id] ? `<em>won</em>` : ""}</button>`).join("")}</div>
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
@@ -1147,12 +1180,20 @@ function showLoadError(e) {
   $("#loading").remove();
   // a quiet scene behind the menu
   RIVER = null; makeGround();
-  for (let i = 0; i < 14; i++) decor(["palm_0", "palm_1", "palm_2"][i % 3], rand(-40, 40), rand(-40, 20));
-  decor("town_center", 0, -6); decor("mosque", 14, -10); decor("house", -12, 2); decor("tent", 10, 8); decor("raya", -4, 8);
+  // a small oasis town, with the host drawn up before it
+  const put = (name, x, z, ry = 0, sc = 1) => { const m = makeMesh(name, null, true); m.position.set(x, groundH(x, z), z); m.rotation.y = ry; m.scale.setScalar(sc); m.userData.decor = true; scene.add(m); return m };
+  put("town_center", 0, -10, 0); put("mosque", 13, -12, -0.3); put("house", -10, -4, 0.2); put("house", -12, -12, 0.1); put("house", 11, -2, -0.15); put("house", 17, -4, -0.3);
+  put("farm", -20, -2, 0.1); put("farm", -20, -8.5, 0.1); put("barracks", -4, -22, 0); put("stable", 9, -22, 0.1);
+  for (let i = 0; i < 22; i++) { const a = rand(0, Math.PI * 2), r = rand(24, 40); put(["palm_0", "palm_1", "palm_2"][i % 3], Math.cos(a) * r, -14 + Math.sin(a) * r * 0.7, rand(0, 6), rand(0.9, 1.15)) }
+  for (let i = 0; i < 8; i++) put("tamarisk", rand(-34, 34), rand(10, 26), rand(0, 6), rand(0.9, 1.3));
+  const host = [["spearman", 6, 1.6], ["swordsman", 6, 1.6], ["archer", 6, 1.6]];
+  host.forEach(([t, n, gap], row) => { for (let i = 0; i < n; i++) put(t, -5 + i * gap + (row % 2) * 0.8, 6 + row * 1.8, 0.05) });
+  for (let i = 0; i < 4; i++) put(i % 2 ? "camel_rider" : "cavalry", 8 + i * 2.2, 7.5, -0.1);
+  put("khalid", 0, 2.5, 0.1); put("abu_ubayda", -3.5, 2.8, 0.05);
   scatter("dune_grass", 300, 0.8, 2.2, false); scatter("rock_a", 40, 0.15, 0.55, true);
-  cam.x = 0; cam.z = 4; cam.dist = 55;
+  cam.x = 0; cam.z = -2; cam.dist = 34; cam.yaw = -0.35;
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS };
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON };
 })().catch(showLoadError);

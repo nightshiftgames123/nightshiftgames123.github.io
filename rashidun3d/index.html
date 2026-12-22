@@ -109,6 +109,32 @@
   #camctl button { background: radial-gradient(circle at 50% 35%, #4a3520, #20150a); border: 1px solid #c99a3e; color: #f2dca8; box-shadow: 0 2px 6px rgba(0,0,0,.45) }
   #camctl button:hover { border-color: #f2c94c }
   .msg { background: linear-gradient(90deg, rgba(32,22,12,.9), rgba(32,22,12,.65)); border-left-color: #c99a3e }
+
+  /* ---- menus: dark lacquer and gold over the living scene ---- */
+  #menu { background: radial-gradient(ellipse at 50% 40%, rgba(20,12,4,0) 30%, rgba(20,12,4,.55) 100%), linear-gradient(rgba(20,12,4,.1), rgba(20,12,4,.5)) }
+  #menu-body { position: relative; background: linear-gradient(rgba(38,26,14,.94), rgba(22,15,8,.96)); color: #f1e3c6; border: 1px solid #c99a3e; border-radius: 6px; box-shadow: 0 0 0 4px rgba(20,12,4,.85), 0 0 0 5px #7a5a2a, 0 24px 70px rgba(0,0,0,.6); padding: 30px 34px 24px }
+  #menu-body::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 10'%3E%3Crect width='28' height='10' fill='%232a1c0f'/%3E%3Cg fill='none' stroke='%23b8893a' stroke-width='1'%3E%3Crect x='9' y='0.9' width='8.2' height='8.2' transform='rotate%2845 13 5%29'/%3E%3Crect x='9.1' y='1' width='8' height='8'/%3E%3C/g%3E%3Cpath d='M0 5h4M24 5h4' stroke='%237a5a2a'/%3E%3C/svg%3E") repeat-x; background-size: 28px 10px; opacity: .9 }
+  #menu h1 { color: #f0cf86; font-size: 40px; text-shadow: 0 2px 0 #000, 0 0 24px rgba(240,190,90,.25); margin-top: 2px }
+  #menu h2 { color: #f0cf86 }
+  #menu .ar { color: #c99a3e; font-size: 30px; margin-top: -4px }
+  #menu .lead { color: #e8d8b6 }
+  .kicker { color: #c99a3e }
+  .missions button { background: linear-gradient(#3a2a17, #241809); border: 1px solid #7a5a2a; color: #f1e3c6; padding: 0 0 12px; overflow: hidden; transition: transform .12s, border-color .12s, box-shadow .12s }
+  .missions button:hover { background: linear-gradient(#45321b, #2a1c0c); border-color: #f2c94c; transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.45), 0 0 12px rgba(242,201,76,.2) }
+  .missions .art { display: block; height: 110px; margin-bottom: 8px; background-color: #1a1108; background-size: 120px 120px; background-repeat: no-repeat; background-position: center 60%; border-bottom: 1px solid #7a5a2a; box-shadow: inset 0 -30px 40px rgba(0,0,0,.35) }
+  .missions b, .missions span { padding: 0 12px }
+  .missions b { color: #f0cf86 }
+  .missions span { color: #cdb88e }
+  .missions em { background: #2e6b45; border: 1px solid #7fd48f }
+  .note { background: rgba(0,0,0,.25); border: 1px solid #4a3520; color: #e0cfa8 }
+  #menu .dim, .src { color: #bba67c }
+  .faces img { background: #2a1c0f }
+  .faces figcaption { color: #cdb88e }
+  .faces b { color: #f0cf86 }
+  details summary { color: #e0cfa8; cursor: pointer }
+  .row button { background: linear-gradient(#4a3520, #2e1f10); color: #f1e3c6; border: 1px solid #8a6a3c }
+  .row button:hover { border-color: #f2c94c }
+  .row button.primary { background: linear-gradient(#3f8a5a, #24603a); border-color: #7fd48f; color: #fff; box-shadow: 0 0 12px rgba(127,212,143,.25) }
   @media (max-width: 820px) {
     #bottom { height: auto; flex-wrap: wrap; padding: 6px }
     #minimap { width: 96px; height: 96px }
@@ -119,6 +145,8 @@
     #top .lbl, #clock, #musicbtn { display: none }
     .icon { padding: 2px 7px }
     .missions { grid-template-columns: 1fr }
+    .missions .art { height: 70px; background-size: 80px 80px }
+    #menu h1 { font-size: 30px }
     #menu-body { padding: 18px }
     #msgs { top: 46px; font-size: 12.5px }
     #top { gap: 5px; padding: 0 6px }

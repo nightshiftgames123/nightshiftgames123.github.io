@@ -575,12 +575,72 @@ function kill(e, by) {
 }
 
 // ------------------------------------------------------------------ orders
+// ------------------------------------------------------------------ formations: a group forms ranks, then marches as one body
+// melee in front, the commanders behind them, then archers, riders and workers; the body moves at the pace of its slowest member
+const RANK = (u) => u.type === "worker" ? 4 : u.d.hero ? 1 : u.d.ranged ? 2 : (u.d.kind === "cav" || u.type === "camel_rider" || u.d.kind === "ele") ? 3 : 0;
 function orderMove(units, x, z, attackMove) {
-  const n = units.length, cols = Math.ceil(Math.sqrt(n)); let i = 0;
-  for (const u of units) {
-    const ox = ((i % cols) - (cols - 1) / 2) * 1.8, oz = (Math.floor(i / cols) - (cols - 1) / 2) * 1.8; i++;
-    u.order = { type: attackMove ? "amove" : "move", x: x + (n > 1 ? ox : 0), z: z + (n > 1 ? oz : 0) }; u.path = null;
+  units = units.filter((u) => !u.dead);
+  if (!units.length) return;
+  if (units.length === 1) { units[0].order = { type: attackMove ? "amove" : "move", x, z }; units[0].path = null; return }
+  const cx0 = units.reduce((s, u) => s + u.x, 0) / units.length, cz0 = units.reduce((s, u) => s + u.z, 0) / units.length;
+  let fx = x - cx0, fz = z - cz0; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+  // lay out the ranks: wider than deep, each rank spaced for its widest member
+  const sorted = [...units].sort((a, b) => RANK(a) - RANK(b) || a.type.localeCompare(b.type));
+  const cols = clamp(Math.ceil(Math.sqrt(units.length * 2.2)), 2, 12), slots = new Map();
+  let depth = 0;
+  for (let i = 0; i < sorted.length; i += cols) {
+    const row = sorted.slice(i, i + cols), gap = Math.max(...row.map((u) => u.r)) * 2 + 0.7;
+    row.forEach((u, k) => slots.set(u, [(k - (row.length - 1) / 2) * gap, depth]));
+    depth += gap;
   }
+  // the body is centred on its anchor, which walks to the clicked point
+  const half = (depth - Math.max(...sorted.slice(-cols).map((u) => u.r)) * 2 - 0.7) / 2;
+  for (const [u, sl] of slots) sl[1] -= half;
+  const fm = { x: cx0, z: cz0, tx: x, tz: z, fx, fz, state: "form", t: 0, tick: -1, path: null,
+    speed: Math.min(...units.map((u) => u.d.speed)) * 0.92, members: units };
+  for (const u of units) { u.order = { type: attackMove ? "amove" : "move", x, z, fm, slot: slots.get(u) }; u.path = null }
+}
+// where a member's place is now
+function slotPos(fm, sl, atEnd) {
+  const ax = atEnd ? fm.tx : fm.x, az = atEnd ? fm.tz : fm.z;
+  // x across the ranks (right of the march), y back from the front
+  return [ax + fm.fz * sl[0] - fm.fx * sl[1], az - fm.fx * sl[0] - fm.fz * sl[1]];
+}
+function advanceFormation(fm, dt) {
+  if (fm.tick === G.time) return; fm.tick = G.time; fm.t += dt;
+  const alive = fm.members.filter((u) => !u.dead && u.order && u.order.fm === fm);
+  if (fm.state === "form") {
+    // wait until the ranks are dressed (or a moment has passed), then march
+    const ready = alive.every((u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.hypot(sx - u.x, sz - u.z) < 1.4 });
+    if (ready || fm.t > 2.2) { fm.state = "march"; fm.path = findPath(fm.x, fm.z, fm.tx, fm.tz) }
+    return;
+  }
+  if (fm.state !== "march") return;
+  // let the slowest stragglers catch up: the body slows if its members fall behind
+  const lag = alive.reduce((m, u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.max(m, Math.hypot(sx - u.x, sz - u.z)) }, 0);
+  const sp = fm.speed * (lag > 5 ? 0.45 : lag > 3 ? 0.75 : 1);
+  let wp = fm.path[0]; while (wp && fm.path.length > 1 && Math.hypot(wp[0] - fm.x, wp[1] - fm.z) < 1.2) { fm.path.shift(); wp = fm.path[0] }
+  if (!wp) wp = [fm.tx, fm.tz];
+  const dx = wp[0] - fm.x, dz = wp[1] - fm.z, d = Math.hypot(dx, dz);
+  if (Math.hypot(fm.tx - fm.x, fm.tz - fm.z) < 0.4) { fm.state = "arrived"; return }
+  const step = Math.min(d, sp * dt); fm.x += dx / (d || 1) * step; fm.z += dz / (d || 1) * step;
+  // turn the ranks gently toward the way ahead
+  const tl = d || 1, k = Math.min(1, dt * 2.5); fm.fx += (dx / tl - fm.fx) * k; fm.fz += (dz / tl - fm.fz) * k; const fl = Math.hypot(fm.fx, fm.fz) || 1; fm.fx /= fl; fm.fz /= fl;
+}
+// a member walks to its place in the ranks; returns true once the march is over and it stands in place
+function keepFormation(u, o, dt) {
+  const fm = o.fm; advanceFormation(fm, dt);
+  const [sx, sz] = slotPos(fm, o.slot), dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz);
+  if (d > 7) { steer(u, sx, sz, dt, 0.5); return false }          // far from the body (around a wall): find the way back
+  if (fm.state === "arrived" && d < 0.35) { u.face = Math.atan2(fm.fx, fm.fz); return true }
+  if (d < 0.08) { if (fm.state !== "march") u.face = Math.atan2(fm.fx, fm.fz); return false }
+  // march speed plus a correction toward the slot, never faster than the unit can run
+  const base = fm.state === "march" ? fm.speed : 0, max = u.d.speed * (u.slow || 1) * 1.25;
+  let vx = fm.fx * base + dx * 2.2, vz = fm.fz * base + dz * 2.2; const v = Math.hypot(vx, vz);
+  if (v > max) { vx *= max / v; vz *= max / v }
+  if (v < 0.25 && fm.state !== "march") { u.face = Math.atan2(fm.fx, fm.fz); return false }
+  u.vx = vx; u.vz = vz; u.x += vx * dt; u.z += vz * dt; u.moving = true;
+  return false;
 }
 function command(units, x, z, target) {
   if (!units.length) return;
@@ -624,11 +684,11 @@ function updateUnit(u, dt) {
     if (u.d.atk > 0 && u.type !== "worker" && u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 17 : 12); if (e) u.order = { type: "attack", target: e.id, auto: true, homeX: u.x, homeZ: u.z } }
     return;
   }
-  if (o.type === "move") { if (steer(u, o.x, o.z, dt, 0.6)) u.order = null; return }
+  if (o.type === "move") { if (o.fm ? keepFormation(u, o, dt) : steer(u, o.x, o.z, dt, 0.6)) u.order = null; return }
   if (o.type === "amove") {
     u.scan -= dt;
     if (u.scan <= 0) { u.scan = 0.4; const e = nearestEnemy(u, u.d.ranged ? 17 : 13); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } }
-    if (steer(u, o.x, o.z, dt, 1.5)) u.order = null; return;
+    if (o.fm ? keepFormation(u, o, dt) : steer(u, o.x, o.z, dt, 1.5)) u.order = null; return;
   }
   if (o.type === "attack") {
     const t = byId.get(o.target);

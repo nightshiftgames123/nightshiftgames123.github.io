@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223a";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223a";
+import { MEDALLIONS } from "./medallions.js?v=20261223b";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223b";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1310,7 +1310,7 @@ canvas.addEventListener("pointerleave", () => { mouse.in = false });
 addEventListener("keydown", (e) => {
   if (!G || $("#menu").classList.contains("show")) return;
   keys[e.key.toLowerCase()] = true;
-  if (e.key === "Escape") { if (G.place) cancelPlace(); else togglePause() ; return }
+  if (e.key === "Escape") { if (G.place) cancelPlace(); else if (G.buildOpen) act("buildback"); else togglePause() ; return }
   if (G.paused) return;
   if (/^[0-9]$/.test(e.key)) { const n = e.key; if (e.ctrlKey || e.metaKey) { G.groups[n] = G.sel.map((s) => s.id); e.preventDefault() } else if (G.groups[n]) { setSel(G.groups[n].map((id) => byId.get(id)).filter(Boolean)); if (lastKey === n) centerOnSel() } lastKey = n; return }
   if (e.key === ".") { selectIdleWorker(); return }
@@ -1318,12 +1318,15 @@ addEventListener("keydown", (e) => {
   if (e.key === "Home") { cam.yawTo = 0; return }
   if (e.key === " ") { centerOnSel(); e.preventDefault(); return }
   const b = [...$("#cmds").querySelectorAll("button[data-hot]")].find((x) => x.dataset.hot === e.key.toUpperCase() && !x.disabled);
-  if (b) b.click();
+  if (b) { b.click(); return }
+  if (G.sel.some((s) => s.type === "worker" && s.team === "player")) { const k = Object.keys(BUILDINGS).find((k) => BUILDINGS[k].cost && BUILDINGS[k].hot === e.key.toUpperCase()); if (k) act("build", k) }
 });
 let lastKey = null;
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false });
 
-function setSel(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) { s.ring.visible = true; s.ring.material = s.team === "player" ? RING.player : s.team ? RING.enemy : RING.res } panel() }
+function setSel(list) { if (G && (list.length !== G.sel.length || list.some((e, i) => e !== G.sel[i]))) G.buildOpen = false;
+  setSel0(list) }
+function setSel0(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) { s.ring.visible = true; s.ring.material = s.team === "player" ? RING.player : s.team ? RING.enemy : RING.res } panel() }
 function clickSelect(hit, add) {
   if (!hit) { if (!add) setSel([]); return }
   const now = performance.now();
@@ -1397,7 +1400,7 @@ function placeAt(type, gx, gz, keep) {
 function panel() {
   const box = $("#selinfo"), cmds = $("#cmds"); let h = "", c = "";
   const sel = G.sel;
-  if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; cmds.innerHTML = cmdButtons([]); return }
+  if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; box._h = cmds._h = null; cmds.innerHTML = cmdButtons([]); return }
   if (sel.length === 1) {
     const e = sel[0];
     const name = e.nm || e.d.name;
@@ -1414,16 +1417,24 @@ function panel() {
     const counts = {}; for (const e of sel) counts[e.type] = (counts[e.type] || 0) + 1;
     h += `<h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span>${ICON[t] ? `<i class="i-${t}"></i>` : ""}${n} × ${(UNITS[t] || BUILDINGS[t]).name}</span>`).join("")}</div>`;
   }
-  box.innerHTML = h;
+  // replace the cards only when something in them changed, so a finger on a button is never pulled out from under it
+  if (box._h !== h) { box._h = h; box.innerHTML = h }
   box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund((UNITS[it] || RESEARCH[it]).cost); panel() });
-  cmds.innerHTML = cmdButtons(sel);
+  const ch = cmdButtons(sel); if (cmds._h === ch) return;
+  cmds._h = ch; cmds.innerHTML = ch;
   cmds.querySelectorAll("button[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act, b.dataset.arg));
 }
 function hpBar(e) { const max = e.d.hp; const p = clamp(e.hp / max, 0, 1); return `<div class="hp"><i style="width:${p * 100}%"></i><span>${Math.ceil(e.hp)} / ${max}</span></div>` }
 function cmdButtons(sel) {
   const out = [];
   const mine = sel.length && sel[0].team === "player";
-  if (mine && sel.some((s) => s.type === "worker")) for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, SHORT[k] || d.name, d.cost, d.hot, `${d.name}. ${d.tip || ""}`, ICON[k]));
+  const workers = mine && sel.some((s) => s.type === "worker");
+  if (workers && G.buildOpen) {
+    for (const [k, d] of Object.entries(BUILDINGS)) if (d.cost) out.push(btn("build", k, SHORT[k] || d.name, d.cost, d.hot, `${d.name}. ${d.tip || ""}`, ICON[k]));
+    out.push(`<button data-act="buildback" class="back" title="Back (Esc)"><b>‹ Back</b><small class="dim">close</small></button>`);
+    return out.join("");
+  }
+  if (workers) out.push(`<button data-act="buildmenu" data-hot="Q" class="ic i-house buildbtn" title="Build (Q): houses, fields, barracks and more"><b>Build</b><small class="dim">buildings</small><kbd>Q</kbd></button>`);
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
     for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip, ICON[t]));
@@ -1449,7 +1460,9 @@ function btn(act, arg, name, cost, hot, tip, icon) {
 }
 function act(a, arg) {
   sfx("tap");
-  if (a === "build") startPlace(arg);
+  if (a === "buildmenu") { G.buildOpen = true; panel(); return }
+  if (a === "buildback") { G.buildOpen = false; panel(); return }
+  if (a === "build") { G.buildOpen = false; startPlace(arg); panel() }
   if (a === "train" || a === "research") {
     const b = G.sel[0], cost = a === "train" ? UNITS[arg].cost : RESEARCH[arg].cost;
     if (!canPay(cost)) { msg(`Not enough: ${costStr(cost)}.`, "bad"); sfx("nope"); return }

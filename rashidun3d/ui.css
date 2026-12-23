@@ -124,7 +124,7 @@ body.tf #loading { background: #f3e8d2; color: var(--accent) }
 body.tf #loadbar { background: #e3d2ae; border-radius: 999px; height: 8px } body.tf #loadbar i { background: var(--accent); border-radius: 999px }
 
 /* touch screens have no keyboard: hide the hotkey badges */
-@media (pointer: coarse) { body.tf #cmds kbd { display: none } }
+@media (pointer: coarse) { body.tf #cmds kbd { display: none } body.tf #cmds button, body.tf #cmds button:hover { transform: none; transition: none } }
 
 /* ---------- a phone on its side (short screen) ---------- */
 @media (max-height: 520px) {
@@ -156,3 +156,9 @@ body.tf #loadbar { background: #e3d2ae; border-radius: 999px; height: 8px } body
   body.tf #cmds { width: 100%; max-width: none; margin-left: 0 }
   body.tf #cmds button { --tw: calc((100% - 6 * 4px) / 7); height: 58px }
 }
+
+/* the Build button stands out; Back sits at the end of the buildings */
+body.tf #cmds button.buildbtn { background-color: #fff; box-shadow: 0 2px 0 rgba(120,84,40,.22), 0 0 0 2px var(--accent-2) }
+body.tf #cmds button.buildbtn b { color: var(--accent) }
+body.tf #cmds button.back { background-color: var(--card-2) }
+body.tf #cmds button.back b { color: var(--accent) }

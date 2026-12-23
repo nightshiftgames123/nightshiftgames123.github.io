@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223c";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223c";
+import { MEDALLIONS } from "./medallions.js?v=20261223d";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223d";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -292,8 +292,85 @@ const cloudTex = (() => {
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
+
+// ------------------------------------------------------------------ fog of war
+// A 1 m grid over the battlefield. What our people see now is clear; ground they have seen before is dim, and
+// enemy soldiers there are hidden; land nobody has scouted is dark. Every lit material reads the grid as a texture.
+const FOW = (() => {
+  const R = MAP, data = new Uint8Array(R * R), vis = new Uint8Array(R * R), seen = new Uint8Array(R * R);
+  const tex = new THREE.DataTexture(data, R, R, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  const on = { value: 0 }, enabled = !/nofog/.test(location.hash);
+  const discs = new Map();
+  const disc = (r) => { r = Math.round(r); if (discs.has(r)) return discs.get(r); const o = []; for (let dz = -r - 2; dz <= r + 2; dz++) for (let dx = -r - 2; dx <= r + 2; dx++) { const d = Math.hypot(dx, dz), v = clamp((r + 1.5 - d) / 3, 0, 1); if (v > 0) o.push(dx, dz, Math.round(v * 255)) } discs.set(r, o); return o };
+  return { R, data, vis, seen, tex, on, enabled, disc, g: null, t: 0 };
+})();
+const fowAt = (x, z) => { const i = clamp(Math.floor(x + HALF), 0, FOW.R - 1), j = clamp(Math.floor(z + HALF), 0, FOW.R - 1); return FOW.vis[j * FOW.R + i] };
+function sightOf(e) {
+  if (e.cat === "building") return e.d.atk ? 28 : e.type === "town_center" ? 24 : e.d.wall ? 6 : 16;
+  return e.d.sight || (e.d.hero ? 20 : e.d.kind === "cav" || e.d.kind === "camel" ? 19 : e.d.ranged ? 17 : e.type === "worker" ? 12 : 14);
+}
+// can the player see this right now (or, for a building, has he ever seen it)?
+function fowSees(e) {
+  if (!FOW.enabled || !G || FOW.g !== G || !e || e.team === "player" || e.cat === "res") return true;
+  if (e.cat === "building") return !!e.fowSeen;
+  return fowAt(e.x, e.z) >= 110;
+}
+function updateFog(dt) {
+  if (!G) return;
+  const { R, vis, seen, data } = FOW;
+  if (FOW.g !== G) { FOW.g = G; seen.fill(0); data.fill(0); FOW.t = 0 }
+  if ((FOW.t -= dt) <= 0) {
+    FOW.t = 0.12; vis.fill(0);
+    for (const e of ents) {
+      if (e.dead || e.team !== "player" || (e.cat === "unit" && e.hp <= 0)) continue;
+      const o = FOW.disc(sightOf(e)), cx = Math.floor(e.x + HALF), cz = Math.floor(e.z + HALF);
+      for (let k = 0; k < o.length; k += 3) { const x = cx + o[k], z = cz + o[k + 1]; if (x < 0 || z < 0 || x >= R || z >= R) continue; const i = z * R + x; if (o[k + 2] > vis[i]) vis[i] = o[k + 2] }
+    }
+    for (let i = 0; i < vis.length; i++) if (vis[i] > 60) seen[i] = 1;
+    // enemy soldiers show only where we see; their buildings once seen stay on the map as we last saw them
+    for (const e of ents) {
+      if (e.team === "player" || e.cat === "res" || !e.mesh) continue;
+      if (e.cat === "building" && !e.fowSeen) { const r = e.r + 1; if (fowAt(e.x, e.z) >= 110 || fowAt(e.x - r, e.z) >= 110 || fowAt(e.x + r, e.z) >= 110 || fowAt(e.x, e.z - r) >= 110 || fowAt(e.x, e.z + r) >= 110) e.fowSeen = true }
+      if (!e.dead) e.mesh.visible = fowSees(e);
+    }
+    if (G.sel.some((e) => !fowSees(e))) setSel(G.sel.filter(fowSees));
+  }
+  // fade the texture toward what is seen, so the fog rolls back rather than blinking
+  const step = Math.max(1, Math.round(dt * 900));
+  let ch = false;
+  for (let i = 0; i < data.length; i++) {
+    const want = Math.max(vis[i], seen[i] ? 128 : 0), have = data[i];
+    if (have !== want) { data[i] = have < want ? Math.min(want, have + step) : Math.max(want, have - Math.round(step * 0.5)); ch = true }
+  }
+  if (ch) FOW.tex.needsUpdate = true;
+}
+function fowPatch(sh) {
+  if (!sh.vertexShader.includes("#include <project_vertex>") || !sh.fragmentShader.includes("#include <dithering_fragment>")) return;
+  sh.uniforms.fowTex = { value: FOW.tex }; sh.uniforms.fowOn = FOW.on;
+  sh.vertexShader = "varying vec2 vFowW;\n" + sh.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+  vec4 fowP = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  fowP = instanceMatrix * fowP;
+  #endif
+  #ifdef USE_BATCHING
+  fowP = batchingMatrix * fowP;
+  #endif
+  vFowW = (modelMatrix * fowP).xz;`);
+  sh.fragmentShader = "varying vec2 vFowW; uniform sampler2D fowTex; uniform float fowOn;\n" + sh.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>
+  {
+    vec2 fu = (vFowW + ${HALF.toFixed(1)}) / ${MAP.toFixed(1)}; const float fo = ${(1.6 / MAP).toFixed(5)};
+    float fw = (texture2D(fowTex, fu).r * 2.0 + texture2D(fowTex, fu + vec2(fo, 0.0)).r + texture2D(fowTex, fu - vec2(fo, 0.0)).r + texture2D(fowTex, fu + vec2(0.0, fo)).r + texture2D(fowTex, fu - vec2(0.0, fo)).r) / 6.0;
+    vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+    vec3 seenC = mix(vec3(l), c, 0.4) * 0.5 + vec3(0.01, 0.012, 0.03);
+    vec3 dark = c * 0.05 + vec3(0.03, 0.028, 0.045);
+    vec3 r = fw < 0.5 ? mix(dark, seenC, fw * 2.0) : mix(seenC, c, fw * 2.0 - 1.0);
+    gl_FragColor.rgb = mix(c, r, fowOn);
+  }`);
+}
+THREE.Material.prototype.onBeforeCompile = function (sh) { fowPatch(sh) };
 function addCloudShadows(mat) {
-  mat.onBeforeCompile = (sh) => {
+  mat.onBeforeCompile = (sh) => { fowPatch(sh);
     sh.uniforms.cloudMap = { value: cloudTex }; sh.uniforms.cloudT = cloudU;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloud;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloud = (modelMatrix * vec4(transformed, 1.0)).xz;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D cloudMap; uniform float cloudT; varying vec2 vCloud;")
@@ -405,7 +482,7 @@ function makePortraits() {
     const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3());
     for (const [l, o] of [[key, [-1.4, 1.2, 1.6]], [fill, [1.6, -0.2, 1.2]], [rim, [1.0, 0.9, -1.6]]]) { l.target.position.copy(c); l.position.set(c.x + o[0], c.y + o[1], c.z + o[2]) }
     pc.position.set(c.x + 0.7, c.y + 0.02, c.z + 1.85); pc.lookAt(c.x + 0.02, c.y - 0.12, c.z);
-    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
+    { const fo = FOW.on.value; FOW.on.value = 0; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); FOW.on.value = fo } renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
     const img = fg.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     fg.clearRect(0, 0, size, size); fg.putImageData(img, 0, 0);
@@ -443,7 +520,7 @@ function makeIcons() {
     const r = Math.max(sz.x, sz.y, sz.z) * 0.62, dist = r / Math.tan(THREE.MathUtils.degToRad(13)) * 1.02;
     const dir = new THREE.Vector3(0.75, 0.6, 1).normalize();
     pc.position.copy(c).addScaledVector(dir, dist); pc.lookAt(c);
-    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
+    { const fo = FOW.on.value; FOW.on.value = 0; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ps, pc); FOW.on.value = fo } renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null);
     const img = g.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     g.clearRect(0, 0, size, size); g.putImageData(img, 0, 0); ICON[type] = cv.toDataURL("image/png");
@@ -1235,7 +1312,7 @@ function pickEnt(px, py) {
   const slack = isTouch ? 16 : 8;
   let best = null, bd = 1e9;
   for (const e of ents) {
-    if (e.dead || !e.mesh) continue;
+    if (e.dead || !e.mesh || !fowSees(e)) continue;
     const y0 = groundH(e.x, e.z);
     if (e.cat === "unit") {
       const h = e.d.kind === "ele" ? 3 : e.d.kind === "cav" ? 2.2 : 1.6;
@@ -1425,7 +1502,7 @@ function panel() {
     if (e.d.hero && PORTRAIT[e.type]) h += `<div class="pframe"><img class="portrait" src="${PORTRAIT[e.type]}" alt=""></div>`;
     else if (ICON[e.type]) h += `<div class="pframe"><i class="portrait icon3d i-${e.type}"></i></div>`;
     h += `<div class="sbody">`;
-    h += `<h3>${name}${e.d.hero ? ` <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span>` : ""}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
+    h += `<h3>${String(name).split(" ").map((w) => `<span class="nw">${w}</span>`).join(" ")}${e.d.hero ? ` <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span>` : ""}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
     else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
     if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
@@ -1514,7 +1591,7 @@ function drawOverlay() {
   const w = overlay.width, h = overlay.height, k = devicePixelRatio; oc.setTransform(k, 0, 0, k, 0, 0); oc.clearRect(0, 0, w, h);
   // health bars for damaged or selected things
   for (const e of ents) {
-    if (e.cat === "res" || !(e.ring.visible || e.hp < e.d.hp)) continue;
+    if (e.cat === "res" || !(e.ring.visible || e.hp < e.d.hp) || !fowSees(e) || (e.cat === "unit" && e.team !== "player" && !e.mesh.visible)) continue;
     const top = e.cat === "unit" ? (e.d.kind === "ele" ? 4.6 : e.d.kind === "cav" ? 3.2 : e.d.hero ? 5.6 : 2.3) : 5.5;
     const [x, y, z] = toScreen(e.x, top, e.z); if (z > 1) continue;
     const bw = e.cat === "building" ? 46 : 22, p = clamp(e.hp / e.d.hp, 0, 1);
@@ -1535,7 +1612,7 @@ function drawOverlay() {
   oc.font = "600 12px Amiri, Georgia, serif"; oc.textAlign = "center";
   // commander name plates: a dark plaque with a gold rule, nudged up so plates never overlap
   const plates = [];
-  for (const e of ents) if (e.d && e.d.hero && e.label && e.hp > 0) { const [x, y, z] = toScreen(e.x, 6.2, e.z); if (z < 1) plates.push({ x, y: y - 10, w: oc.measureText(e.label).width + 14, t: e.label }) }
+  for (const e of ents) if (e.d && e.d.hero && e.label && e.hp > 0 && fowSees(e)) { const [x, y, z] = toScreen(e.x, 6.2, e.z); if (z < 1) plates.push({ x, y: y - 10, w: oc.measureText(e.label).width + 14, t: e.label }) }
   plates.sort((a, b) => b.y - a.y);
   for (let i = 0; i < plates.length; i++) for (let j = 0; j < i; j++) { const a = plates[i], b = plates[j]; if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < 19) a.y = b.y - 19 }
   for (const p of plates) {
@@ -1564,11 +1641,18 @@ function ping(x, z, color = "#ff5040") { if (G) G.pings.push({ x, z, color, t: 0
 function drawMinimap() {
   const s = mini.width / MAP; mc.imageSmoothingEnabled = true; mc.drawImage(miniBase, 0, 0, mini.width, mini.height);
   for (const e of ents) {
+    if (!fowSees(e)) continue;
     const x = (e.x + HALF) * s, y = (e.z + HALF) * s;
     if (e.cat === "res") { mc.fillStyle = e.d.res === "g" ? "#f0c040" : e.d.res === "f" ? "#4f8a3c" : "#36652a"; mc.fillRect(x - 1, y - 1, 2, 2); continue }
     mc.fillStyle = e.team === "player" ? "#2e8b4a" : TEAMS[e.team].css;
     if (e.d.wall) mc.fillStyle = e.d.gate ? "#3a2410" : "#6a5a48";
     const z = e.cat === "building" ? e.d.size * s : e.d.hero ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
+  }
+  if (FOW.enabled && FOW.g === G) {
+    const R = FOW.R, fc = drawMinimap.fc || (drawMinimap.fc = document.createElement("canvas")); fc.width = fc.height = R;
+    const fx = fc.getContext("2d"), img = fx.createImageData(R, R), d = img.data;
+    for (let i = 0; i < R * R; i++) { const v = FOW.data[i]; d[i * 4] = 14; d[i * 4 + 1] = 12; d[i * 4 + 2] = 22; d[i * 4 + 3] = v >= 128 ? Math.round((255 - v) * 0.6) : Math.round(255 - v * 0.6) }
+    fx.putImageData(img, 0, 0); mc.drawImage(fc, 0, 0, mini.width, mini.height);
   }
   // alerts: rings that widen and fade
   for (const p of G.pings) { const k = (G.time - (p.t0 ?? (p.t0 = G.time))) / 4; if (k > 1) continue; const x = (p.x + HALF) * s, y = (p.z + HALF) * s;
@@ -1660,6 +1744,7 @@ function frame(now) {
     if (mouse.in && !isTouch && !drag) { const r = canvas.getBoundingClientRect(); if (mouse.x < r.left + 8) mx -= 1; if (mouse.x > r.right - 8) mx += 1; if (mouse.y < r.top + 8) mz -= 1; if (mouse.y > r.bottom - 8) mz += 1 }
     cam.x += (mx * c + mz * s) * sp; cam.z += (-mx * s + mz * c) * sp; clampCam();
     simulate(dt);
+    updateFog(dt);
     for (let i = dying.length - 1; i >= 0; i--) if (dying[i](dt)) dying.splice(i, 1);
     for (let i = markers.length - 1; i >= 0; i--) { const m = markers[i]; m.t += dt; m.m.scale.setScalar(0.4 + m.t * 2); m.m.material.opacity = 1 - m.t / 0.6; if (m.t > 0.6) { scene.remove(m.m); markers.splice(i, 1) } }
     if (ghost) { const g = groundAt(mouse.x, mouse.y); if (g) { const x = Math.round(g.x / CELL) * CELL, z = Math.round(g.z / CELL) * CELL; ghost.position.set(x, 0, z); const ok = placeOK(G.place, x, z); ghost.traverse((c) => { if (c.isMesh) c.material.color.set(ok ? "#9cf0a8" : "#ff7070") }) } }
@@ -1669,6 +1754,7 @@ function frame(now) {
   if (cam.yawTo !== undefined) { const d = cam.yawTo - cam.yaw; cam.yaw += d * Math.min(1, dt * 7); if (Math.abs(d) < 0.002) { cam.yaw = cam.yawTo; cam.yawTo = undefined } }
   if (!G || !G.paused) updatePuffs(dt);
   placeCamera();
+  FOW.on.value = FOW.enabled && G && FOW.g === G ? 1 : 0;
   renderer.render(scene, camera);
   drawOverlay();
   if ((G.miniT = (G.miniT || 0) - dt) <= 0) { G.miniT = 0.2; drawMinimap() }
@@ -1829,5 +1915,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
+  if (location.hash === "#debug") window.__rts = { FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223d";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223d";
+import { MEDALLIONS } from "./medallions.js?v=20261223e";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223e";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -636,7 +636,7 @@ const projectiles = [];
 // ------------------------------------------------------------------ the campaign: veterans, spoils and the war council carry from battle to battle
 const CAMP_KEY = "rashidun3d.campaign";
 // difficulty: how fast the enemy grows and how hard its waves hit
-const DIFF = { easy: { name: "Easy", income: 0.7, grow: 0.6, first: 60, every: 25, start: 1.3 }, normal: { name: "Normal", income: 1, grow: 1, first: 0, every: 0, start: 1 }, hard: { name: "Hard", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1 } };
+const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its own men see.", income: 0.7, grow: 0.6, first: 60, every: 25, start: 1.3 }, normal: { name: "Normal", tip: "The enemy sees only what its own men see, and sends riders to scout.", income: 1, grow: 1, first: 0, every: 0, start: 1 }, hard: { name: "Hard", allSeeing: true, tip: "A faster, stronger enemy that sees the whole field.", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1 } };
 const diff = () => DIFF[store.get("rashidun3d.difficulty")] || DIFF.normal;
 const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
 const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
@@ -676,7 +676,7 @@ function newGameState(mission) {
     events: (mission.events || []).map((e) => ({ ...e, sent: 0, next: e.at })) };
 }
 
-function addEnt(e) { e.id = nextId++; ents.push(e); byId.set(e.id, e); scene.add(e.mesh); return e }
+function addEnt(e) { e.id = nextId++; e.born = G ? G.time : 0; ents.push(e); byId.set(e.id, e); scene.add(e.mesh); return e }
 function spawnUnit(type, team, x, z) {
   const u = spawnUnit0(type, team, x, z); if (G) applyBoonsToUnit(u); return u;
 }
@@ -1151,6 +1151,7 @@ function updateEvents() {
 }
 function updateAI(dt) {
   const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
+  updateAIVision(dt); updateAIScouts(dt, hq);
   ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900));
   const pick = cfg.units[Math.floor(Math.random() * cfg.units.length)];
   const enemyPop = popUsed(G.m.enemy);
@@ -1158,9 +1159,9 @@ function updateAI(dt) {
   // waves
   if (G.time >= ai.nextWave) {
     ai.wave++; ai.nextWave = G.time + cfg.every + G.D.every;
-    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && (!u.order || u.order.auto));
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && u.scoutT == null && (!u.order || u.order.auto));
     const size = Math.min(home.length, Math.round(3 + ai.wave * cfg.grow * G.D.grow));
-    const goal = nearestPlayerTarget(hq);
+    const goal = knownPlayerTarget(hq) || nearestPlayerTarget(hq);
     if (goal && size > 0) {
       home.sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
       orderMove(home.slice(0, size), goal.x, goal.z, true);
@@ -1169,6 +1170,59 @@ function updateAI(dt) {
   }
   // the garrison answers attacks on its buildings
   for (const b of own(G.m.enemy)) if (b.cat === "building" && b.hitT > 0) for (const u of own(G.m.enemy)) if (u.cat === "unit" && !u.order && Math.hypot(u.x - b.x, u.z - b.z) < 35) { const e = nearestEnemy(b, 25); if (e) u.order = { type: "attack", target: e.id, auto: true } }
+}
+// What the enemy knows. On Easy and Normal it knows our camp as it stood at the start (its spies saw it pitched), learns
+// of a new building a minute after it goes up, and sees our soldiers only when its own men are near enough to see them.
+// On Hard it sees everything.
+function updateAIVision(dt) {
+  const ai = G.ai; if ((ai.visT = (ai.visT || 0) - dt) > 0) return; ai.visT = 0.5;
+  const seen = ai.seen || (ai.seen = new Map()), all = !!G.D.allSeeing;
+  const eyes = all ? [] : ents.filter((e) => e.team === G.m.enemy && !e.dead && e.cat !== "res").map((e) => [e.x, e.z, sightOf(e) ** 2]);
+  for (const p of ents) {
+    if (p.team !== "player" || p.dead) continue;
+    let vis = all || (p.cat === "building" && (p.born === 0 || G.time - p.born > 60));
+    if (!vis) for (const [x, z, r2] of eyes) if ((x - p.x) ** 2 + (z - p.z) ** 2 < r2) { vis = true; break }
+    if (vis) seen.set(p.id, { x: p.x, z: p.z, t: G.time, cat: p.cat });
+  }
+  for (const id of seen.keys()) { const p = byId.get(id); if (!p || p.dead) seen.delete(id) }
+}
+// the target a wave marches on: the nearest thing the enemy knows of, buildings first, fresh sightings before old ones
+function knownPlayerTarget(from) {
+  let best = null, bd = 1e9;
+  for (const s of (G.ai.seen || new Map()).values()) {
+    const age = G.time - s.t; if (s.cat !== "building" && age > 45) continue;
+    const d = Math.hypot(s.x - from.x, s.z - from.z) + (s.cat === "building" ? -20 : 0) + age * 0.5;
+    if (d < bd) { bd = d; best = s }
+  }
+  return best;
+}
+// riders sent out to look for us, and a call to arms when they see us near their camp
+function updateAIScouts(dt, hq) {
+  const ai = G.ai;
+  for (const u of own(G.m.enemy)) if (u.scoutT != null && !u.dead) { u.scoutT -= dt; if (!u.order || u.scoutT <= 0) { u.scoutT = null; orderMove([u], hq.x + rand(-8, 8), hq.z + rand(-8, 8)) } }
+  if (G.D.allSeeing) return;
+  if (ai.nextScout == null) ai.nextScout = 30;
+  if (G.time >= ai.nextScout) {
+    ai.nextScout = G.time + rand(40, 60);
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.d.atk > 0);
+    const fast = home.filter((u) => u.d.kind === "cav" || u.d.kind === "camel").sort((a, b) => b.d.speed - a.d.speed);
+    const u = fast[0] || home.sort((a, b) => b.d.speed - a.d.speed)[0];
+    if (u) {
+      // look where we were last seen, else somewhere between their camp and ours, else anywhere on the field
+      const t = knownPlayerTarget(hq), a = rand(0, 6.28), r = rand(15, 40);
+      const x = t ? t.x + Math.cos(a) * r : rand(-HALF + 15, HALF - 15), z = t ? t.z + Math.sin(a) * r : rand(-HALF + 15, HALF - 15);
+      u.scoutT = 50; orderMove([u], clamp(x, -HALF + 6, HALF - 6), clamp(z, -HALF + 6, HALF - 6));
+    }
+  }
+  // our men seen near their camp: the idle garrison turns out against them
+  if ((ai.alarmT = (ai.alarmT || 0) - dt) <= 0) {
+    for (const s of (ai.seen || new Map()).values()) {
+      if (s.cat !== "unit" || G.time - s.t > 1.5 || Math.hypot(s.x - hq.x, s.z - hq.z) > 45) continue;
+      const g = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.d.atk > 0 && Math.hypot(u.x - hq.x, u.z - hq.z) < 50).slice(0, 10);
+      if (g.length) { orderMove(g, s.x, s.z, true); ai.alarmT = 12 }
+      break;
+    }
+  }
 }
 function nearestPlayerTarget(from) {
   let best = null, bd = 1e9;
@@ -1769,7 +1823,7 @@ function mainMenu() {
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
-    <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}">${d.name}</button>`).join("")}<span class="sp"></span><button id="newcamp" class="small">Start the campaign anew</button></div>
+    <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>

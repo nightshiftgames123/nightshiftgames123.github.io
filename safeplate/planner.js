@@ -18,7 +18,7 @@ var PLAN_STR = {
   planKeep: { en: 'Empty meals are filled; meals you set stay.', ar: 'تُملأ الوجبات الفارغة فقط، وتبقى الوجبات التي اخترتها.' },
   toList: { en: '🛒 Shopping list', ar: '🛒 قائمة التسوق' },
   clearWeek: { en: 'Clear week', ar: 'مسح الأسبوع' },
-  confirmClear: { en: 'Clear every meal this week?', ar: 'مسح كل وجبات هذا الأسبوع؟' },
+  confirmClear: { en: 'Tap again to clear the week', ar: 'اضغط مرة أخرى لمسح الأسبوع' },
   optQuick: { en: 'Quick meals on school days (breakfast 30 min, dinner 45 min or less)', ar: 'وجبات سريعة أيام الدراسة (فطور 30 دقيقة، عشاء 45 دقيقة أو أقل)' },
   optBox: { en: 'Lunchbox on school days', ar: 'لانش بوكس أيام الدراسة' },
   slot_b: { en: 'Breakfast', ar: 'الفطور' },
@@ -253,8 +253,13 @@ function renderPlan() {
   var nw = document.getElementById('pl-new');
   if (nw) nw.addEventListener('click', function () { plan = { start: thisWeek, meals: {}, quick: p.quick, box: p.box }; savePlan(); clearTicks(); renderPlan(); });
   var cl = document.getElementById('pl-clear');
+  // Two taps, so a stray tap can't wipe the week (and no browser dialog, which app frames can block).
   if (cl) cl.addEventListener('click', function () {
-    if (!window.confirm(pt('confirmClear'))) return;
+    if (!cl.classList.contains('arm')) {
+      cl.classList.add('arm'); cl.textContent = pt('confirmClear');
+      setTimeout(function () { if (document.body.contains(cl)) { cl.classList.remove('arm'); cl.textContent = pt('clearWeek'); } }, 4000);
+      return;
+    }
     getPlan().meals = {}; savePlan(); clearTicks(); renderPlan();
   });
   view.querySelectorAll('[data-fill],[data-swap]').forEach(function (b) {

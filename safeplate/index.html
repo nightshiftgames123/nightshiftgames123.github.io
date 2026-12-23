@@ -511,6 +511,8 @@
 
     /* Weekly planner and shopping list */
     nav.tabs a .ts { display: none; }
+    nav.tabs { justify-content: space-evenly; }
+    nav.tabs a:not(.fab) { flex: 1 1 0; max-width: 96px; }
     @media (max-width: 430px) {
       nav.tabs a { font-size: 10px; letter-spacing: -.01em; }
       nav.tabs a .tl { display: none; } nav.tabs a .ts { display: inline; }
@@ -2082,14 +2084,13 @@
     document.getElementById('tabs').innerHTML =
       [['recipes', 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2V5zM4 20a2 2 0 0 0 2 1h13v-3', 'tabRecipes'],
        ['plan', 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13h3M8 17h3M14 13h2', 'tabPlan'],
-       ['swaps', 'M7 7h12l-3-3M17 17H5l3 3', 'tabSwaps'],
        ['check', 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10', 'tabCheck'],
        ['card', 'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM9 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M14.5 10h4M14.5 13.5h3', 'tabCard'],
        ['ai', 'M11 3l1.8 4.7 4.7 1.8-4.7 1.8L11 16l-1.8-4.7L4.5 9.5l4.7-1.8zM18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z', 'tabAi']].map(function (x) {
         var svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[1] + '"/></svg>';
         if (x[0] === 'check') return '<a class="fab" href="#check" data-tab="check"><span class="ico">' + svg + '</span><span class="vh">' + t(x[2]) + '</span></a>';
         if (x[0] === 'plan') return '<a href="#plan" data-tab="plan">' + svg + pt('tabPlan') + '</a>';
-        // The allergy card's long name has a short form for narrow phones, now that there are six tabs.
+        // The allergy card's long name has a short form for narrow phones.
         if (x[0] === 'card') return '<a href="#card" data-tab="card">' + svg + '<span class="tl">' + t(x[2]) + '</span><span class="ts">' + pt('tabCardShort') + '</span></a>';
         return '<a href="#' + x[0] + '" data-tab="' + x[0] + '">' + svg + t(x[2]) + '</a>';
       }).join('');

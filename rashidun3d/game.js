@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223g";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261223g";
+import { MEDALLIONS } from "./medallions.js?v=20261224a";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224a";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -808,6 +808,7 @@ function damage(att, tgt, amount) {
   let mult = 1; const b = att.d.bonus || {};
   if (tgt.cat === "unit") { if (b[tgt.d.kind]) mult *= b[tgt.d.kind]; if (b.ranged && tgt.d.ranged) mult *= b.ranged }
   if (att.team === "player" && att.cat === "unit" && landGives(att.x, att.z, "high")) mult *= 1.15;
+  if (tired(att)) mult *= 0.8;
   if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
   const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
   tgt.hp -= dmg; tgt.hitT = 0.25;
@@ -901,7 +902,7 @@ function advanceFormation(fm, dt) {
   // let the slowest stragglers catch up: the body slows if its members fall behind
   const lags = alive.map((u) => { const [sx, sz] = slotPos(fm, u.order.slot); return Math.hypot(sx - u.x, sz - u.z) }).sort((a, b) => a - b);
   const lag = lags[Math.floor(lags.length * 0.8)] || 0;   // a few stragglers going round an obstacle don't hold the whole body
-  const sp = fm.speed * (lag > 5 ? 0.45 : lag > 3 ? 0.75 : 1);
+  const sp = fm.speed * (alive[0] && tired(alive[0]) ? 0.8 : 1) * (lag > 5 ? 0.45 : lag > 3 ? 0.75 : 1);
   let wp = fm.path[0]; while (wp && fm.path.length > 1 && Math.hypot(wp[0] - fm.x, wp[1] - fm.z) < 1.2) { fm.path.shift(); wp = fm.path[0] }
   if (!wp) wp = [fm.tx, fm.tz];
   const dx = wp[0] - fm.x, dz = wp[1] - fm.z, d = Math.hypot(dx, dz);
@@ -926,7 +927,7 @@ function keepFormation(u, o, dt) {
   }
   if (d < 0.08) { if (fm.state !== "march") face(); return false }
   // march speed plus a correction toward the slot, never faster than the unit can run
-  const base = fm.state === "march" ? fm.speed : 0, max = u.d.speed * (u.slow || 1) * 1.25;
+  const base = fm.state === "march" ? fm.speed * (tired(u) ? 0.8 : 1) : 0, max = u.d.speed * (u.slow || 1) * 1.25;
   let vx = fm.fx * base + dx * 2.2, vz = fm.fz * base + dz * 2.2; const v = Math.hypot(vx, vz);
   if (v > max) { vx *= max / v; vz *= max / v }
   if (v < 0.25 && fm.state !== "march") { face(); return false }
@@ -965,7 +966,7 @@ function steer(u, tx, tz, dt, stop) {
 function updateUnit(u, dt) {
   u.moving = false; u.cool -= dt; if (u.hitT) u.hitT -= dt;
   // fords slow the march; caltrops slow it more and wound feet and hooves
-  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1;
+  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = (fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1) * (tired(u) ? 0.8 : 1);
   if (fx === 2 && u.wasMoving) { u.hp -= dt * (u.d.kind === "cav" ? 3 : 2); u.hitT = 0.1; if (u.hp <= 0) { kill(u, null); return } }
   const o = u.order;
   // healing near a mosque or a banner
@@ -1352,11 +1353,11 @@ function layOut(mission) {
 // ------------------------------------------------------------------ the lands of the field
 // A map may be divided into lands. You build only on land you hold, each has room for a few buildings, and each gives
 // something. A land is taken by standing in it with no enemy left there and paying food; every claim costs more.
-const landAt = (x, z) => { let b = null, bd = 1e9; for (const d of G.lands) { const q = (d.at[0] - x) ** 2 + (d.at[1] - z) ** 2; if (q < bd) { bd = q; b = d } } return b };
+const landAt = (x, z) => { for (const d of G.lands) if (d.rect && x > d.rect[0] && x < d.rect[2] && z > d.rect[1] && z < d.rect[3]) return d; let b = null, bd = 1e9; for (const d of G.lands) { const q = (d.at[0] - x) ** 2 + (d.at[1] - z) ** 2; if (q < bd) { bd = q; b = d } } return b };
 const landGives = (x, z, t) => { if (!G.lands.length) return false; const d = landAt(x, z); return d.held && !!d.gives && d.gives.includes(t) };
 const landsWith = (t) => G.lands.reduce((n, d) => n + (d.held && d.gives && d.gives.includes(t) ? 1 : 0), 0);
 const landUsed = (d) => ents.reduce((n, e) => n + (e.cat === "building" && e.team === "player" && e.si == null && !e.d.food && landAt(e.x, e.z) === d ? 1 : 0), 0);
-const claimCost = () => ({ f: 60 + 40 * G.lands.filter((d) => d.held && !d.home).length });
+const claimCost = () => ({ f: 60 + 30 * G.lands.filter((d) => d.held && !d.home && !d.start).length });
 const landScouted = (d) => !FOW.enabled || !!FOW.seen[clamp(Math.floor(d.at[1] + HALF), 0, FOW.R - 1) * FOW.R + clamp(Math.floor(d.at[0] + HALF), 0, FOW.R - 1)];
 const landNear = (d) => d.next.some((i) => G.lands[i].held);
 // why a building may not stand here, or null
@@ -1388,7 +1389,7 @@ function claimLand(d) {
 }
 function setupDistricts() {
   const L = (G.m.map && G.m.map.districts) || [];
-  G.lands = L.map((d, i) => ({ ...d, i, held: !!d.home, loseT: 0, next: [] })); G.dsel = null; G.borders = [];
+  G.lands = L.map((d, i) => ({ ...d, i, held: !!d.home || !!d.start, loseT: 0, next: [] })); G.dsel = null; G.borders = [];
   // the border between two lands is the part of their middle line that is nearer to both than to any third
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
     const [ax, az] = L[i].at, [bx, bz] = L[j].at, mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az), tx = -(bz - az) / len, tz = (bx - ax) / len;
@@ -1419,7 +1420,7 @@ function drawLands() {
       for (let k = 0; k <= n; k++) {
         const x = a[0] + ux * len * k / n, z = a[1] + uz * len * k / n, v = pos.length / 3;
         for (const q of [-w, w]) { const px = x - uz * q, pz = z + ux * q; pos.push(px, groundH(px, pz) + 0.14, pz) }
-        if (k < n && (held || k % 3 < 2)) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+        if (k < n && (held || k % 3 < 2) && !G.lands.some((d) => d.rect && x > d.rect[0] && x < d.rect[2] && z > d.rect[1] && z < d.rect[3])) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
       }
     }
     if (!idx.length) continue;
@@ -1434,7 +1435,7 @@ function drawLands() {
 // the names on the field: a land we hold or could claim next is a button, the others are plain lettering
 function refreshLands() {
   if (!G.lands.length) return;
-  G.labels = [];
+  G.labels = [...(G.m.map.labels || [])];
   for (const d of G.lands) {
     const b = $("#lands").children[d.i], [mx, mz] = d.mark || d.at;
     d.chip = d.held || !!d.closed || landNear(d);
@@ -1471,9 +1472,37 @@ function updateLands(dt) {
 function landPanel(d) {
   const gives = (d.gives || []).map((t) => `<div><b class="tr">${TRAITS[t].name}</b> ${TRAITS[t].tip}</div>`).join("");
   const why = d.held || d.closed ? "" : claimRefuses(d), c = claimCost();
-  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people.`}</div>${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
+  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people, and it sends 12 food a minute.`}</div>${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
   const ch = d.held || d.closed ? "" : `<button data-act="claim" data-arg="${d.i}" class="claim ${why || !canPay(c) ? "poor" : ""}"><b>Claim</b><small>${costIcons(c)}</small></button>`;
   return [h, ch];
+}
+
+// ------------------------------------------------------------------ the heat of the day
+// Every five minutes the sun stands high for a minute. Anyone marching or fighting on land that isn't theirs tires, on both
+// sides, and everybody drinks and eats more. Everything follows from the clock, so a saved battle needs nothing extra.
+const HEAT = { every: 300, from: 215, len: 60, warn: 30 };
+const heatT = () => G.time % HEAT.every - HEAT.from;   // below 0: seconds until it comes; 0 to len: it is here
+const isHot = () => { const t = heatT(); return t >= 0 && t < HEAT.len };
+const tired = (u) => u.cat === "unit" && G.hot && G.lands.length > 0 && landAt(u.x, u.z).held !== (u.team === "player");
+function updateHeat(dt) {
+  if (!G.lands.length) return;
+  const t = heatT(), hot = isHot();
+  if (t < 0 && t >= -HEAT.warn) { if (!G.heatWarned) { G.heatWarned = true; msg("The heat of the day is coming. Bring your people back to land you hold.", "") } } else if (!hot) G.heatWarned = false;
+  if (hot !== !!G.hot) {
+    if (hot) { msg("The heat is here: away from their own land, both armies are slower and weaker.", "bad"); sfx("horn") }
+    else if (G.hot !== undefined) msg("The sun declines and the winds blow. The heat is over.", "good");
+    G.hot = hot;
+  }
+  // the people of each claimed land send in a little food
+  G.res.f += G.lands.reduce((n, d) => n + (d.held && !d.home ? 1 : 0), 0) * 0.2 * dt;
+  if (hot) G.res.f = Math.max(0, G.res.f - popUsed("player") * 0.03 * dt);
+}
+// the light turns white and hard as the heat comes on, and softens after it
+const SUN0 = sun.color.clone(), SUNH = new THREE.Color("#fff6dc"), HEMI0 = hemi.color.clone(), HEMIH = new THREE.Color("#ffd9a0");
+let heatK = 0;
+function heatLight(dt) {
+  heatK += ((G && G.hot ? 1 : 0) - heatK) * Math.min(1, dt * 0.7);
+  sun.intensity = 2.7 + 0.9 * heatK; sun.color.copy(SUN0).lerp(SUNH, heatK); hemi.color.copy(HEMI0).lerp(HEMIH, heatK);
 }
 
 // ------------------------------------------------------------------ the saved battle
@@ -1927,11 +1956,15 @@ mini.addEventListener("pointerdown", (e) => {
 });
 mini.addEventListener("contextmenu", (e) => e.preventDefault());
 
+function heatChip() {
+  if (!G.lands.length) return ""; const t = heatT(); if (t < -HEAT.warn || t >= HEAT.len) return "";
+  const n = Math.ceil(t < 0 ? -t : HEAT.len - t); return `<span class="heat ${t < 0 ? "" : "on"}">☀ ${t < 0 ? "in " : ""}0:${String(Math.min(59, n)).padStart(2, "0")}</span>`;
+}
 function updateTopBar() {
   $("#food").textContent = Math.floor(G.res.f); $("#wood").textContent = Math.floor(G.res.w); $("#gold").textContent = Math.floor(G.res.g);
   $("#pop").textContent = `${popUsed("player")} / ${popCap("player")}`;
   const t = Math.floor(G.time); $("#clock b").textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-  const nw = Math.max(0, Math.ceil(G.ai.nextWave - G.time)); const wv = $("#wave"), ws = enemyHQ() ? `<em>Next attack</em><b>⚔ ${Math.floor(nw / 60)}:${String(nw % 60).padStart(2, "0")}</b>` : ""; if (wv.innerHTML !== ws) wv.innerHTML = ws; wv.classList.toggle("soon", nw <= 20);
+  const nw = Math.max(0, Math.ceil(G.ai.nextWave - G.time)); const wv = $("#wave"), ws = enemyHQ() ? `<em>Next attack</em><b>⚔ ${Math.floor(nw / 60)}:${String(nw % 60).padStart(2, "0")}</b>` + heatChip() : ""; if (wv.innerHTML !== ws) wv.innerHTML = ws; wv.classList.toggle("soon", nw <= 20);
 }
 
 // ------------------------------------------------------------------ sound and music
@@ -1983,13 +2016,14 @@ function sfxThrottled(n, e, gap, vol) { const t = performance.now(); if (t - (la
 // ------------------------------------------------------------------ loop
 function simulate(dt) {
   for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") { updateUnit(e, dt); e.wasMoving = e.moving } else if (e.cat === "building") updateBuilding(e, dt) }
-  separate(); updateProjectiles(dt); updateAI(dt); updateEvents(); updateLands(dt);
+  separate(); updateProjectiles(dt); updateAI(dt); updateEvents(); updateLands(dt); updateHeat(dt);
   for (const e of ents) animate(e, dt);
 }
 let last = performance.now(), riverT = 0, speed = store.get("rashidun3d.speed") === "2" ? 2 : 1;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
+  heatLight(dt);
   for (const m of waterMats) if (m.normalMap) m.normalMap.offset.y -= dt * 0.012;
   cloudU.value += dt;
   if (G && MAPD && (riverT -= dt) <= 0) { riverT = 0.3; let d = 1e9; for (const c of MAPD.cuts) if (c.kind === "river" || c.kind === "gorge") d = Math.min(d, nearLine(c.L, cam.x, cam.z).d - c.w / 2); Sound.water(d < 60 ? 0.55 * (1 - Math.max(0, d) / 60) * (1 - clamp((cam.dist - 40) / 120, 0, 0.7)) : 0) }
@@ -2097,7 +2131,8 @@ function briefing(m) {
   const camp = loadCamp(), vn = camp.veterans.length, sp = costStr(camp.spoils);
   const bring = vn || sp || camp.boons.length ? `<div class="carry"><b>From earlier battles</b>${vn ? `<span>★ ${vn} veteran${vn > 1 ? "s" : ""} march with you</span>` : ""}${sp ? `<span>Spoils: ${sp}</span>` : ""}
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
-  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${bring}
+  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings.</p>
+    <p><b>The heat:</b> every few minutes the sun stands high for a minute. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     ${readSave() ? `<p class="dim">Beginning a new battle replaces your saved one (${savedAs(readSave())}).</p>` : ""}
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
@@ -2200,5 +2235,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
+  if (location.hash === "#debug") window.__rts = { HEAT, tired, reachable, saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

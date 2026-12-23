@@ -228,3 +228,4 @@ body.dk #top #speedbtn { font: 700 14px Inter, sans-serif } body.dk #top #speedb
   body.dk #lands button { font-size: 11px; padding: 3px 8px }
   body.dk #selinfo:has(.land) { flex-basis: 300px } body.dk #cmds button.claim { --tw: 76px }
 }
+body.dk #wave .heat { color: #ffd98a; border-left: 1px solid var(--gilt-lo); padding-left: 8px } body.dk #wave .heat.on { color: #ffb03a }

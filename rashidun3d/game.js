@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223e";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223e";
+import { MEDALLIONS } from "./medallions.js?v=20261223f";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223f";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1823,7 +1823,7 @@ function mainMenu() {
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
-    <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="newcamp" class="small">Start the campaign anew</button></div>
+    <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="fsmenu" class="small" title="Full screen">⛶ Full screen</button><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
@@ -1832,6 +1832,7 @@ function mainMenu() {
       <li>Walled towns and gardens: soldiers ordered at something behind a wall go for the nearest gate. Arrows do little to walls; towers shoot back. Fords and caltrops slow an army; caltrops also wound.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
+  const fm = $("#fsmenu"); if (fm) { fm.onclick = () => toggleFullscreen(() => { fm.textContent = "Not allowed here: open in Chrome"; fm.disabled = true }); fsRefresh() }
   $("#menu-body").querySelectorAll("button[data-diff]").forEach((b) => b.onclick = () => { store.set("rashidun3d.difficulty", b.dataset.diff); sfx("select"); mainMenu() });
   $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); mainMenu() };
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
@@ -1933,6 +1934,22 @@ function togglePause() {
   else hideMenu();
 }
 $("#pausebtn").onclick = togglePause;
+// full screen: the browser's bars hidden and, on a phone, the screen held sideways
+const fsEl = document.documentElement, canFS = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+const inFS = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const standalone = matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
+function toggleFullscreen(onFail) {
+  if (inFS()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return }
+  const fs = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+  let p; try { p = fs.call(fsEl, { navigationUI: "hide" }) } catch (e) { p = Promise.reject(e) }
+  Promise.resolve(p).then(() => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape"); if (l && l.catch) l.catch(() => {}) } catch (e) {} })
+    .catch(() => onFail && onFail());
+}
+function fsRefresh() { for (const b of document.querySelectorAll("#fsbtn, #fsmenu")) { b.hidden = !canFS || standalone; b.classList.toggle("on", inFS()); b.title = inFS() ? "Leave full screen" : "Full screen" } }
+document.addEventListener("fullscreenchange", fsRefresh); document.addEventListener("webkitfullscreenchange", fsRefresh);
+$("#fsbtn").onclick = () => toggleFullscreen(() => msg("Full screen isn't allowed inside this page. Open the game in Chrome, or add it to your home screen.", "bad"));
+fsRefresh();
+if ("serviceWorker" in navigator && window.top === window && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 $("#rotL").onclick = () => { cam.yawTo = (cam.yawTo ?? cam.yaw) + Math.PI / 4 };
 $("#rotR").onclick = () => { cam.yawTo = (cam.yawTo ?? cam.yaw) - Math.PI / 4 };
 $("#zoomIn").onclick = () => { cam.dist = clamp(cam.dist * 0.75, MIN_DIST, MAX_DIST) };

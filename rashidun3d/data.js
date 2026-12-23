@@ -186,10 +186,16 @@ export const MISSIONS = [
   },
   {
     id: "qadisiyya", title: "al-Qādisiyya", year: "15 AH · 636 CE", enemy: "persia", hq: "persian_palace",
-    banners: [["Saʿd ibn Abī Waqqāṣ", "commander in Iraq", "sad", { at: [-54, -22] }], ["al-Qaʿqāʿ ibn ʿAmr", "reinforcements from Syria", "qaqa"]],
+    banners: [["Saʿd ibn Abī Waqqāṣ", "commander in Iraq", "sad", { at: [-54, -22] }]],
+    // al-Ṭabarī: on the second day al-Qaʿqāʿ came from Syria ahead of his men and sent them on in groups of ten,
+    // one group after another, so that the Persians thought the reinforcements had no end
+    events: [{ kind: "reinforce", at: 170, warn: 40, warnMsg: "Riders from al-Shām are on the road: al-Qaʿqāʿ ibn ʿAmr is coming with the army of Syria.",
+      msg: "The Day of Aghwāth: al-Qaʿqāʿ ibn ʿAmr arrives from al-Shām, sending his men in group after group.",
+      banner: ["al-Qaʿqāʿ ibn ʿAmr", "reinforcements from Syria", "qaqa"], from: [-104, -40], to: [-48, -8],
+      army: { cavalry: 6, camel_rider: 4, spearman: 4 }, groups: 5, every: 9 }],
     brief: `<p>Yazdagird III sends <b>Rustam</b> with the imperial army and its war elephants. The Muslims camp at al-Qādisiyya, between the desert trench of Sābūr and the river <b>al-ʿAtīq</b>. Saʿd ibn Abī Waqqāṣ, ill and unable to ride, directs the battle from the roof of <b>Qaṣr Qudays</b>.</p>
       <p>Rustam asks whether the Muslims will cross to him. Saʿd tells him to cross, and in one night the Persians dam the ʿAtīq with earth and reeds and come over. Saʿd's envoy Ribʿī ibn ʿĀmir had told Rustam: <i>“Allah has sent us to bring whoever He wills from the worship of servants to the worship of Allah.”</i></p>
-      <p><b>Goal:</b> destroy Rustam's camp across the river. The elephants panic the horses: fight them with spears, and with camel riders, as al-Qaʿqāʿ did.</p>`,
+      <p><b>Goal:</b> destroy Rustam's camp across the river. The elephants panic the horses: fight them with spears, and with camel riders. Hold until the second day, when al-Qaʿqāʿ ibn ʿAmr comes from al-Shām with the army of Syria, his men arriving group after group.</p>`,
     win: `<p>The battle lasted days, through the 'Day of Armāth', the 'Day of Aghwāth' and the 'Night of Clamour'. Then Rustam was killed by the ʿAtīq and the great Persian banner, the Derafsh Kāviyān, was taken. The road to al-Madāʾin lay open.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, archer: 5, cavalry: 3, camel_rider: 3 }, workers: 6,

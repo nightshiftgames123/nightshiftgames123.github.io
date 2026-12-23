@@ -558,6 +558,9 @@ const projectiles = [];
 
 // ------------------------------------------------------------------ the campaign: veterans, spoils and the war council carry from battle to battle
 const CAMP_KEY = "rashidun3d.campaign";
+// difficulty: how fast the enemy grows and how hard its waves hit
+const DIFF = { easy: { name: "Easy", income: 0.7, grow: 0.6, first: 60, every: 25, start: 1.3 }, normal: { name: "Normal", income: 1, grow: 1, first: 0, every: 0, start: 1 }, hard: { name: "Hard", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1 } };
+const diff = () => DIFF[store.get("rashidun3d.difficulty")] || DIFF.normal;
 const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
 const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
 const BOONS = {
@@ -590,8 +593,10 @@ function newGameState(mission) {
   for (const e of ents) scene.remove(e.mesh);
   ents.length = 0; byId.clear(); projectiles.length = 0; blocked = new Uint8Array(N * N);
   for (const o of [...scene.children]) if (o.userData.decor) scene.remove(o);
-  G = { m: mission, res: { ...mission.start }, time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave, wave: 0 }, research: {}, researching: null,
-    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: loadCamp().boons };
+  const D = diff();
+  G = { m: mission, res: Object.fromEntries(Object.entries(mission.start).map(([k, v]) => [k, Math.round(v * D.start)])), time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave + D.first, wave: 0 }, D, pings: [], research: {}, researching: null,
+    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: loadCamp().boons,
+    events: (mission.events || []).map((e) => ({ ...e, sent: 0, next: e.at })) };
 }
 
 function addEnt(e) { e.id = nextId++; ents.push(e); byId.set(e.id, e); scene.add(e.mesh); return e }
@@ -709,6 +714,14 @@ function aura(u) {
   return 1;
 }
 function armourOf(u) { return u.d.armor + (u.team === "player" && G.research.armour && u.type !== "worker" ? 2 : 0) }
+// a word when something of ours is hit out of sight: workers, buildings or soldiers, at most every 12 seconds
+function underAttack(t) {
+  if (G.time - (G.alertT ?? -99) < 12) return;
+  const d = Math.hypot(t.x - cam.x, t.z - cam.z); if (d < cam.dist * 0.6) return;
+  G.alertT = G.time; ping(t.x, t.z, "#ff5040");
+  const what = t.cat === "building" ? `Your ${t.d.name.toLowerCase()} is` : t.type === "worker" ? "Your workers are" : "Your soldiers are";
+  msg(`${what} under attack! Click to look.`, "bad", () => { cam.x = t.x; cam.z = t.z; clampCam() }); Sound.play("horn", 0.35, 1.25);
+}
 function damage(att, tgt, amount) {
   if (att.team === "player") { if (G.research.blades && att.cat === "unit" && !att.d.ranged && att.type !== "worker") amount += 2; if (G.research.bows && att.d.ranged) amount += 2 }
   if (tgt.dead) return;
@@ -717,6 +730,7 @@ function damage(att, tgt, amount) {
   if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
   const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
   tgt.hp -= dmg; tgt.hitT = 0.25;
+  if (tgt.team === "player" && att.team && att.team !== "player") underAttack(tgt);
   if (tgt.cat === "unit") puff(tgt.x + rand(-0.3, 0.3), groundH(tgt.x, tgt.z) + 1.1, tgt.z + rand(-0.3, 0.3), { color: "#e6d2ae", size: 0.4, grow: 1.2, life: 0.45, vy: 0.8, alpha: 0.7 });
   else puff(tgt.x + rand(-1, 1) * tgt.r, groundH(tgt.x, tgt.z) + rand(0.5, 2.5), tgt.z + rand(-1, 1) * tgt.r, { color: "#c9a878", size: 0.8, grow: 1.5, life: 0.8, vy: 0.5, alpha: 0.6 });
   if (tgt.team === "player" || att.team === "player") G.combatT = 6;
@@ -731,6 +745,8 @@ function kill(e, by) {
   if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
   if (by && by.cat === "unit" && e.cat === "unit") by.kills = (by.kills || 0) + 1;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
+  if (e.cat === "building") sfxNear("crash", e, e.d.wall || e.d.hq || e.type === "town_center" ? 1.6 : 1.1);
+  else if (e.cat === "unit" && Math.random() < 0.5) sfxThrottled("fall", e, 0.15, 1);
   if (e.d.gate) msg(`${e.nm || e.d.name} is broken open!`, "good");
   else if (e.d.wall && G.time - (G.breachMsg || -99) > 8) { G.breachMsg = G.time; msg(`A breach in the ${e.d.name.toLowerCase()}!`, "good") }
   if (e.d.hero) msg(`${e.d.name} is wounded and carried from the field. His rāya is lowered.`, "bad");
@@ -742,6 +758,12 @@ function kill(e, by) {
 // ------------------------------------------------------------------ formations: a group forms ranks, then marches as one body
 // melee in front, the commanders behind them, then archers, riders and workers; the body moves at the pace of its slowest member
 const RANK = (u) => u.type === "worker" ? 4 : u.d.hero ? 1 : u.d.ranged ? 2 : (u.d.kind === "cav" || u.type === "camel_rider" || u.d.kind === "ele") ? 3 : 0;
+// a large host setting off sounds like one, now and then; horsemen add hooves
+function bigMarch(units) {
+  const t = performance.now(), soldiers = units.filter((u) => u.type !== "worker");
+  if (soldiers.length >= 8 && t - (lastS.march || 0) > 12000) { lastS.march = t; sfx("march") }
+  const cav = soldiers.find((u) => u.d.kind === "cav"); if (cav && t - (lastS.hooves || 0) > 1500) { lastS.hooves = t; Sound.play("hooves", 0.55) }
+}
 function orderMove(units, x, z, attackMove) {
   units = units.filter((u) => !u.dead);
   if (!units.length) return;
@@ -838,10 +860,10 @@ function command(units, x, z, target) {
     if (target.built < 1 || target.hp < target.d.hp) { for (const w of workers) { w.order = { type: "build", target: target.id }; w.path = null } }
     if (target.d.food) for (const w of workers) { w.order = { type: "gather", target: target.id, res: "f" }; w.path = null }
     if (target.d.drop) for (const w of workers) if (w.carry) { w.order = { type: "gather", target: w.lastRes || null, res: w.carryRes, returning: true }; w.path = null }
-    orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("tap"); return;
+    orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("order"); return;
   }
-  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("march"); return }
-  orderMove(units, x, z); sfx("march");
+  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("order_atk"); bigMarch(units); return }
+  orderMove(units, x, z); sfx("order"); bigMarch(units);
 }
 
 // ------------------------------------------------------------------ simulation
@@ -898,7 +920,7 @@ function updateUnit(u, dt) {
     if (u.cool <= 0) {
       u.cool = u.d.cd; u.atkAnim = 0.35;
       if (u.d.ranged) shoot(u, t);
-      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (Math.random() < 0.3) sfxNear("battle", u) }
+      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (Math.random() < 0.45) sfxThrottled(pick("clash1", "clash2", "clash3"), u, 0.09, 1.1); if (Math.random() < 0.08) sfxNear("battle", u, 0.8) }
     }
     return;
   }
@@ -907,7 +929,7 @@ function updateUnit(u, dt) {
     if (!b || b.dead || (b.built >= 1 && b.hp >= b.d.hp)) { u.order = null; if (b && b.d.food) u.order = { type: "gather", target: b.id, res: "f" }; else if (b) autoGather(u); return }
     if (edgeDist(u, b) > REACH) { steer(u, b.x, b.z, dt, 0); return }
     u.face = Math.atan2(b.x - u.x, b.z - u.z); u.atkAnim = (u.atkAnim > 0 ? u.atkAnim : 0.5);
-    if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.d.time * 1.4); b.hp = Math.min(b.d.hp, b.hp + b.d.hp * 0.9 * dt / b.d.time * 1.4); b.mesh.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1) { msg(`${b.d.name} completed.`); sfx("build") } }
+    if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.d.time * 1.4); b.hp = Math.min(b.d.hp, b.hp + b.d.hp * 0.9 * dt / b.d.time * 1.4); b.mesh.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1) { msg(`${b.d.name} completed.`); if (b.team === "player") sfx("built") } else if (u.team === "player") sfxThrottled("hammer", u, 0.55, 0.9) }
     else b.hp = Math.min(b.d.hp, b.hp + dt * 15);
     return;
   }
@@ -927,6 +949,7 @@ function updateUnit(u, dt) {
     if (u.carryRes !== o.res) { u.carry = 0; u.carryRes = o.res }
     const rate = (r.cat === "building" ? 0.75 : r.d.rate) * (G.research.diwan ? 1.2 : 1) * 1.1;
     u.carry += rate * dt; u.lastRes = r.id;
+    if (u.team === "player" && r.cat === "res" && (u.workT = (u.workT || 0) - dt) <= 0) { u.workT = 0.9 + Math.random() * 0.4; if (o.res === "w") sfxThrottled(pick("chop1", "chop2"), u, 0.22, 0.7); else if (o.res === "g") sfxThrottled(pick("mine1", "mine2"), u, 0.22, 0.6) }
     if (r.cat === "res") { r.amount -= rate * dt; if (r.amount <= 0) { removeEnt(r); u.order.target = null } }
   }
 }
@@ -942,6 +965,7 @@ function autoGather(u) { const r = nearestRes(u, "w", 30) || nearestRes(u, "f", 
 const arrowGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4); arrowGeo.rotateX(Math.PI / 2);
 const arrowMat = new THREE.MeshBasicMaterial({ color: "#3a2a1a" });
 function shoot(u, t) {
+  sfxThrottled("bow", u, 0.12, 0.9);
   const m = new THREE.Mesh(arrowGeo, arrowMat); m.userData.decor = true; scene.add(m);
   const d = Math.hypot(t.x - u.x, t.z - u.z);
   projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12, y0: u.cat === "building" ? groundH(u.x, u.z) + (u.d.wall ? 5.5 : 6.6) : 1.5 });
@@ -1024,33 +1048,46 @@ function updateBuilding(b, dt) {
   b.prog += dt / time;
   if (b.prog >= 1) {
     b.prog = 0; b.queue.shift();
-    if (isRes) { G.research[item] = true; msg(`${RESEARCH[item].name} established.`); sfx("build"); return }
+    if (isRes) { G.research[item] = true; msg(`${RESEARCH[item].name} established.`); sfx("research"); return }
     const a = Math.random() * 6.28, sx = b.x + Math.sin(b.mesh.rotation.y) * (b.r + 1.5) + Math.cos(a), sz = b.z + Math.cos(b.mesh.rotation.y) * (b.r + 1.5) + Math.sin(a);
     const u = spawnUnit(item, b.team, sx, sz);
     if (b.rally) { const t = b.rally.target && byId.get(b.rally.target); if (t && u.type === "worker") command([u], t.x, t.z, t); else orderMove([u], b.rally.x, b.rally.z) }
     else if (u.type === "worker" && b.team === "player") autoGather(u);
-    if (b.team === "player") sfx("tap");
+    if (b.team === "player") sfx("ready");
   }
 }
 
 // ------------------------------------------------------------------ enemy commander
 function enemyHQ() { return ents.find((e) => e.team === G.m.enemy && e.d.enemyHQ) }
+// events from the sources that happen during a battle: reinforcements that arrive in groups, with a word of warning first
+function updateEvents() {
+  for (const ev of G.events) {
+    if (ev.warn && !ev.warned && G.time >= ev.at - ev.warn) { ev.warned = true; msg(ev.warnMsg, "good") }
+    if (ev.kind !== "reinforce" || G.time < ev.next || ev.sent >= ev.groups) continue;
+    const list = Object.entries(ev.army).flatMap(([t, n]) => Array(n).fill(t)), per = Math.ceil(list.length / ev.groups);
+    const part = list.slice(ev.sent * per, (ev.sent + 1) * per), made = [];
+    if (ev.sent === 0) { if (ev.msg) msg(ev.msg, "good"); sfx("research"); if (ev.banner) { const h = spawnUnit(ev.banner[2], "player", ev.from[0], ev.from[1]); h.label = ev.banner[0]; h.sub = ev.banner[1]; made.push(h) } }
+    part.forEach((t, i) => { const [ii, jj] = freeNear(cx(ev.from[0] + (i % 4) * 2), cz(ev.from[1] + (i / 4 | 0) * 2.2), "player"); made.push(spawnUnit(t, "player", wx(ii), wx(jj))) });
+    if (made.length) { orderMove(made, ev.to[0], ev.to[1]); if (made.some((u) => u.d.kind === "cav")) Sound.play("hooves", 0.5) }
+    ev.sent++; ev.next = G.time + ev.every;
+  }
+}
 function updateAI(dt) {
   const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
-  ai.pts = Math.min(400, ai.pts + dt * cfg.income * (1 + G.time / 900));
+  ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900));
   const pick = cfg.units[Math.floor(Math.random() * cfg.units.length)];
   const enemyPop = popUsed(G.m.enemy);
   if (ai.pts >= UNITS[pick].cost && enemyPop < 70 && hq.queue.length < 2) { ai.pts -= UNITS[pick].cost; hq.queue.push(pick) }
   // waves
   if (G.time >= ai.nextWave) {
-    ai.wave++; ai.nextWave = G.time + cfg.every;
+    ai.wave++; ai.nextWave = G.time + cfg.every + G.D.every;
     const home = own(G.m.enemy).filter((u) => u.cat === "unit" && (!u.order || u.order.auto));
-    const size = Math.min(home.length, 3 + ai.wave * cfg.grow);
+    const size = Math.min(home.length, Math.round(3 + ai.wave * cfg.grow * G.D.grow));
     const goal = nearestPlayerTarget(hq);
     if (goal && size > 0) {
       home.sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
       orderMove(home.slice(0, size), goal.x, goal.z, true);
-      msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}!`, "bad"); sfx("march");
+      const f = home[0]; ping(f.x, f.z, "#ff5040"); msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}! Click to look.`, "bad", () => { cam.x = f.x; cam.z = f.z; clampCam() }); sfx("horn");
     }
   }
   // the garrison answers attacks on its buildings
@@ -1293,14 +1330,14 @@ function clickSelect(hit, add) {
   if (hit.cat === "unit" && hit.team === "player" && lastClick.id === hit.id && now - lastClick.t < 350) { setSel(ents.filter((e) => e.type === hit.type && e.team === "player" && onScreen(e))); return }
   lastClick = { t: now, id: hit.id };
   if (add && hit.team === "player" && G.sel.every((s) => s.team === "player")) { setSel(G.sel.includes(hit) ? G.sel.filter((s) => s !== hit) : [...G.sel, hit]) } else setSel([hit]);
-  sfx("tap");
+  sfx("select");
 }
 function onScreen(e) { const [x, y, z] = toScreen(e.x, 1, e.z); return z < 1 && x > 0 && y > 0 && x < canvas.clientWidth && y < canvas.clientHeight }
 function boxSelect(x0, y0, x1, y1, add) {
   const r = canvas.getBoundingClientRect(); const [ax, bx] = [Math.min(x0, x1) - r.left, Math.max(x0, x1) - r.left], [ay, by] = [Math.min(y0, y1) - r.top, Math.max(y0, y1) - r.top];
   let list = ents.filter((e) => e.team === "player" && e.cat === "unit" && (() => { const [x, y] = toScreen(e.x, 1, e.z); return x >= ax && x <= bx && y >= ay && y <= by })());
   if (list.some((e) => e.type !== "worker")) list = list.filter((e) => e.type !== "worker" || list.every((x) => x.type === "worker"));
-  setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) sfx("tap");
+  setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) sfx("select");
 }
 function rightClick(px, py, shift) {
   if (!G.sel.length || G.sel[0].team !== "player") return;
@@ -1325,7 +1362,7 @@ function centerOnSel() { if (!G.sel.length) return; cam.x = G.sel.reduce((s, e) 
 // building placement
 let ghost = null;
 function startPlace(type) {
-  const d = BUILDINGS[type]; if (!canPay(d.cost)) { msg(`Not enough: ${costStr(d.cost)}.`, "bad"); return }
+  const d = BUILDINGS[type]; if (!canPay(d.cost)) { msg(`Not enough: ${costStr(d.cost)}.`, "bad"); sfx("nope"); return }
   cancelPlace(); G.place = type; ghost = makeMesh(d.model, "player", false);
   ghost.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.55 } });
   ghost.userData.decor = true; scene.add(ghost); msg(`Place the ${d.name.toLowerCase()} (right-click or Esc to cancel).`);
@@ -1394,7 +1431,8 @@ function cmdButtons(sel) {
     for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
   if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small class="dim">halt orders</small><kbd>X</kbd></button>`);
-  out.push(`<button data-act="idle" title="Next idle worker (.)"><b>Idle worker</b><small class="dim">find the next</small><kbd>.</kbd></button>`);
+  { const n = ents.filter((e) => e.type === "worker" && e.team === "player" && !e.order).length;
+    out.push(`<button data-act="idle" title="Next idle worker (.)" class="${n ? "" : "poor"}"><b>Idle worker${n ? ` (${n})` : ""}</b><small class="dim">${n ? "find the next" : "all at work"}</small><kbd>.</kbd></button>`) }
   out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small class="dim">select the army</small><kbd>Z</kbd></button>`);
   return out.join("");
 }
@@ -1414,13 +1452,13 @@ function act(a, arg) {
   if (a === "build") startPlace(arg);
   if (a === "train" || a === "research") {
     const b = G.sel[0], cost = a === "train" ? UNITS[arg].cost : RESEARCH[arg].cost;
-    if (!canPay(cost)) { msg(`Not enough: ${costStr(cost)}.`, "bad"); return }
+    if (!canPay(cost)) { msg(`Not enough: ${costStr(cost)}.`, "bad"); sfx("nope"); return }
     if (a === "train" && popUsed("player") + UNITS[arg].pop > popCap("player")) { msg("Build more houses: the population is full.", "bad"); return }
     if (b.queue.length >= 8) return;
     pay(cost); b.queue.push(arg); sfx("coins");
   }
   if (a === "trade") {
-    const T = TRADES[arg]; if (!canPay(T.give)) { msg(`Not enough: ${costStr(T.give)}.`, "bad"); return }
+    const T = TRADES[arg]; if (!canPay(T.give)) { msg(`Not enough: ${costStr(T.give)}.`, "bad"); sfx("nope"); return }
     pay(T.give); refund(T.get); sfx("coins"); msg(`Traded ${costStr(T.give)} for ${costStr(T.get)}.`);
   }
   if (a === "stop") for (const u of G.sel) if (u.cat === "unit") u.order = null;
@@ -1429,8 +1467,9 @@ function act(a, arg) {
   panel();
 }
 const msgBox = $("#msgs");
-function msg(text, kind = "") {
-  const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; msgBox.prepend(d);
+function msg(text, kind = "", go = null) {
+  const d = document.createElement("div"); d.className = "msg " + kind + (go ? " go" : ""); d.textContent = text; msgBox.prepend(d);
+  if (go) d.onclick = go;
   setTimeout(() => d.classList.add("fade"), 4000); setTimeout(() => d.remove(), 5000);
   while (msgBox.children.length > 5) msgBox.lastChild.remove();
 }
@@ -1487,6 +1526,7 @@ function drawMinimapBase() {
   }
   g.putImageData(img, 0, 0);
 }
+function ping(x, z, color = "#ff5040") { if (G) G.pings.push({ x, z, color, t: 0 }) }
 function drawMinimap() {
   const s = mini.width / MAP; mc.imageSmoothingEnabled = true; mc.drawImage(miniBase, 0, 0, mini.width, mini.height);
   for (const e of ents) {
@@ -1496,6 +1536,10 @@ function drawMinimap() {
     if (e.d.wall) mc.fillStyle = e.d.gate ? "#3a2410" : "#6a5a48";
     const z = e.cat === "building" ? e.d.size * s : e.d.hero ? 4 : 2.5; mc.fillRect(x - z / 2, y - z / 2, z, z);
   }
+  // alerts: rings that widen and fade
+  for (const p of G.pings) { const k = (G.time - (p.t0 ?? (p.t0 = G.time))) / 4; if (k > 1) continue; const x = (p.x + HALF) * s, y = (p.z + HALF) * s;
+    for (const o of [0, 0.35]) { const kk = (k * 3 + o) % 1; mc.strokeStyle = p.color; mc.globalAlpha = (1 - kk) * (1 - k * 0.6); mc.lineWidth = 2; mc.beginPath(); mc.arc(x, y, 4 + kk * 16, 0, 6.283); mc.stroke() } }
+  mc.globalAlpha = 1; G.pings = G.pings.filter((p) => G.time - (p.t0 ?? G.time) < 4);
   // the view on the minimap
   const corners = [[0, 0], [canvas.clientWidth, 0], [canvas.clientWidth, canvas.clientHeight], [0, canvas.clientHeight]].map(([px, py]) => { const r = canvas.getBoundingClientRect(); return groundAt(px + r.left, py + r.top) });
   if (corners.every(Boolean)) { mc.strokeStyle = "#fff"; mc.lineWidth = 1; mc.beginPath(); corners.forEach((c, i) => { const x = (c.x + HALF) * s, y = (c.z + HALF) * s; i ? mc.lineTo(x, y) : mc.moveTo(x, y) }); mc.closePath(); mc.stroke() }
@@ -1526,6 +1570,7 @@ const Sound = {
       this.mGain = this.ctx.createGain(); this.mGain.gain.value = this.musicOn ? 0.7 : 0; this.mGain.connect(this.master);
       const get = (u) => fetch(u).then((r) => r.arrayBuffer()).then((a) => this.ctx.decodeAudioData(a));
       this.sprite = (await fetch("assets/sfx.json").then((r) => r.json())).sprite; this.buf = await get("assets/sfx.mp3");
+      try { this.sprite2 = (await fetch("assets/sfx2.json").then((r) => r.json())).sprite; this.buf2 = await get("assets/sfx2.mp3") } catch (e) { console.warn("sfx2 unavailable", e) }
       const wind = await get("assets/wind.mp3"); const ws = this.ctx.createBufferSource(), wg = this.ctx.createGain(); ws.buffer = wind; ws.loop = true; wg.gain.value = 0.25; ws.connect(wg); wg.connect(this.master); ws.start();
       this.music.campaign = { buf: await get("assets/music_campaign.mp3"), len: 22.86 }; this.music.battle = { buf: await get("assets/music_battle.mp3"), len: 14.55 };
       this.playMusic(this.want || "campaign");
@@ -1538,24 +1583,40 @@ const Sound = {
     s.buffer = m.buf; s.loop = true; s.loopStart = 0.026; s.loopEnd = Math.min(m.buf.duration, 0.026 + m.len);
     g.gain.value = 0; g.gain.setTargetAtTime(1, now, 0.8); s.connect(g); g.connect(this.mGain); s.start(now, 0.026); this.track = { s, g }; this.name = n;
   },
-  play(n, vol = 1) { if (!this.buf || !this.sprite[n]) return; const [a, l] = this.sprite[n]; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = this.buf; s.connect(g); g.connect(this.master); s.start(0, a / 1000, l / 1000) },
+  play(n, vol = 1, rate = 1) {
+    // the second bank (battle, work and notices) first, then the first
+    const two = this.buf2 && this.sprite2 && this.sprite2[n]; if (!two && (!this.buf || !this.sprite[n])) return;
+    const [a, l] = two ? this.sprite2[n] : this.sprite[n], off = two ? 0.025 : 0;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = two ? this.buf2 : this.buf; s.playbackRate.value = rate; s.connect(g); g.connect(this.master); s.start(0, a / 1000 + off, l / 1000);
+  },
+  // running water that swells as the camera nears a river
+  water(level) {
+    if (!this.buf2 || !this.sprite2 || !this.sprite2.river) return;
+    if (!this.riv) { const [a, l] = this.sprite2.river, s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf2; s.loop = true; s.loopStart = a / 1000 + 0.025; s.loopEnd = (a + l) / 1000 + 0.025; g.gain.value = 0; s.connect(g); g.connect(this.master); s.start(0, s.loopStart); this.riv = g }
+    this.riv.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5);
+  },
 };
 let sfxBudget = 0;
 function sfx(n) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n) }
-function sfxNear(n, e) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * (1 - d / cam.dist)) } }
+function sfxNear(n, e, vol = 1) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * vol * (1 - d / cam.dist), 0.94 + Math.random() * 0.12) } }
+const pick = (...a) => a[Math.random() * a.length | 0];
+// soldiers' and workers' sounds are throttled per sound, so a big fight is a texture, not a wall
+const lastS = {};
+function sfxThrottled(n, e, gap, vol) { const t = performance.now(); if (t - (lastS[n] || 0) < gap * 1000) return; lastS[n] = t; sfxNear(n, e, vol) }
 
 // ------------------------------------------------------------------ loop
 function simulate(dt) {
   for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") { updateUnit(e, dt); e.wasMoving = e.moving } else if (e.cat === "building") updateBuilding(e, dt) }
-  separate(); updateProjectiles(dt); updateAI(dt);
+  separate(); updateProjectiles(dt); updateAI(dt); updateEvents();
   for (const e of ents) animate(e, dt);
 }
-let last = performance.now();
+let last = performance.now(), riverT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
   for (const m of waterMats) if (m.normalMap) m.normalMap.offset.y -= dt * 0.012;
   cloudU.value += dt;
+  if (G && MAPD && (riverT -= dt) <= 0) { riverT = 0.3; let d = 1e9; for (const c of MAPD.cuts) if (c.kind === "river" || c.kind === "gorge") d = Math.min(d, nearLine(c.L, cam.x, cam.z).d - c.w / 2); Sound.water(d < 60 ? 0.55 * (1 - Math.max(0, d) / 60) * (1 - clamp((cam.dist - 40) / 120, 0, 0.7)) : 0) }
   if (!G) { cam.yaw += dt * 0.025; placeCamera(); renderer.render(scene, camera); return }
   if (!G.paused) {
     G.time += dt;
@@ -1588,7 +1649,7 @@ function mainMenu() {
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
-    <div class="row"><button id="newcamp" class="small">Start the campaign anew</button></div>
+    <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}">${d.name}</button>`).join("")}<span class="sp"></span><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
       <li>Right-click: move, attack, gather or build. On a building: set its rally point.</li>
@@ -1597,10 +1658,12 @@ function mainMenu() {
       <li>Walled towns and gardens: soldiers ordered at something behind a wall go for the nearest gate. Arrows do little to walls; towers shoot back. Fords and caltrops slow an army; caltrops also wound.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
+  $("#menu-body").querySelectorAll("button[data-diff]").forEach((b) => b.onclick = () => { store.set("rashidun3d.difficulty", b.dataset.diff); sfx("select"); mainMenu() });
   $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); mainMenu() };
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
     Sound.init();
-    if (b.classList.contains("locked")) { const t = $("#cmap-tip"); t.textContent = "Win al-Yamāma first: the Ridda must be settled before the caliphate can march north."; t.classList.add("show"); return }
+    if (b.classList.contains("locked")) { const id = MISSIONS[+b.dataset.m].id, need = (LANDS[id] && LANDS[id].needs[0]) || "yamama", t = $("#cmap-tip");
+      t.textContent = need === "yamama" ? "Win al-Yamāma first: the Ridda must be settled before the caliphate can march north." : `Win ${LANDS[need].name} first: the road to ${LANDS[id].name} passes through it.`; t.classList.add("show"); sfx("nope"); return }
     briefing(MISSIONS[+b.dataset.m]);
   });
 }
@@ -1644,7 +1707,7 @@ function campaignMap(done) {
     <div class="cmap">${svg}${nodes}<div id="cmap-tip"></div></div>`;
 }
 function briefing(m) {
-  const faces = m.banners.map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
+  const faces = [...m.banners, ...(m.events || []).filter((e) => e.banner).map((e) => e.banner)].map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
   const camp = loadCamp(), vn = camp.veterans.length, sp = costStr(camp.spoils);
   const bring = vn || sp || camp.boons.length ? `<div class="carry"><b>From earlier battles</b>${vn ? `<span>★ ${vn} veteran${vn > 1 ? "s" : ""} march with you</span>` : ""}${sp ? `<span>Spoils: ${sp}</span>` : ""}
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
@@ -1732,5 +1795,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding };
+  if (location.hash === "#debug") window.__rts = { get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js";
+import { MEDALLIONS } from "./medallions.js?v=20261223a";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223a";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -450,7 +450,7 @@ function makeIcons() {
     ps.remove(m);
   }
   renderer.setClearColor(oldC, old); rt.dispose();
-  const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u}),linear-gradient(#5e4428,#3a2815 60%,#2e1f10)}`).join("\n"); document.head.appendChild(st);
+  const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u})}`).join("\n"); document.head.appendChild(st);
 }
 const PART_NAMES = ["legL", "legR", "armL", "armR", "flag", "head", "legFL", "legFR", "legBL", "legBR", "kneeFL", "kneeFR", "kneeBL", "kneeBR"];
 function makeMesh(name, team, shadow = true) {
@@ -1430,14 +1430,14 @@ function cmdButtons(sel) {
     (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, "QWE"[i], RESEARCH[r].tip)) });
     for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
-  if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small class="dim">halt orders</small><kbd>X</kbd></button>`);
+  if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small class="dim">halt</small><kbd>X</kbd></button>`);
   { const n = ents.filter((e) => e.type === "worker" && e.team === "player" && !e.order).length;
-    out.push(`<button data-act="idle" title="Next idle worker (.)" class="${n ? "" : "poor"}"><b>Idle worker${n ? ` (${n})` : ""}</b><small class="dim">${n ? "find the next" : "all at work"}</small><kbd>.</kbd></button>`) }
-  out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>All soldiers</b><small class="dim">select the army</small><kbd>Z</kbd></button>`);
+    out.push(`<button data-act="idle" title="Next idle worker (.)" class="${n ? "" : "poor"}"><b>Idle${n ? ` · ${n}` : ""}</b><small class="dim">${n ? "workers" : "all busy"}</small><kbd>.</kbd></button>`) }
+  out.push(`<button data-act="army" title="Select all soldiers (Z)" data-hot="Z"><b>Army</b><small class="dim">all soldiers</small><kbd>Z</kbd></button>`);
   return out.join("");
 }
 // shorter names for the build buttons; the full name is in the tooltip and the panel
-const SHORT = { town_center: "Dār al-Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
+const SHORT = { town_center: "Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
 // a cost as small resource icons; amounts we can't yet pay show in red
 function costIcons(c) {
   const parts = Object.entries(c || {}).filter(([, v]) => v > 0);

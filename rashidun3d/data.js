@@ -96,6 +96,16 @@ export const RESEARCH = {
   blades: { name: "Blades of the smiths", cost: { w: 100, g: 120 }, time: 35, tip: "+2 attack for your spearmen, swordsmen and riders." },
   bows:   { name: "Seasoned bows", cost: { w: 120, g: 80 }, time: 30, tip: "+2 attack for your archers and watchtowers." },
 };
+// what a land gives to the side that holds it
+export const TRAITS = {
+  gold:   { name: "Gold", tip: "gold is mined 25% faster here" },
+  wood:   { name: "Timber", tip: "wood is cut 25% faster here" },
+  dates:  { name: "Dates and grain", tip: "food is gathered 25% faster here" },
+  well:   { name: "Well", tip: "your people slowly heal here" },
+  high:   { name: "High ground", tip: "your soldiers here see farther and strike 15% harder" },
+  halt:   { name: "Caravan halt", tip: "room for 10 more people" },
+  stores: { name: "Enemy stores", tip: "the enemy raises troops 20% more slowly" },
+};
 // what a market gives: 100 of one good for the other
 export const TRADES = {
   "f>g": { name: "Sell food", give: { f: 100 }, get: { g: 45 }, hot: "Q" }, "w>g": { name: "Sell wood", give: { w: 100 }, get: { g: 45 }, hot: "W" },
@@ -113,14 +123,32 @@ export const MISSIONS = [
     banners: [["Khālid ibn al-Walīd", "Sayf Allāh", "khalid"]],
     brief: `<p>The Ridda has spread across Arabia. In al-Yamāma, Banū Ḥanīfa follow <b>Musaylima</b>, who claims prophethood, and they gather a great army at <b>ʿAqrabāʾ</b>, at the edge of their fields in Wādī Ḥanīfa.</p>
       <p>Abū Bakr sends <b>Khālid ibn al-Walīd</b>. Before the march he commands his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places. Khālid camps on a sand ridge overlooking al-Yamāma.</p>
-      <p><b>Goal:</b> break into Musaylima's walled garden and destroy it. Its gate is the weak point: when the gate was barred, al-Barāʾ ibn Mālik had himself lifted over the wall and opened it.</p>`,
+      <p><b>Goal:</b> break into Musaylima's walled garden and destroy it. Its gate is the weak point: when the gate was barred, al-Barāʾ ibn Mālik had himself lifted over the wall and opened it.</p>
+      <p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land gives something different and has room for only a few buildings.</p>`,
     win: `<p>The walled garden where Banū Ḥanīfa made their last stand was later called the <b>Garden of Death</b>. Musaylima was killed. So many reciters of the Qurʾān were martyred that ʿUmar urged Abū Bakr to gather the Qurʾān into one book, and Zayd ibn Thābit was given the task.</p>`,
     src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)", SRC.muwatta],
     start: { f: 250, w: 250, g: 100 }, startArmy: { spearman: 6, archer: 3, cavalry: 2 }, workers: 6,
     enemyArmy: { ridda: 14 }, ai: { units: ["ridda"], income: 9, firstWave: 210, every: 115, grow: 2 },
     map: {
       land: "najd", P: [-66, -60], rally: [-48, -42], E: [62, 58], army: [22, 24],
-      hills: [{ at: [-64, -60], r: 34, h: 2.4 }],
+      hills: [{ at: [-64, -60], r: 34, h: 2.4 }, { at: [-74, 38], r: 26, h: 3 }],
+      // the lands of this field: each reaches as far as it is the nearest. What a land gives is in TRAITS.
+      // Names in the sources: ʿAqrabāʾ, Wādī Ḥanīfa, the garden, Ḥajr. The others simply describe the ground.
+      districts: [
+        { name: "Khālid's camp on the sand ridge", at: [-66, -62], mark: [-66, -80], home: true, slots: 8 },
+        { name: "The mine below the ridge", at: [-78, -20], gives: ["gold"], slots: 4 },
+        { name: "The tamarisk groves", at: [-20, -84], gives: ["wood"], slots: 4 },
+        { name: "The well", at: [-36, -14], gives: ["well"], slots: 4 },
+        { name: "The high dune", at: [-74, 38], gives: ["high"], slots: 3 },
+        { name: "The plain of ʿAqrabāʾ", at: [-2, -16], gives: ["gold", "well"], slots: 4 },
+        { name: "The caravan halt", at: [-26, 48], gives: ["halt"], slots: 4 },
+        { name: "The eastern groves", at: [48, -58], gives: ["wood"], slots: 4 },
+        { name: "Camp of Banū Ḥanīfa", at: [22, 20], gives: ["stores"], slots: 4 },
+        { name: "Wādī Ḥanīfa", at: [6, 94], gives: ["dates"], slots: 3 },
+        { name: "Fields of al-Yamāma", at: [92, 20], gives: ["dates", "stores"], slots: 3 },
+        { name: "The walled garden (al-Ḥadīqa)", at: [62, 58], mark: [62, 34], closed: "Musaylima's stronghold. Break in and destroy it to win the battle." },
+        { name: "Ḥajr, town of al-Yamāma", at: [96, 98], mark: [96, 88], closed: "An inhabited town. Abū Bakr ordered that such places be left unharmed." },
+      ],
       cuts: [{ kind: "wadi", w: 22, depth: 1.4, pts: [[-40, 112], [10, 96], [52, 88], [86, 72], [100, 36], [108, -10], [112, -60]] }],
       green: [{ cut: 0, w: 30 }],
       walls: { kind: "mud", rect: [42, 40, 82, 76], gates: [{ side: "N", at: 52, name: "Gate of the garden" }] },
@@ -130,8 +158,7 @@ export const MISSIONS = [
       groves: [["palm", -86, -48, 9, 7], ["tamarisk", -58, -30, 10, 8], ["tamarisk", -92, -84, 8, 6], ["tamarisk", -42, -76, 9, 7], ["palm", -20, -86, 6, 6],
         ["palm", 0, 100, 8, 8], ["palm", 64, 86, 7, 6], ["palm", 100, 50, 6, 6], ["palm", 52, 52, 5, 5], ["palm", 70, 66, 5, 5], ["tamarisk", -26, -16, 8, 8], ["tamarisk", 40, -50, 8, 8]],
       gold: [[-40, -52], [-74, -30], [0, -30]],
-      labels: [["Khālid's camp on the sand ridge", -66, -78], ["The plain of ʿAqrabāʾ", -4, -4], ["Wādī Ḥanīfa", 30, 100], ["The walled garden (al-Ḥadīqa)", 62, 34],
-        ["Ḥajr, town of al-Yamāma", 96, 86], ["Fields of al-Yamāma", 90, 22], ["Camp of Banū Ḥanīfa", 20, -4]],
+      labels: [],
     },
   },
   {

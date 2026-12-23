@@ -1,12 +1,15 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223f";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223f";
+import { MEDALLIONS } from "./medallions.js?v=20261223g";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261223g";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rand = (a, b) => a + Math.random() * (b - a);
+// every roll of the dice goes through here, so a saved battle can lay out the same field again from its seed
+let RNG = Math.random;
+const seeded = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 };
+const rand = (a, b) => a + RNG() * (b - a);
 const store = { get: (k) => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
 const RES_NAME = { f: "food", w: "wood", g: "gold" };
 const costStr = (c) => Object.entries(c || {}).map(([k, v]) => `${v} ${RES_NAME[k]}`).join(", ");
@@ -324,7 +327,7 @@ function updateFog(dt) {
     FOW.t = 0.12; vis.fill(0);
     for (const e of ents) {
       if (e.dead || e.team !== "player" || (e.cat === "unit" && e.hp <= 0)) continue;
-      const o = FOW.disc(sightOf(e)), cx = Math.floor(e.x + HALF), cz = Math.floor(e.z + HALF);
+      const o = FOW.disc(sightOf(e) + (e.cat === "unit" && landGives(e.x, e.z, "high") ? 6 : 0)), cx = Math.floor(e.x + HALF), cz = Math.floor(e.z + HALF);
       for (let k = 0; k < o.length; k += 3) { const x = cx + o[k], z = cz + o[k + 1]; if (x < 0 || z < 0 || x >= R || z >= R) continue; const i = z * R + x; if (o[k + 2] > vis[i]) vis[i] = o[k + 2] }
     }
     for (let i = 0; i < vis.length; i++) if (vis[i] > 60) seen[i] = 1;
@@ -666,13 +669,13 @@ function makeVeteran(u) {
   st.scale.setScalar(0.42); st.position.y = u.d.kind === "cav" ? 3.3 : u.type === "camel_rider" ? 3.8 : 2.45; st.renderOrder = 3; st.userData.noPick = true; u.mesh.add(st);
   return u;
 }
-function newGameState(mission) {
+function newGameState(mission, from) {
   for (const e of ents) scene.remove(e.mesh);
   ents.length = 0; byId.clear(); projectiles.length = 0; blocked = new Uint8Array(N * N);
   for (const o of [...scene.children]) if (o.userData.decor) scene.remove(o);
-  const D = diff();
-  G = { m: mission, res: Object.fromEntries(Object.entries(mission.start).map(([k, v]) => [k, Math.round(v * D.start)])), time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave + D.first, wave: 0 }, D, pings: [], research: {}, researching: null,
-    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: loadCamp().boons,
+  const D = from ? DIFF[from.diff] || DIFF.normal : diff(), camp = from ? from.camp : loadCamp();
+  G = { camp, seed: from ? from.seed : (Math.random() * 2 ** 31) | 0, m: mission, res: Object.fromEntries(Object.entries(mission.start).map(([k, v]) => [k, Math.round(v * D.start)])), time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave + D.first, wave: 0 }, D, pings: [], research: {}, researching: null,
+    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: camp.boons,
     events: (mission.events || []).map((e) => ({ ...e, sent: 0, next: e.at })) };
 }
 
@@ -698,7 +701,7 @@ function spawnBuilding(type, team, x, z, built = true) {
   return e;
 }
 function spawnResource(type, x, z) {
-  const d = RESOURCES[type], mesh = makeMesh(d.models[Math.floor(Math.random() * d.models.length)], null);
+  const d = RESOURCES[type], mesh = makeMesh(d.models[Math.floor(RNG() * d.models.length)], null);
   mesh.position.set(x, groundH(x, z) - 0.1, z); mesh.rotation.y = rand(0, 6.28); mesh.scale.setScalar(rand(0.85, 1.15));
   const ring = selRing(d.size * 0.8); mesh.add(ring);
   markRect(x, z, d.size * 0.8, 1);
@@ -764,7 +767,7 @@ function rubble(b) {
 // ------------------------------------------------------------------ helpers
 const own = (t) => ents.filter((e) => e.team === t);
 function popUsed(t) { return ents.reduce((s, e) => s + (e.team === t && e.cat === "unit" ? e.d.pop : 0), 0) + ents.filter((e) => e.team === t && e.cat === "building").reduce((s, b) => s + b.queue.reduce((a, q) => a + (UNITS[q] ? UNITS[q].pop : 0), 0), 0) }
-function popCap(t) { return Math.min(150, ents.reduce((s, e) => s + (e.team === t && e.cat === "building" && e.built >= 1 ? (e.d.pop || 0) : 0), 0)) }
+function popCap(t) { return Math.min(150, ents.reduce((s, e) => s + (e.team === t && e.cat === "building" && e.built >= 1 ? (e.d.pop || 0) : 0), t === "player" && G && G.lands ? G.lands.filter((d) => d.held && !d.home).length * 5 + landsWith("halt") * 10 : 0)) }
 function canPay(c) { return Object.entries(c || {}).every(([k, v]) => G.res[k] >= v) }
 function pay(c) { for (const [k, v] of Object.entries(c || {})) G.res[k] -= v }
 function refund(c) { for (const [k, v] of Object.entries(c || {})) G.res[k] += v }
@@ -804,6 +807,7 @@ function damage(att, tgt, amount) {
   if (tgt.dead) return;
   let mult = 1; const b = att.d.bonus || {};
   if (tgt.cat === "unit") { if (b[tgt.d.kind]) mult *= b[tgt.d.kind]; if (b.ranged && tgt.d.ranged) mult *= b.ranged }
+  if (att.team === "player" && att.cat === "unit" && landGives(att.x, att.z, "high")) mult *= 1.15;
   if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
   const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
   tgt.hp -= dmg; tgt.hitT = 0.25;
@@ -823,7 +827,7 @@ function kill(e, by) {
   if (by && by.cat === "unit" && e.cat === "unit") by.kills = (by.kills || 0) + 1;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
   if (e.cat === "building") sfxNear("crash", e, e.d.wall || e.d.hq || e.type === "town_center" ? 1.6 : 1.1);
-  else if (e.cat === "unit" && Math.random() < 0.5) sfxThrottled("fall", e, 0.15, 1);
+  else if (e.cat === "unit" && RNG() < 0.5) sfxThrottled("fall", e, 0.15, 1);
   if (e.d.gate) msg(`${e.nm || e.d.name} is broken open!`, "good");
   else if (e.d.wall && G.time - (G.breachMsg || -99) > 8) { G.breachMsg = G.time; msg(`A breach in the ${e.d.name.toLowerCase()}!`, "good") }
   if (e.d.hero) msg(`${e.d.name} is wounded and carried from the field. His rāya is lowered.`, "bad");
@@ -948,7 +952,7 @@ function steer(u, tx, tz, dt, stop) {
   const d = Math.hypot(tx - u.x, tz - u.z);
   if (d <= stop) return true;
   u.repath -= dt;
-  if (!u.path || u.repath <= 0 || Math.hypot(u.goalX - tx, u.goalZ - tz) > 3) { u.path = findPath(u.x, u.z, tx, tz, u.team); u.goalX = tx; u.goalZ = tz; u.repath = 1.5 + Math.random() }
+  if (!u.path || u.repath <= 0 || Math.hypot(u.goalX - tx, u.goalZ - tz) > 3) { u.path = findPath(u.x, u.z, tx, tz, u.team); u.goalX = tx; u.goalZ = tz; u.repath = 1.5 + RNG() }
   let wp = u.path[0]; while (wp && u.path.length > 1 && Math.hypot(wp[0] - u.x, wp[1] - u.z) < 1.0) { u.path.shift(); wp = u.path[0] }
   if (!wp) wp = [tx, tz];
   const dx = wp[0] - u.x, dz = wp[1] - u.z, l = Math.hypot(dx, dz) || 1;
@@ -966,6 +970,7 @@ function updateUnit(u, dt) {
   const o = u.order;
   // healing near a mosque or a banner
   if (u.team === "player" && u.hp < u.d.hp) {
+    if (landGives(u.x, u.z, "well")) u.hp = Math.min(u.d.hp, u.hp + dt * 0.8);
     for (const b of ents) if (b.team === "player" && ((b.type === "mosque" && b.built >= 1 && Math.hypot(b.x - u.x, b.z - u.z) < 14) || (b.d.hero && Math.hypot(b.x - u.x, b.z - u.z) < b.d.aura))) { u.hp = Math.min(u.d.hp, u.hp + dt * (b.type === "mosque" ? 2.5 : 0.8)); break }
   }
   if (!o) {
@@ -997,7 +1002,7 @@ function updateUnit(u, dt) {
     if (u.cool <= 0) {
       u.cool = u.d.cd; u.atkAnim = 0.35;
       if (u.d.ranged) shoot(u, t);
-      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (Math.random() < 0.45) sfxThrottled(pick("clash1", "clash2", "clash3"), u, 0.09, 1.1); if (Math.random() < 0.08) sfxNear("battle", u, 0.8) }
+      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (RNG() < 0.45) sfxThrottled(pick("clash1", "clash2", "clash3"), u, 0.09, 1.1); if (RNG() < 0.08) sfxNear("battle", u, 0.8) }
     }
     return;
   }
@@ -1024,9 +1029,9 @@ function updateUnit(u, dt) {
     if (edgeDist(u, r) > REACH) { steer(u, r.x, r.z, dt, 0); return }
     u.face = Math.atan2(r.x - u.x, r.z - u.z); if (u.atkAnim <= 0) u.atkAnim = 0.5;
     if (u.carryRes !== o.res) { u.carry = 0; u.carryRes = o.res }
-    const rate = (r.cat === "building" ? 0.75 : r.d.rate) * (G.research.diwan ? 1.2 : 1) * 1.1;
+    const rate = (r.cat === "building" ? 0.75 : r.d.rate) * (G.research.diwan ? 1.2 : 1) * 1.1 * (landGives(r.x, r.z, { f: "dates", w: "wood", g: "gold" }[o.res]) ? 1.25 : 1);
     u.carry += rate * dt; u.lastRes = r.id;
-    if (u.team === "player" && r.cat === "res" && (u.workT = (u.workT || 0) - dt) <= 0) { u.workT = 0.9 + Math.random() * 0.4; if (o.res === "w") sfxThrottled(pick("chop1", "chop2"), u, 0.22, 0.7); else if (o.res === "g") sfxThrottled(pick("mine1", "mine2"), u, 0.22, 0.6) }
+    if (u.team === "player" && r.cat === "res" && (u.workT = (u.workT || 0) - dt) <= 0) { u.workT = 0.9 + RNG() * 0.4; if (o.res === "w") sfxThrottled(pick("chop1", "chop2"), u, 0.22, 0.7); else if (o.res === "g") sfxThrottled(pick("mine1", "mine2"), u, 0.22, 0.6) }
     if (r.cat === "res") { r.amount -= rate * dt; if (r.amount <= 0) { removeEnt(r); u.order.target = null } }
   }
 }
@@ -1046,7 +1051,7 @@ function shoot(u, t) {
   const m = new THREE.Mesh(arrowGeo, arrowMat); m.userData.decor = true; scene.add(m);
   const d = Math.hypot(t.x - u.x, t.z - u.z);
   projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12, y0: u.cat === "building" ? groundH(u.x, u.z) + (u.d.wall ? 5.5 : 6.6) : 1.5 });
-  if (Math.random() < 0.3) sfxNear("tap", u);
+  if (RNG() < 0.3) sfxNear("tap", u);
 }
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1126,7 +1131,7 @@ function updateBuilding(b, dt) {
   if (b.prog >= 1) {
     b.prog = 0; b.queue.shift();
     if (isRes) { G.research[item] = true; msg(`${RESEARCH[item].name} established.`); sfx("research"); return }
-    const a = Math.random() * 6.28, sx = b.x + Math.sin(b.mesh.rotation.y) * (b.r + 1.5) + Math.cos(a), sz = b.z + Math.cos(b.mesh.rotation.y) * (b.r + 1.5) + Math.sin(a);
+    const a = RNG() * 6.28, sx = b.x + Math.sin(b.mesh.rotation.y) * (b.r + 1.5) + Math.cos(a), sz = b.z + Math.cos(b.mesh.rotation.y) * (b.r + 1.5) + Math.sin(a);
     const u = spawnUnit(item, b.team, sx, sz);
     if (b.rally) { const t = b.rally.target && byId.get(b.rally.target); if (t && u.type === "worker") command([u], t.x, t.z, t); else orderMove([u], b.rally.x, b.rally.z) }
     else if (u.type === "worker" && b.team === "player") autoGather(u);
@@ -1152,8 +1157,8 @@ function updateEvents() {
 function updateAI(dt) {
   const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
   updateAIVision(dt); updateAIScouts(dt, hq);
-  ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900));
-  const pick = cfg.units[Math.floor(Math.random() * cfg.units.length)];
+  ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900) * (1 - 0.2 * landsWith("stores")));
+  const pick = cfg.units[Math.floor(RNG() * cfg.units.length)];
   const enemyPop = popUsed(G.m.enemy);
   if (ai.pts >= UNITS[pick].cost && enemyPop < 70 && hq.queue.length < 2) { ai.pts -= UNITS[pick].cost; hq.queue.push(pick) }
   // waves
@@ -1262,8 +1267,14 @@ function buildWalls(W, team) {
   }
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) put(tower, x, z, 0);
 }
-function setupMission(mission) {
-  newGameState(mission);
+function setupMission(mission, from) {
+  newGameState(mission, from);
+  RNG = seeded(G.seed);
+  try { layOut(mission) } finally { RNG = Math.random }
+  ents.forEach((e, i) => { e.si = i });
+  setupDistricts();
+}
+function layOut(mission) {
   scene.children.filter((o) => (o.isMesh || o.isGroup) && !o.userData.keep && !ents.some((e) => e.mesh === o)).forEach((o) => scene.remove(o));
   gateMask = new Uint8Array(N * N);
   const map = mission.map || {};
@@ -1272,7 +1283,7 @@ function setupMission(mission) {
   G.labels = map.labels || [];
   spawnBuilding("town_center", "player", P[0], P[1]);
   // what the campaign carries into this battle
-  const camp = loadCamp(), vets = [...camp.veterans, ...(G.boons.includes("muhajirun") ? ["spearman", "spearman"] : [])];
+  const camp = G.camp, vets = [...camp.veterans, ...(G.boons.includes("muhajirun") ? ["spearman", "spearman"] : [])];
   for (const k of ["f", "w", "g"]) G.res[k] += camp.spoils[k] || 0;
   if (G.boons.includes("stores")) { G.res.f += 150; G.res.w += 100 }
   if (G.boons.includes("diwan")) G.research.diwan = true;
@@ -1337,6 +1348,191 @@ function setupMission(mission) {
   drawMinimapBase();
   cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 70 : 48;
 }
+
+// ------------------------------------------------------------------ the lands of the field
+// A map may be divided into lands. You build only on land you hold, each has room for a few buildings, and each gives
+// something. A land is taken by standing in it with no enemy left there and paying food; every claim costs more.
+const landAt = (x, z) => { let b = null, bd = 1e9; for (const d of G.lands) { const q = (d.at[0] - x) ** 2 + (d.at[1] - z) ** 2; if (q < bd) { bd = q; b = d } } return b };
+const landGives = (x, z, t) => { if (!G.lands.length) return false; const d = landAt(x, z); return d.held && !!d.gives && d.gives.includes(t) };
+const landsWith = (t) => G.lands.reduce((n, d) => n + (d.held && d.gives && d.gives.includes(t) ? 1 : 0), 0);
+const landUsed = (d) => ents.reduce((n, e) => n + (e.cat === "building" && e.team === "player" && e.si == null && !e.d.food && landAt(e.x, e.z) === d ? 1 : 0), 0);
+const claimCost = () => ({ f: 60 + 40 * G.lands.filter((d) => d.held && !d.home).length });
+const landScouted = (d) => !FOW.enabled || !!FOW.seen[clamp(Math.floor(d.at[1] + HALF), 0, FOW.R - 1) * FOW.R + clamp(Math.floor(d.at[0] + HALF), 0, FOW.R - 1)];
+const landNear = (d) => d.next.some((i) => G.lands[i].held);
+// why a building may not stand here, or null
+function landRefuses(type, x, z) {
+  if (!G.lands || !G.lands.length) return null;
+  const d = landAt(x, z);
+  if (!d.held) return d.closed ? "You cannot build here." : `Claim this land first: ${d.name}.`;
+  if (!BUILDINGS[type].food && landUsed(d) >= d.slots) return `No room left in ${d.name}. Claim another land.`;
+  return null;
+}
+// what still stands in the way of a claim, or null
+function claimRefuses(d) {
+  if (!landNear(d)) return "It must border land you hold.";
+  if (!landScouted(d)) return "Send someone to scout it first.";
+  let mine = false, foes = 0;
+  for (const e of ents) { if (!e.team || e.d.wall || landAt(e.x, e.z) !== d) continue; if (e.team === "player") mine = mine || e.cat === "unit"; else foes++ }
+  if (foes) return "Drive the enemy out of it first.";
+  if (!mine) return "Send at least one of your people there.";
+  return null;
+}
+function claimLand(d) {
+  if (d.held || d.closed) return false;
+  const no = claimRefuses(d), c = claimCost();
+  if (no) { msg(no, "bad"); sfx("nope"); return false }
+  if (!canPay(c)) { msg(`Not enough: ${costStr(c)}.`, "bad"); sfx("nope"); return false }
+  pay(c); d.held = true; d.loseT = 0; sfx("research"); ping(d.at[0], d.at[1], "#5fd37a"); drawLands();
+  msg(`${d.name} is yours: ${d.gives.map((t) => TRAITS[t].tip).join("; ")}.`, "good");
+  return true;
+}
+function setupDistricts() {
+  const L = (G.m.map && G.m.map.districts) || [];
+  G.lands = L.map((d, i) => ({ ...d, i, held: !!d.home, loseT: 0, next: [] })); G.dsel = null; G.borders = [];
+  // the border between two lands is the part of their middle line that is nearer to both than to any third
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const [ax, az] = L[i].at, [bx, bz] = L[j].at, mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az), tx = -(bz - az) / len, tz = (bx - ax) / len;
+    let t0 = -400, t1 = 400;
+    const keep = (a, b) => { if (Math.abs(b) < 1e-9) { if (a < 0) t1 = t0 - 1 } else if (b > 0) t0 = Math.max(t0, -a / b); else t1 = Math.min(t1, -a / b) };   // a + b t >= 0
+    const E = HALF - 1; keep(E - mx, -tx); keep(E + mx, tx); keep(E - mz, -tz); keep(E + mz, tz);
+    L.forEach((c, k) => { if (k !== i && k !== j) keep((c.at[0] - mx) ** 2 + (c.at[1] - mz) ** 2 - (ax - mx) ** 2 - (az - mz) ** 2, 2 * (tx * (ax - c.at[0]) + tz * (az - c.at[1]))) });
+    if (t1 - t0 < 2) continue;
+    G.lands[i].next.push(j); G.lands[j].next.push(i); G.borders.push({ i, j, a: [mx + tx * t0, mz + tz * t0], b: [mx + tx * t1, mz + tz * t1] });
+  }
+  $("#lands").innerHTML = G.lands.map((d) => `<button data-land="${d.i}"></button>`).join("");
+  $("#lands").querySelectorAll("button").forEach((b) => b.onclick = () => { setSel([]); G.dsel = +b.dataset.land; sfx("select"); panel() });
+  drawLands(); refreshLands();
+}
+const LAND_MAT = { held: new THREE.MeshBasicMaterial({ color: "#3fae6e", transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }), free: new THREE.MeshBasicMaterial({ color: "#fff4d6", transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }) };
+const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 6, 6), clothGeo = new THREE.PlaneGeometry(2.4, 1.3, 6, 1);
+{ const a = clothGeo.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 2.4) * 0.16); clothGeo.computeVertexNormals() }
+const poleMat = new THREE.MeshStandardMaterial({ color: "#6b4a2a", roughness: 0.9 }), clothMat = new THREE.MeshStandardMaterial({ color: "#1f7a44", roughness: 0.8, side: THREE.DoubleSide });
+// borders laid along the ground, green around what we hold, and a flag in each claimed land
+function drawLands() {
+  if (G.landMesh) { G.landMesh.traverse((m) => { if (m.userData.own) m.geometry.dispose() }); scene.remove(G.landMesh) }
+  const g = G.landMesh = new THREE.Group(); g.userData.decor = true; scene.add(g);
+  for (const held of [true, false]) {
+    const pos = [], idx = [];
+    for (const { i, j, a, b } of G.borders) {
+      if ((G.lands[i].held !== G.lands[j].held) !== held) continue;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(len / 1.5)), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, w = held ? 0.28 : 0.16;
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + ux * len * k / n, z = a[1] + uz * len * k / n, v = pos.length / 3;
+        for (const q of [-w, w]) { const px = x - uz * q, pz = z + ux * q; pos.push(px, groundH(px, pz) + 0.14, pz) }
+        if (k < n && (held || k % 3 < 2)) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+      }
+    }
+    if (!idx.length) continue;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, held ? LAND_MAT.held : LAND_MAT.free); m.userData.own = true; m.renderOrder = 1; g.add(m);
+  }
+  for (const d of G.lands) if (d.held && !d.home) {
+    const y = groundH(d.at[0], d.at[1]), pole = new THREE.Mesh(poleGeo, poleMat), cloth = new THREE.Mesh(clothGeo, clothMat);
+    pole.position.set(d.at[0], y + 3, d.at[1]); cloth.position.set(d.at[0] + 1.25, y + 5.2, d.at[1]); pole.castShadow = cloth.castShadow = true; g.add(pole, cloth);
+  }
+}
+// the names on the field: a land we hold or could claim next is a button, the others are plain lettering
+function refreshLands() {
+  if (!G.lands.length) return;
+  G.labels = [];
+  for (const d of G.lands) {
+    const b = $("#lands").children[d.i], [mx, mz] = d.mark || d.at;
+    d.chip = d.held || !!d.closed || landNear(d);
+    if (!d.chip) { G.labels.push([d.name, mx, mz]); b.style.display = "none"; continue }
+    const ready = !d.held && !d.closed && !claimRefuses(d) && canPay(claimCost());
+    b.className = d.held ? "held" : d.closed ? "closed" : ready ? "ready" : "";
+    const t = d.held ? `<b>${d.name}</b><small>${landUsed(d)}/${d.slots}</small>` : d.closed ? `<b>${d.name}</b>` : `<b>${d.name}</b><small>${ready ? "Claim" : ""} <i class="rc f"></i>${claimCost().f}</small>`;
+    if (b._h !== t) { b._h = t; b.innerHTML = t }
+  }
+}
+function placeLands() {
+  if (!G.lands.length) return;
+  for (const d of G.lands) if (d.chip) {
+    const [mx, mz] = d.mark || d.at, [x, y, z] = toScreen(mx, groundH(mx, mz) + (d.held && !d.home ? 7.4 : 2), mz), b = $("#lands").children[d.i], on = z < 1 && x > -60 && y > 0 && x < innerWidth + 60 && y < innerHeight;
+    b.style.display = on ? "" : "none"; if (on) b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+  }
+}
+// a land with none of our soldiers or buildings in it is lost if the enemy stands in it for a while
+function updateLands(dt) {
+  if (!G.lands.length || (G.landT = (G.landT || 0) - dt) > 0) return; G.landT = 0.5;
+  const foes = G.lands.map(() => 0), guard = G.lands.map(() => false);
+  for (const e of ents) {
+    if (!e.team || e.cat === "res" || e.d.wall) continue; const i = landAt(e.x, e.z).i;
+    if (e.team === "player") { if (e.cat === "building" ? e.built >= 1 : e.type !== "worker") guard[i] = true } else if (e.cat === "unit") foes[i]++;
+  }
+  for (const d of G.lands) {
+    if (!d.held || d.home) continue;
+    if (foes[d.i] < 2 || guard[d.i]) { d.loseT = 0; continue }
+    if (!d.loseT) { msg(`The enemy is in ${d.name}! Send soldiers or lose it.`, "bad", () => { cam.x = d.at[0]; cam.z = d.at[1]; clampCam() }); ping(d.at[0], d.at[1]) }
+    d.loseT += 0.5;
+    if (d.loseT > 15) { d.held = false; d.loseT = 0; msg(`${d.name} is lost.`, "bad"); drawLands() }
+  }
+}
+function landPanel(d) {
+  const gives = (d.gives || []).map((t) => `<div><b class="tr">${TRAITS[t].name}</b> ${TRAITS[t].tip}</div>`).join("");
+  const why = d.held || d.closed ? "" : claimRefuses(d), c = claimCost();
+  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people.`}</div>${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
+  const ch = d.held || d.closed ? "" : `<button data-act="claim" data-arg="${d.i}" class="claim ${why || !canPay(c) ? "poor" : ""}"><b>Claim</b><small>${costIcons(c)}</small></button>`;
+  return [h, ch];
+}
+
+// ------------------------------------------------------------------ the saved battle
+// Saved every 15 seconds, when the page is hidden and on leaving. The field is laid out again from its seed, then
+// everything that has changed since is put back.
+const SAVE_KEY = "rashidun3d.battle";
+const readSave = () => { try { const s = JSON.parse(store.get(SAVE_KEY) || "null"); return s && s.v === 1 && MISSIONS.some((m) => m.id === s.m) ? s : null } catch (e) { return null } };
+const clearSave = () => store.set(SAVE_KEY, "null");
+const r2 = (v) => Math.round(v * 100) / 100;
+function saveBattle() {
+  if (!G || G.over || !G.lands) return;
+  const fms = [], plain = (o) => { if (!o) return null; const { fm, slot, then, chk, lastD, detour, ...q } = o; if (then) q.then = plain(then); return q };
+  const E = ents.map((e) => {
+    const o = { i: e.id, s: e.si, c: e.cat[0], t: e.type, m: e.team, x: r2(e.x), z: r2(e.z) };
+    if (e.cat === "res") { o.a = r2(e.amount); return o }
+    o.h = r2(e.hp); o.b = r2(e.born); if (e.nm) o.nm = e.nm; if (e.fowSeen) o.fs = 1;
+    if (e.cat === "building") { o.bu = r2(e.built); if (e.queue.length) { o.q = e.queue; o.p = r2(e.prog) } if (e.rally) o.r = e.rally; return o }
+    if (e.order) { o.o = plain(e.order); if (e.order.fm) { let k = fms.indexOf(e.order.fm); if (k < 0) k = fms.push(e.order.fm) - 1; o.f = k } }
+    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.label) { o.l = e.label; o.su = e.sub }
+    return o;
+  });
+  let bits = ""; for (let i = 0; i < FOW.seen.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) if (FOW.seen[i + k]) b |= 1 << k; bits += String.fromCharCode(b) }
+  const { seen, ...ai } = G.ai;
+  store.set(SAVE_KEY, JSON.stringify({ v: 1, m: G.m.id, seed: G.seed, diff: Object.keys(DIFF).find((k) => DIFF[k] === G.D), camp: G.camp, time: r2(G.time), res: G.res, ai, seen: [...(seen || [])], research: G.research, stats: G.stats, groups: G.groups,
+    events: G.events.map((e) => ({ sent: e.sent, next: e.next, warned: !!e.warned })), lands: G.lands.map((d) => d.held ? 1 : 0), cam: { x: cam.x, z: cam.z, yaw: cam.yaw, dist: cam.dist }, next: nextId, fog: btoa(bits), E }));
+}
+// take something off the field without rubble, noise or a fallen body
+function quietRemove(e) { e.dead = true; const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); if (e.cat !== "unit") markRect(e.x, e.z, e.cat === "res" ? e.d.size * 0.8 : e.d.size, 0); scene.remove(e.mesh) }
+function loadBattle(s) {
+  setupMission(MISSIONS.find((m) => m.id === s.m), s);
+  const laid = new Map(ents.map((e) => [e.si, e])), used = new Set(), match = new Map();
+  for (const o of s.E) { const e = o.s != null && laid.get(o.s); if (e && e.type === o.t && e.team === o.m && (e.cat === "unit" || Math.hypot(e.x - o.x, e.z - o.z) < 0.1)) { used.add(e); match.set(o, e) } }
+  for (const e of [...ents]) if (!used.has(e)) quietRemove(e);
+  byId.clear();
+  const fms = {};
+  for (const o of s.E) {
+    const e = match.get(o) || (o.c === "r" ? spawnResource(o.t, o.x, o.z) : o.c === "b" ? spawnBuilding(o.t, o.m, o.x, o.z, o.bu >= 1) : spawnUnit(o.t, o.m, o.x, o.z));
+    if (e.id !== o.i) byId.delete(e.id);
+    e.id = o.i; e.si = o.s ?? null;
+    if (o.c === "r") { e.amount = o.a; continue }
+    e.hp = o.h; e.born = o.b; if (o.nm) e.nm = o.nm; e.fowSeen = !!o.fs;
+    if (o.c === "b") { e.built = o.bu; e.mesh.scale.set(1, o.bu >= 1 ? 1 : 0.15 + 0.85 * o.bu, 1); e.queue = o.q || []; e.prog = o.p || 0; e.rally = o.r || null; continue }
+    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.l) { e.label = o.l; e.sub = o.su }
+    if (o.f != null) (fms[o.f] = fms[o.f] || []).push(e);
+  }
+  for (const e of ents) byId.set(e.id, e);
+  nextId = Math.max(s.next, ...ents.map((e) => e.id + 1)); compDirty = true;
+  G.time = s.time; G.res = s.res; G.ai = { ...s.ai, seen: new Map(s.seen) }; G.research = s.research; G.stats = s.stats; G.groups = s.groups || {};
+  G.events.forEach((e, i) => Object.assign(e, s.events[i] || {}));
+  G.lands.forEach((d, i) => { if (s.lands[i] != null) d.held = !!s.lands[i] });
+  FOW.g = G; FOW.t = 0; FOW.data.fill(0); const bits = atob(s.fog); for (let i = 0; i < FOW.seen.length; i++) FOW.seen[i] = (bits.charCodeAt(i >> 3) >> (i & 7)) & 1;
+  // bodies of troops on the march form up again where they stand and go on
+  for (const g of Object.values(fms)) { const o = g[0].order; orderMove(g, o.x, o.z, o.type === "amove") }
+  Object.assign(cam, s.cam); drawLands(); refreshLands();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { saveBattle(); if (G && !G.over && !G.paused) togglePause(); if (Sound.ctx) Sound.ctx.suspend() } else if (Sound.ctx) Sound.ctx.resume();
+});
+addEventListener("pagehide", saveBattle);
 
 // ------------------------------------------------------------------ input
 const overlay = $("#overlay"), oc = overlay.getContext("2d");
@@ -1457,7 +1653,7 @@ addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false });
 
 function setSel(list) { if (G && (list.length !== G.sel.length || list.some((e, i) => e !== G.sel[i]))) G.buildOpen = false;
   setSel0(list) }
-function setSel0(list) { for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) { s.ring.visible = true; s.ring.material = s.team === "player" ? RING.player : s.team ? RING.enemy : RING.res } panel() }
+function setSel0(list) { G.dsel = null; for (const s of G.sel) if (s.ring) s.ring.visible = false; G.sel = list.filter((e) => e && !e.dead); for (const s of G.sel) { s.ring.visible = true; s.ring.material = s.team === "player" ? RING.player : s.team ? RING.enemy : RING.res } panel() }
 function clickSelect(hit, add) {
   if (!hit) { if (!add) setSel([]); return }
   const now = performance.now();
@@ -1520,6 +1716,7 @@ function startPlace(type) {
 }
 function cancelPlace() { if (ghost) scene.remove(ghost); ghost = null; if (G) G.place = null }
 function placeOK(type, x, z) {
+  if (landRefuses(type, x, z)) return false;
   const h = BUILDINGS[type].size / 2 + 0.5;
   for (let i = cx(x - h); i <= cx(x + h); i++) for (let j = cz(z - h); j <= cz(z + h); j++) if (blocked[j * N + i]) return false;
   if (Math.abs(x) > HALF - h || Math.abs(z) > HALF - h) return false;
@@ -1532,7 +1729,7 @@ function placeBuilding(px, py, keep) {
 function placeAt(type, gx, gz, keep) {
   const d = BUILDINGS[type];
   const x = Math.round(gx / CELL) * CELL, z = Math.round(gz / CELL) * CELL;
-  if (!placeOK(type, x, z)) { msg("Cannot build there.", "bad"); return null }
+  if (!placeOK(type, x, z)) { msg(landRefuses(type, x, z) || "Cannot build there.", "bad"); return null }
   if (!canPay(d.cost)) { msg(`Not enough: ${costStr(d.cost)}.`, "bad"); cancelPlace(); return }
   pay(d.cost);
   for (const e of ents) if (e.cat === "unit" && e.team === "player" && Math.hypot(e.x - x, e.z - z) < d.size / 2 + 0.6) { e.x = x + (d.size / 2 + 1.2) * Math.sign(e.x - x || 1); }
@@ -1548,6 +1745,12 @@ function placeAt(type, gx, gz, keep) {
 function panel() {
   const box = $("#selinfo"), cmds = $("#cmds"); let h = "", c = "";
   const sel = G.sel;
+  if (!sel.length && G.dsel != null && G.lands[G.dsel]) {
+    const [lh, lc] = landPanel(G.lands[G.dsel]);
+    if (box._h !== lh) { box._h = lh; box.innerHTML = lh }
+    if (cmds._h !== lc) { cmds._h = lc; cmds.innerHTML = lc; cmds.querySelectorAll("button[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act, b.dataset.arg)) }
+    return;
+  }
   if (!sel.length) { box.innerHTML = `<p class="dim">${isTouch ? "Tap a unit to select it, then tap the ground or an enemy to send it. Drag to look around, pinch to zoom. Select workers to build." : "Drag to select troops. Right-click to move or attack. Select workers to build."}</p>`; box._h = cmds._h = null; cmds.innerHTML = cmdButtons([]); return }
   if (sel.length === 1) {
     const e = sel[0];
@@ -1612,6 +1815,7 @@ function btn(act, arg, name, cost, hot, tip, icon) {
 }
 function act(a, arg) {
   sfx("tap");
+  if (a === "claim") { claimLand(G.lands[+arg]); refreshLands(); panel(); return }
   if (a === "buildmenu") { G.buildOpen = true; panel(); return }
   if (a === "buildback") { G.buildOpen = false; panel(); return }
   if (a === "build") { G.buildOpen = false; startPlace(arg); panel() }
@@ -1770,8 +1974,8 @@ const Sound = {
 };
 let sfxBudget = 0;
 function sfx(n) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n) }
-function sfxNear(n, e, vol = 1) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * vol * (1 - d / cam.dist), 0.94 + Math.random() * 0.12) } }
-const pick = (...a) => a[Math.random() * a.length | 0];
+function sfxNear(n, e, vol = 1) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * vol * (1 - d / cam.dist), 0.94 + RNG() * 0.12) } }
+const pick = (...a) => a[RNG() * a.length | 0];
 // soldiers' and workers' sounds are throttled per sound, so a big fight is a texture, not a wall
 const lastS = {};
 function sfxThrottled(n, e, gap, vol) { const t = performance.now(); if (t - (lastS[n] || 0) < gap * 1000) return; lastS[n] = t; sfxNear(n, e, vol) }
@@ -1779,10 +1983,10 @@ function sfxThrottled(n, e, gap, vol) { const t = performance.now(); if (t - (la
 // ------------------------------------------------------------------ loop
 function simulate(dt) {
   for (const e of [...ents]) { if (e.dead) continue; if (e.cat === "unit") { updateUnit(e, dt); e.wasMoving = e.moving } else if (e.cat === "building") updateBuilding(e, dt) }
-  separate(); updateProjectiles(dt); updateAI(dt); updateEvents();
+  separate(); updateProjectiles(dt); updateAI(dt); updateEvents(); updateLands(dt);
   for (const e of ents) animate(e, dt);
 }
-let last = performance.now(), riverT = 0;
+let last = performance.now(), riverT = 0, speed = store.get("rashidun3d.speed") === "2" ? 2 : 1;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; sfxBudget = Math.max(0, sfxBudget - dt * 8);
@@ -1791,36 +1995,38 @@ function frame(now) {
   if (G && MAPD && (riverT -= dt) <= 0) { riverT = 0.3; let d = 1e9; for (const c of MAPD.cuts) if (c.kind === "river" || c.kind === "gorge") d = Math.min(d, nearLine(c.L, cam.x, cam.z).d - c.w / 2); Sound.water(d < 60 ? 0.55 * (1 - Math.max(0, d) / 60) * (1 - clamp((cam.dist - 40) / 120, 0, 0.7)) : 0) }
   if (!G) { cam.yaw += dt * 0.025; placeCamera(); renderer.render(scene, camera); return }
   if (!G.paused) {
-    G.time += dt;
     const sp = cam.dist * 0.9 * dt, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
     let mx = 0, mz = 0;
     if (keys.arrowleft) mx -= 1; if (keys.arrowright) mx += 1; if (keys.arrowup) mz -= 1; if (keys.arrowdown) mz += 1;
     if (mouse.in && !isTouch && !drag) { const r = canvas.getBoundingClientRect(); if (mouse.x < r.left + 8) mx -= 1; if (mouse.x > r.right - 8) mx += 1; if (mouse.y < r.top + 8) mz -= 1; if (mouse.y > r.bottom - 8) mz += 1 }
     cam.x += (mx * c + mz * s) * sp; cam.z += (-mx * s + mz * c) * sp; clampCam();
-    simulate(dt);
+    for (let k = 0; k < speed; k++) { G.time += dt; simulate(dt) }
     updateFog(dt);
+    if ((G.saveT = (G.saveT ?? 15) - dt) <= 0) { G.saveT = 15; saveBattle() }
     for (let i = dying.length - 1; i >= 0; i--) if (dying[i](dt)) dying.splice(i, 1);
     for (let i = markers.length - 1; i >= 0; i--) { const m = markers[i]; m.t += dt; m.m.scale.setScalar(0.4 + m.t * 2); m.m.material.opacity = 1 - m.t / 0.6; if (m.t > 0.6) { scene.remove(m.m); markers.splice(i, 1) } }
     if (ghost) { const g = groundAt(mouse.x, mouse.y); if (g) { const x = Math.round(g.x / CELL) * CELL, z = Math.round(g.z / CELL) * CELL; ghost.position.set(x, 0, z); const ok = placeOK(G.place, x, z); ghost.traverse((c) => { if (c.isMesh) c.material.color.set(ok ? "#9cf0a8" : "#ff7070") }) } }
     G.combatT -= dt; Sound.playMusic(G.combatT > 0 ? "battle" : "campaign");
-    if ((G.panelT = (G.panelT || 0) - dt) <= 0) { G.panelT = 0.25; updateTopBar(); updateHeroes(); if (G.sel.length) panel(); else if (!$("#cmds").innerHTML) panel() }
+    if ((G.panelT = (G.panelT || 0) - dt) <= 0) { G.panelT = 0.25; updateTopBar(); updateHeroes(); refreshLands(); if (G.sel.length || G.dsel != null) panel(); else if (!$("#cmds").innerHTML) panel() }
   }
   if (cam.yawTo !== undefined) { const d = cam.yawTo - cam.yaw; cam.yaw += d * Math.min(1, dt * 7); if (Math.abs(d) < 0.002) { cam.yaw = cam.yawTo; cam.yawTo = undefined } }
   if (!G || !G.paused) updatePuffs(dt);
   placeCamera();
   FOW.on.value = FOW.enabled && G && FOW.g === G ? 1 : 0;
   renderer.render(scene, camera);
-  drawOverlay();
+  drawOverlay(); placeLands();
   if ((G.miniT = (G.miniT || 0) - dt) <= 0) { G.miniT = 0.2; drawMinimap() }
 }
 
 // ------------------------------------------------------------------ menus
 function showMenu(html) { $("#menu-body").innerHTML = html; $("#menu").classList.add("show") }
 function hideMenu() { $("#menu").classList.remove("show") }
+const savedAs = (s) => `${MISSIONS.find((m) => m.id === s.m).title} · ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, "0")}`;
 function mainMenu() {
-  const done = JSON.parse(store.get("rashidun3d.done") || "{}");
+  const done = JSON.parse(store.get("rashidun3d.done") || "{}"), sv = readSave();
   showMenu(`<div class="kicker">A real-time strategy game · 11–21 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
+    ${sv ? `<div class="row"><button class="primary" id="cont">Continue ${savedAs(sv)}</button></div>` : ""}
     ${campaignMap(done)}
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="fsmenu" class="small" title="Full screen">⛶ Full screen</button><button id="newcamp" class="small">Start the campaign anew</button></div>
@@ -1832,9 +2038,14 @@ function mainMenu() {
       <li>Walled towns and gardens: soldiers ordered at something behind a wall go for the nearest gate. Arrows do little to walls; towers shoot back. Fords and caltrops slow an army; caltrops also wound.</li>
       <li>Ctrl+number: make a group. Number: select it. Space: centre on selection. Period: next idle worker. Esc: pause.</li>
       <li>On a touch screen: tap to select, tap the ground or an enemy to order, drag with one finger to pan, pinch to zoom, twist two fingers to rotate. The ⟲ ⟳ ＋ － buttons do the same.</li></ul></details>`);
+  if (sv) $("#cont").onclick = () => {
+    Sound.init(); landscape();
+    try { loadBattle(sv) } catch (e) { console.error(e); clearSave(); G = null; location.reload(); return }
+    hideMenu(); $("#hud").classList.add("show"); setSel([]); msg("Your battle goes on from where it was saved.", "good");
+  };
   const fm = $("#fsmenu"); if (fm) { fm.onclick = () => toggleFullscreen(() => { fm.textContent = "Not allowed here: open in Chrome"; fm.disabled = true }); fsRefresh() }
   $("#menu-body").querySelectorAll("button[data-diff]").forEach((b) => b.onclick = () => { store.set("rashidun3d.difficulty", b.dataset.diff); sfx("select"); mainMenu() });
-  $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); mainMenu() };
+  $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); clearSave(); if (G) G.over = true; mainMenu() };
   $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
     Sound.init();
     if (b.classList.contains("locked")) { const id = MISSIONS[+b.dataset.m].id, need = (LANDS[id] && LANDS[id].needs[0]) || "yamama", t = $("#cmap-tip");
@@ -1888,12 +2099,13 @@ function briefing(m) {
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
+    ${readSave() ? `<p class="dim">Beginning a new battle replaces your saved one (${savedAs(readSave())}).</p>` : ""}
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
   $("#go").onclick = () => { landscape(); hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
   $("#back").onclick = mainMenu;
 }
 function endScreen(win) {
-  const m = G.m; G.paused = true; Sound.play(win ? "victory" : "defeat");
+  const m = G.m; G.paused = true; clearSave(); Sound.play(win ? "victory" : "defeat");
   const done = JSON.parse(store.get("rashidun3d.done") || "{}"), firstWin = win && !done[m.id];
   let carried = "", council = [];
   if (win) {
@@ -1909,7 +2121,7 @@ function endScreen(win) {
     carried = `<div class="carry"><b>Carried to the next battle</b><span>${camp.veterans.length ? `★ Veterans: ${names}` : "No veterans survived"}</span><span>Spoils: ${costStr(camp.spoils) || "none"}</span></div>`;
     // the war council: after the first win of each battle, choose one lasting advantage
     const left = Object.keys(BOONS).filter((k) => !camp.boons.includes(k));
-    if (firstWin && left.length && MISSIONS.some((x) => !done[x.id])) council = left.sort(() => Math.random() - 0.5).slice(0, 3);
+    if (firstWin && left.length && MISSIONS.some((x) => !done[x.id])) council = left.sort(() => RNG() - 0.5).slice(0, 3);
   }
   const mins = Math.floor(G.time / 60);
   showMenu(`<div class="kicker">${m.year}</div><h2>${win ? "Victory at " + m.title : "Defeat at " + m.title}</h2>
@@ -1930,10 +2142,12 @@ function endScreen(win) {
 }
 function togglePause() {
   if (!G || G.over) return; G.paused = !G.paused;
-  if (G.paused) { showMenu(`<h2>Paused</h2><div class="row"><button class="primary" id="resume">Resume</button><button id="quit">Leave battle</button></div>`); $("#resume").onclick = togglePause; $("#quit").onclick = () => { G.paused = true; $("#hud").classList.remove("show"); mainMenu() } }
+  if (G.paused) { saveBattle(); showMenu(`<h2>Paused</h2><div class="row"><button class="primary" id="resume">Resume</button><button id="quit">Save and leave</button></div>`); $("#resume").onclick = togglePause; $("#quit").onclick = () => { G.paused = true; $("#hud").classList.remove("show"); mainMenu() } }
   else hideMenu();
 }
 $("#pausebtn").onclick = togglePause;
+const speedLabel = () => { $("#speedbtn").textContent = speed + "×"; $("#speedbtn").classList.toggle("on", speed > 1) };
+$("#speedbtn").onclick = () => { speed = speed === 1 ? 2 : 1; store.set("rashidun3d.speed", String(speed)); speedLabel(); sfx("tap") }; speedLabel();
 // full screen: the browser's bars hidden and, on a phone, the screen held sideways
 const fsEl = document.documentElement, canFS = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
 const inFS = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -1986,5 +2200,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
+  if (location.hash === "#debug") window.__rts = { saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

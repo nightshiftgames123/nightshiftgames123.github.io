@@ -1,0 +1,213 @@
+/* Banners of the Rightly Guided: the gilded interface.
+   Dark lacquer panels in gilded frames with eight-pointed stars at the corners, a docked command bar along the
+   bottom (portrait, name, units, orders), the minimap in its own frame, and the commanders as medallions down the
+   left side. Our own look, drawn from Islamic metalwork and manuscript borders. Phone in landscape first.
+   Every rule is under body.dk so it sits above the older styles in index.html. */
+
+body.dk {
+  --bg1: #272434; --bg2: #17151f; --bg3: #100e16;
+  --gilt: #c9973f; --gilt-hi: #f0cf7a; --gilt-lo: #6b4a1a;
+  --ink: #efe2c2; --ink-2: #b5a37f; --ink-3: #857455;
+  --tile1: #2c3650; --tile2: #1a2034;
+  --green: #3fae6e; --red: #d4573c;
+  --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23d9a842' stroke='%23493110' stroke-width='.9'%3E%3Crect x='4.2' y='4.2' width='11.6' height='11.6'/%3E%3Crect x='4.2' y='4.2' width='11.6' height='11.6' transform='rotate(45 10 10)'/%3E%3C/g%3E%3Ccircle cx='10' cy='10' r='2.6' fill='%23f4dc92' stroke='%23493110' stroke-width='.8'/%3E%3C/svg%3E");
+  --girih: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23d9a842' stroke-width='.8'%3E%3Cpath d='M20 4l4.7 11.3L36 20l-11.3 4.7L20 36l-4.7-11.3L4 20l11.3-4.7z'/%3E%3Cpath d='M0 0l8 8M40 0l-8 8M0 40l8-8M40 40l-8-8'/%3E%3C/g%3E%3C/svg%3E");
+  color: var(--ink);
+}
+
+/* ---------- the frame every panel wears ---------- */
+body.dk .frame {
+  position: relative;
+  background: linear-gradient(rgba(255,255,255,0), rgba(255,255,255,0)), var(--girih) 0 0 / 40px 40px, linear-gradient(180deg, var(--bg1), var(--bg2));
+  background-blend-mode: normal;
+  border: 2px solid var(--gilt);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--gilt-lo), inset 0 0 0 3px rgba(0,0,0,.45), inset 0 0 18px rgba(0,0,0,.5), 0 0 0 1px #07060a, 0 8px 18px rgba(0,0,0,.55);
+}
+body.dk .frame::before, body.dk .frame::after { content: ""; position: absolute; top: -9px; width: 18px; height: 18px; background: var(--star) center / contain no-repeat; pointer-events: none; z-index: 2; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)) }
+body.dk .frame::before { left: -9px } body.dk .frame::after { right: -9px }
+/* the girih pattern is only a whisper */
+body.dk .frame { background: linear-gradient(180deg, rgba(39,36,52,.97), rgba(23,21,31,.97)) }
+body.dk .frame > * { position: relative; z-index: 1 }
+
+/* ---------- top: resources on a gilded plate, the countdown in the middle, square buttons on the right ---------- */
+body.dk #top { background: none; box-shadow: none; border: 0; height: auto; padding: 12px 14px 0; gap: 8px; pointer-events: none; align-items: flex-start }
+body.dk #top::before, body.dk #top::after { display: none }
+body.dk #top > * { pointer-events: auto }
+body.dk #res { display: flex; gap: 2px; padding: 3px 6px }
+body.dk #top .r { background: none; border: 0; box-shadow: none; border-radius: 0; height: 30px; padding: 0 12px 0 4px; gap: 6px; color: var(--ink); font: 700 15px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; display: flex; align-items: center }
+body.dk #top .r + .r { border-left: 1px solid rgba(201,151,63,.35) }
+body.dk #top .r i { width: 22px; height: 22px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)) }
+body.dk #top .r .lbl { display: none }
+body.dk #top .sp { flex: 1 }
+body.dk #wave { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); height: 32px; padding: 0 16px; display: flex; gap: 8px; align-items: center; color: var(--ink); font: 700 14px Inter, sans-serif;
+  background: linear-gradient(180deg, var(--bg1), var(--bg2)); border: 2px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 0 0 1px #07060a, 0 6px 14px rgba(0,0,0,.5) }
+body.dk #wave:empty { display: none }
+body.dk #wave em { color: var(--ink-2); font: 600 10px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; font-style: normal }
+body.dk #wave b { color: #ff9f7a }
+body.dk #wave.soon { border-color: var(--red); box-shadow: inset 0 0 0 1px #5a1a0c, 0 0 14px rgba(212,87,60,.6) }
+body.dk #clock { display: none }
+body.dk #top .icon, body.dk #camctl button {
+  width: 36px; height: 36px; padding: 0; border-radius: 4px; display: grid; place-items: center; font-size: 15px; color: var(--gilt-hi);
+  background: linear-gradient(180deg, #33304a, #1a1824); border: 2px solid var(--gilt); box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 0 0 1px #07060a, 0 4px 10px rgba(0,0,0,.5) }
+body.dk #top .icon:hover, body.dk #camctl button:hover { border-color: var(--gilt-hi); background: linear-gradient(180deg, #3d3956, #201d2c) }
+body.dk #top .icon:active, body.dk #camctl button:active { transform: translateY(1px) }
+body.dk #camctl { top: 60px; right: 14px; gap: 8px }
+
+/* ---------- the commanders, as medallions down the left ---------- */
+body.dk #heroes { position: absolute; left: 14px; top: 62px; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; z-index: 5 }
+body.dk #heroes:empty { display: none }
+body.dk #heroes button { --hp: 1; position: relative; width: 54px; height: 54px; padding: 0; border-radius: 50%; cursor: pointer; border: 0;
+  background: conic-gradient(var(--green) calc(var(--hp) * 360deg), #3a1a14 0); box-shadow: 0 0 0 2px var(--gilt), 0 0 0 3px #07060a, 0 4px 10px rgba(0,0,0,.6) }
+body.dk #heroes button img { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); border-radius: 50%; object-fit: cover; background: #1a1622 }
+body.dk #heroes button i { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; background: var(--star) center / contain no-repeat }
+body.dk #heroes button.on { box-shadow: 0 0 0 2px var(--gilt-hi), 0 0 0 3px #07060a, 0 0 14px rgba(240,207,122,.7) }
+body.dk #heroes button.hurt { background: conic-gradient(var(--red) calc(var(--hp) * 360deg), #3a1a14 0) }
+
+/* ---------- messages: dark plates under the countdown ---------- */
+body.dk #msgs { top: 54px; left: 50%; transform: translateX(-50%); right: auto; align-items: center; width: min(560px, 60vw) }
+body.dk .msg { background: linear-gradient(180deg, rgba(39,36,52,.95), rgba(23,21,31,.95)); color: var(--ink); border: 1px solid var(--gilt-lo); border-left: 3px solid var(--gilt); border-radius: 4px; padding: 6px 12px; box-shadow: 0 4px 12px rgba(0,0,0,.5); font: 600 13px Inter, sans-serif; text-align: left }
+body.dk .msg.bad { border-left-color: var(--red) } body.dk .msg.good { border-left-color: var(--green) }
+body.dk .msg.go:hover { border-color: var(--gilt) }
+
+/* ---------- bottom: the minimap in its frame, then the docked command bar ---------- */
+body.dk #bottom { background: none; box-shadow: none; border: 0; height: auto; padding: 0 14px 12px; gap: 14px; align-items: flex-end; pointer-events: none }
+body.dk #bottom::before, body.dk #bottom::after { display: none }
+body.dk #bottom > * { pointer-events: auto }
+body.dk #mapframe { flex: none; padding: 5px; line-height: 0 }
+body.dk #minimap { width: 150px; height: 150px; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px #000; display: block }
+body.dk #dock { flex: 0 1 auto; margin: 0 auto; display: flex; align-items: stretch; min-height: 0; padding: 0 }
+/* the selected thing: a framed portrait, then its name, health and a line about it */
+body.dk #selinfo { flex: 0 0 300px; max-height: 150px; overflow: hidden; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 10px 12px; display: flex; gap: 12px; align-items: flex-start; color: var(--ink); font: 500 12.5px/1.35 Inter, sans-serif }
+body.dk #selinfo:empty { display: none }
+body.dk #selinfo > p.dim { margin: 0; align-self: center }
+body.dk .pframe { flex: none; width: 82px; height: 82px; padding: 3px; background: linear-gradient(180deg, #3a3550, #1b1926); border: 2px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 0 0 1px #07060a }
+body.dk .pframe .portrait { float: none; margin: 0; width: 100%; height: 100%; border: 0; border-radius: 2px; box-shadow: none; object-fit: cover; display: block }
+body.dk .pframe .portrait.icon3d { background-color: #232032; background-size: 92%; background-repeat: no-repeat; background-position: center; box-shadow: inset 0 0 14px rgba(0,0,0,.6) }
+body.dk .sbody { min-width: 0; flex: 1 }
+body.dk .pframe { position: relative }
+body.dk .pframe .count { position: absolute; right: 2px; bottom: 2px; min-width: 20px; padding: 0 5px; font: 700 12px/18px Inter, sans-serif; text-align: center; color: #fff; background: rgba(10,8,16,.85); border: 1px solid var(--gilt); border-radius: 3px }
+body.dk #selinfo h3 { margin: 0 0 1px; font: 700 18px/1.15 Amiri, Georgia, serif; color: var(--gilt-hi); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+body.dk #selinfo h3 .ra { font-size: 13px; color: var(--ink-2) }
+body.dk .dim, body.dk #selinfo .dim { color: var(--ink-2) }
+body.dk #selinfo .tip { color: var(--ink-3); margin: 4px 0 0; font-size: 11.5px }
+body.dk .hp { margin: 5px 0 3px; height: 12px; background: #2a1712; border: 1px solid var(--gilt-lo); border-radius: 2px; box-shadow: inset 0 1px 3px rgba(0,0,0,.6) }
+body.dk .hp i { background: linear-gradient(180deg, #6fd394, #2f8a55); border-radius: 1px }
+body.dk .hp span { color: #fff; font: 700 9.5px/12px Inter, sans-serif; text-shadow: 0 1px 2px #000 }
+body.dk .queue button { background: var(--tile2); border: 1px solid var(--gilt-lo); border-radius: 3px; color: var(--ink); font-size: 11px }
+/* many selected: a row of unit slots with a count, like a muster roll */
+body.dk .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
+body.dk .chips .slot { position: relative; width: 46px; height: 52px; padding: 0; display: block; cursor: pointer; background: linear-gradient(180deg, var(--tile1), var(--tile2)); border: 1px solid var(--gilt); border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.5) }
+body.dk .chips .slot i { position: absolute; left: 1px; right: 1px; top: 1px; width: auto; height: 37px; background-size: 165% auto; background-position: center 38%; background-repeat: no-repeat }
+body.dk .chips .slot em { position: absolute; inset: 4px 2px 16px; font: 600 9px/1.1 Inter, sans-serif; font-style: normal; color: var(--ink-2); text-align: center; overflow: hidden }
+body.dk .chips .slot b { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; font: 700 10.5px/14px Inter, sans-serif; text-align: center; color: var(--ink); background: rgba(0,0,0,.45); border-top: 1px solid var(--gilt-lo) }
+body.dk .chips .slot:hover { border-color: var(--gilt-hi) }
+
+/* the orders: square tiles, a picture, a short name, the cost */
+body.dk #cmds { flex: 0 1 auto; width: auto; margin: 0; padding: 8px 10px 8px 12px; background: none; border: 0; border-left: 1px solid rgba(201,151,63,.45); border-radius: 0; box-shadow: none; display: flex; flex-wrap: wrap; align-content: center; gap: 5px; max-width: calc(7 * 70px + 6 * 5px + 24px); max-height: none; overflow: visible }
+body.dk #cmds:empty { display: none }
+body.dk #cmds button { --tw: 70px; position: relative; width: var(--tw); height: 70px; min-height: 0; padding: 4px 2px 3px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0; overflow: hidden; text-align: center; color: var(--ink);
+  background-color: var(--tile2); background-repeat: no-repeat; border: 1px solid var(--gilt); border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 10px 14px rgba(255,255,255,.04), 0 2px 4px rgba(0,0,0,.5); transition: border-color .1s, box-shadow .1s }
+body.dk #cmds button:hover { border-color: var(--gilt-hi); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), 0 0 10px rgba(240,207,122,.45) }
+body.dk #cmds button:active { transform: translateY(1px) }
+body.dk #cmds button.ic { padding-left: 2px; background-size: 40px 40px, 100% 100%; background-position: center 3px, 0 0 }
+body.dk #cmds b { font: 700 11px/1.15 Inter, sans-serif; padding: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-shadow: 0 1px 1px #000 }
+body.dk #cmds small { display: flex; justify-content: center; gap: 4px; width: 100%; white-space: nowrap; overflow: hidden; font: 600 10px Inter, sans-serif; color: var(--ink-2); font-variant-numeric: tabular-nums }
+body.dk #cmds small.dim { font-size: 9px; color: var(--ink-3) }
+body.dk #cmds small .no { color: #ff8a6a }
+body.dk #cmds button:not(.ic) { justify-content: center; background-color: #262236; background-image: linear-gradient(180deg, #3a3550, #211e2e) }
+body.dk #cmds button:not(.ic) b { font-size: 12px; color: var(--gilt-hi) }
+body.dk #cmds kbd { position: absolute; top: 2px; right: 2px; padding: 0 3px; font: 700 8.5px/12px Inter, sans-serif; color: var(--ink-3); background: rgba(0,0,0,.45); border: 0; border-radius: 2px }
+body.dk #cmds button.poor { opacity: 1 } body.dk #cmds button.poor b { color: var(--ink-3) } body.dk #cmds button.poor.ic { filter: saturate(.35) brightness(.8) }
+body.dk #cmds button.buildbtn { border-color: var(--gilt-hi); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), 0 0 0 1px var(--gilt-lo), 0 0 12px rgba(240,207,122,.35) }
+body.dk #cmds button.buildbtn b, body.dk #cmds button.back b { color: var(--gilt-hi) }
+body.dk .rc { width: 11px; height: 11px }
+body.dk #vignette { background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(10, 8, 16, .38) 100%) }
+
+/* ---------- menus: the same dark lacquer and gilt ---------- */
+body.dk #menu { background: radial-gradient(ellipse at 50% 40%, rgba(10,8,16,.2) 20%, rgba(10,8,16,.7) 100%) }
+body.dk #menu-body { position: relative; color: var(--ink); background: linear-gradient(180deg, rgba(39,36,52,.98), rgba(20,18,28,.98)); border: 2px solid var(--gilt); border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--gilt-lo), inset 0 0 0 4px rgba(0,0,0,.4), inset 0 0 0 5px rgba(201,151,63,.25), 0 0 0 1px #07060a, 0 24px 60px rgba(0,0,0,.6); padding: 24px 30px }
+body.dk #menu-body::before { display: none }
+body.dk #menu h1 { color: var(--gilt-hi); text-shadow: 0 2px 0 #000; font-size: 38px }
+body.dk #menu h2 { color: var(--gilt-hi) }
+body.dk #menu .ar { color: var(--gilt) }
+body.dk #menu .lead, body.dk #menu p { color: var(--ink) }
+body.dk .kicker { color: var(--gilt); font-weight: 700 }
+body.dk #menu .dim, body.dk .src { color: var(--ink-2) }
+body.dk .note { background: rgba(0,0,0,.25); border: 1px solid var(--gilt-lo); border-radius: 4px; color: var(--ink) }
+body.dk .cmap-head { color: var(--gilt) }
+body.dk .cmap { border: 2px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 40px rgba(60,30,0,.35), 0 0 0 1px #07060a }
+body.dk .cmap .node { background: linear-gradient(180deg, #2c2940, #191722); color: var(--ink); border: 1.5px solid var(--gilt); border-radius: 4px; box-shadow: 0 0 0 1px #07060a, 0 6px 14px rgba(0,0,0,.5) }
+body.dk .cmap .node .art { background-color: #120f18; border-bottom: 1px solid var(--gilt-lo) }
+body.dk .cmap .node b { color: var(--gilt-hi) }
+body.dk .cmap .node span { color: var(--ink-2) }
+body.dk .cmap .node.open { border-color: #f0a060; box-shadow: 0 0 0 1px #07060a, 0 0 14px rgba(240,160,96,.6) }
+body.dk .cmap .node.won { border-color: var(--green) }
+body.dk .cmap .node:hover { border-color: var(--gilt-hi) }
+body.dk #cmap-tip { background: rgba(16,14,22,.95); color: var(--ink); border: 1px solid var(--gilt); border-radius: 4px; padding: 6px 14px }
+body.dk .row button { background: linear-gradient(180deg, #3a3550, #1f1c2a); color: var(--ink); border: 1.5px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 3px 8px rgba(0,0,0,.5); padding: 10px 22px; font-weight: 700 }
+body.dk .row button:hover { border-color: var(--gilt-hi) }
+body.dk .row button.primary { background: linear-gradient(180deg, #2f8a55, #1c5a37); color: #fff; border-color: var(--gilt-hi) }
+body.dk .row button.primary:hover { background: linear-gradient(180deg, #38a065, #20663f) }
+body.dk button.small { padding: 6px 14px; font-size: 12.5px; opacity: 1 }
+body.dk .row.diff button.on { background: linear-gradient(180deg, #8a6424, #5a3e12); color: #fff5d8; border-color: var(--gilt-hi) }
+body.dk .faces b { color: var(--gilt-hi) } body.dk .faces figcaption { color: var(--ink-2) }
+body.dk .carry, body.dk .council { background: rgba(0,0,0,.25); border: 1px solid var(--gilt-lo); border-radius: 4px }
+body.dk .carry b, body.dk .council > b { color: var(--gilt-hi) }
+body.dk .carry span { color: var(--ink) }
+body.dk .boons button { background: linear-gradient(180deg, #2c2940, #191722); border: 1.5px solid var(--gilt-lo); border-radius: 4px; color: var(--ink) }
+body.dk .boons button b { color: var(--gilt-hi) } body.dk .boons button span { color: var(--ink-2) }
+body.dk .boons button:hover:not(:disabled) { border-color: var(--gilt-hi) }
+body.dk .boons button.chosen { border-color: var(--green); box-shadow: 0 0 0 2px rgba(63,174,110,.4) }
+body.dk details summary { color: var(--ink-2) }
+body.dk #loading { background: radial-gradient(ellipse at 50% 40%, #272434, #100e16); color: var(--gilt-hi) }
+body.dk #loadbar { background: #2a2534; border: 1px solid var(--gilt-lo); border-radius: 2px; height: 8px } body.dk #loadbar i { background: linear-gradient(90deg, var(--gilt), var(--gilt-hi)) }
+
+/* ---------- held upright on a phone: ask for landscape ---------- */
+#rotate { display: none }
+@media (orientation: portrait) and (pointer: coarse) {
+  body.dk #rotate { display: grid; place-items: center; position: fixed; inset: 0; z-index: 1000; background: radial-gradient(ellipse at 50% 40%, #272434, #0d0b12); color: #efe2c2; text-align: center; font-family: Inter, sans-serif }
+  body.dk #rotate > div { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px }
+  body.dk #rotate i { width: 46px; height: 78px; border: 3px solid #c9973f; border-radius: 9px; box-shadow: inset 0 0 0 2px #17151f, 0 0 18px rgba(201,151,63,.35); animation: turn 2.2s ease-in-out infinite }
+  body.dk #rotate b { font: 700 24px Amiri, Georgia, serif; color: #f0cf7a }
+  body.dk #rotate span { color: #b5a37f; font-size: 14px; max-width: 280px }
+}
+@keyframes turn { 0%, 25% { transform: rotate(0) } 55%, 85% { transform: rotate(-90deg) } 100% { transform: rotate(0) } }
+
+/* touch screens have no keyboard */
+@media (pointer: coarse) { body.dk #cmds kbd { display: none } body.dk #cmds button:active { transform: none; filter: brightness(1.25) } }
+
+/* ---------- a phone on its side ---------- */
+@media (max-height: 520px) {
+  body.dk .frame::before, body.dk .frame::after { width: 14px; height: 14px; top: -7px } body.dk .frame::before { left: -7px } body.dk .frame::after { right: -7px }
+  body.dk #top { padding: 7px 10px 0; gap: 6px }
+  body.dk #res { padding: 2px 4px }
+  body.dk #top .r { height: 26px; font-size: 13px; padding: 0 8px 0 3px; gap: 4px } body.dk #top .r i { width: 18px; height: 18px }
+  body.dk #wave { top: 7px; height: 28px; font-size: 12.5px; padding: 0 12px } body.dk #wave em { display: none }
+  body.dk #top .icon, body.dk #camctl button { width: 31px; height: 31px; font-size: 13px }
+  body.dk #camctl { top: 46px; right: 10px; gap: 5px }
+  body.dk #heroes { left: 10px; top: 46px; gap: 7px } body.dk #heroes button { width: 40px; height: 40px } body.dk #heroes button img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px) } body.dk #heroes button i { width: 12px; height: 12px }
+  body.dk #msgs { top: 42px } body.dk .msg { font-size: 11.5px; padding: 4px 10px }
+  body.dk #bottom { padding: 0 10px 7px; gap: 10px }
+  body.dk #mapframe { padding: 3px }
+  body.dk #minimap { width: 100px; height: 100px }
+  body.dk #selinfo { flex-basis: 210px; max-height: 120px; padding: 7px 8px; gap: 8px; font-size: 11px }
+  body.dk .pframe { width: 58px; height: 58px; padding: 2px }
+  body.dk #selinfo h3 { font-size: 14px; line-height: 1.08; white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 2px } body.dk #selinfo .tip { display: none }
+  body.dk #selinfo h3 .ra { display: none }
+  body.dk #selinfo .dim { font-size: 10.5px; line-height: 1.2 }
+  body.dk #selinfo { flex-basis: 220px }
+  body.dk .hp { height: 10px; margin: 3px 0 2px } body.dk .hp span { line-height: 10px; font-size: 8.5px }
+  body.dk .chips { gap: 4px; margin-top: 4px } body.dk .chips .slot { width: 36px; height: 42px } body.dk .chips .slot i { height: 28px } body.dk .chips .slot b { height: 12px; line-height: 12px; font-size: 9.5px }
+  body.dk #cmds { padding: 5px 6px 5px 8px; gap: 4px; max-width: calc(7 * 52px + 6 * 4px + 14px) }
+  body.dk #cmds button { --tw: 52px; height: 54px; padding: 2px 1px 2px }
+  body.dk #cmds button.ic { background-size: 28px 28px, 100% 100%; background-position: center 2px, 0 0 }
+  body.dk #cmds b { font-size: 9.5px } body.dk #cmds small { font-size: 8.5px; gap: 2px } body.dk #cmds small.dim { display: none }
+  body.dk #cmds button:not(.ic) b { font-size: 10.5px }
+  body.dk .rc { width: 9px; height: 9px; margin-right: 1px }
+  body.dk #menu-body { padding: 14px 18px }
+}
+
+body.dk #selinfo h3 .nw { white-space: nowrap }

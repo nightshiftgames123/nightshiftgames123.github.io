@@ -239,18 +239,23 @@
     #wave em, #clock { display: none }
   }
 </style>
-<link rel="stylesheet" href="ui.css?v=20261223b">
+<link rel="stylesheet" href="hud.css?v=20261223c">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="screen-orientation" content="landscape">
+<meta name="theme-color" content="#16141e">
 </head>
-<body class="tf">
+<body class="dk">
 <canvas id="view"></canvas>
 <canvas id="overlay"></canvas>
 <div id="loading">Banners of the Rightly Guided<div id="loadbar"><i></i></div></div>
 <div id="hud">
   <div id="top" class="hud">
+    <div id="res" class="frame">
     <span class="r" title="Food: dates and grain"><i style="background:#e0a040"></i><span class="lbl">Food</span> <span id="food">0</span></span>
     <span class="r" title="Wood"><i style="background:#8a5a32"></i><span class="lbl">Wood</span> <span id="wood">0</span></span>
     <span class="r" title="Gold"><i style="background:#f2c94c"></i><span class="lbl">Gold</span> <span id="gold">0</span></span>
     <span class="r" title="Population"><i style="background:#6fb3e0"></i><span class="lbl">Pop</span> <span id="pop">0</span></span>
+    </div>
     <span class="sp"></span>
     <small id="wave" title="Next enemy attack"></small>
     <small id="clock" title="Time in this battle"><em>Time</em><b>0:00</b></small>
@@ -258,17 +263,18 @@
     <button class="icon" id="soundbtn" title="Sound">🔊</button>
     <button class="icon" id="pausebtn" title="Pause (Esc)">❚❚</button>
   </div>
+  <div id="heroes"></div>
   <div id="msgs"></div>
   <div id="camctl" class="hud"><button id="rotL" title="Rotate left ( [ )">⟲</button><button id="rotR" title="Rotate right ( ] )">⟳</button><button id="zoomIn" title="Zoom in">＋</button><button id="zoomOut" title="Zoom out">－</button></div>
   <div id="vignette"></div>
   <div id="bottom" class="hud">
-    <canvas id="minimap" width="220" height="220" title="Click to look, right-click to send the selection"></canvas>
-    <div id="selinfo"></div>
-    <div id="cmds"></div>
+    <div id="mapframe" class="frame"><canvas id="minimap" width="220" height="220" title="Click to look, right-click to send the selection"></canvas></div>
+    <div id="dock" class="frame"><div id="selinfo"></div><div id="cmds"></div></div>
   </div>
 </div>
 <div id="menu"><div id="menu-body"></div></div>
-<script type="module" src="game.js?v=20261223b"></script>
+<div id="rotate"><div><i></i><b>Turn your phone sideways</b><span>Banners of the Rightly Guided is played in landscape.</span></div></div>
+<script type="module" src="game.js?v=20261223c"></script>
 <script>
   // If the game script itself fails to load (for example the 3D library), say so instead of waiting forever.
   setTimeout(function () { var l = document.getElementById("loading"); if (l && !window.__rtsReady && !l.querySelector("button")) { var b = l.querySelector("#loadbar i"); if (b && b.style.width === "") l.insertAdjacentHTML("beforeend", '<small style="font:14px Inter,sans-serif;color:#d9c49a;max-width:80vw;text-align:center">Still loading. If nothing happens, check your connection and <a href="" onclick="location.reload();return false" style="color:#e9c98c">try again</a>.</small>') } }, 20000);

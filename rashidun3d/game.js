@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261223b";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223b";
+import { MEDALLIONS } from "./medallions.js?v=20261223c";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES } from "./data.js?v=20261223c";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -450,7 +450,7 @@ function makeIcons() {
     ps.remove(m);
   }
   renderer.setClearColor(oldC, old); rt.dispose();
-  const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u})}`).join("\n"); document.head.appendChild(st);
+  const st = document.createElement("style"); st.textContent = Object.entries(ICON).map(([k, u]) => `.i-${k}{background-image:url(${u})}\n#cmds button.i-${k}{background-image:url(${u}),linear-gradient(var(--tile1,#2c3650),var(--tile2,#1a2034))}`).join("\n"); document.head.appendChild(st);
 }
 const PART_NAMES = ["legL", "legR", "armL", "armR", "flag", "head", "legFL", "legFR", "legBL", "legBR", "kneeFL", "kneeFR", "kneeBL", "kneeBR"];
 function makeMesh(name, team, shadow = true) {
@@ -1360,6 +1360,23 @@ function selectIdleWorker() {
   if (!idle.length) { msg("No idle workers."); return }
   const w = idle[(G.idleIdx = ((G.idleIdx || 0) + 1) % idle.length)]; setSel([w]); centerOnSel();
 }
+// the commanders on the field, as medallions down the left side: tap one to select him and look at him
+function updateHeroes() {
+  const box = $("#heroes"); if (!box) return;
+  const hs = ents.filter((e) => e.cat === "unit" && e.team === "player" && e.d.hero && !e.dead);
+  const key = hs.map((e) => e.id).join(",");
+  if (box._k !== key) {
+    box._k = key;
+    box.innerHTML = hs.map((e) => `<button data-hero="${e.id}" title="${e.nm || e.d.name}"><img src="${PORTRAIT[e.type] || ""}" alt=""><i></i></button>`).join("");
+    box.querySelectorAll("button").forEach((b) => b.onclick = () => { const e = byId.get(+b.dataset.hero); if (e && !e.dead) { setSel([e]); centerOnSel(); sfx("tap") } });
+  }
+  for (const b of box.children) { const e = byId.get(+b.dataset.hero); if (!e) continue; b.style.setProperty("--hp", Math.max(0, e.hp / e.d.hp)); b.classList.toggle("on", G.sel.includes(e)); b.classList.toggle("hurt", e.hp / e.d.hp < 0.35) }
+}
+function landscape() {
+  if (!isTouch) return;
+  const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+  try { if (fs && !document.fullscreenElement) Promise.resolve(fs.call(el, { navigationUI: "hide" })).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape")).catch(() => {}) } catch (e) {}
+}
 function centerOnSel() { if (!G.sel.length) return; cam.x = G.sel.reduce((s, e) => s + e.x, 0) / G.sel.length; cam.z = G.sel.reduce((s, e) => s + e.z, 0) / G.sel.length }
 
 // building placement
@@ -1405,20 +1422,24 @@ function panel() {
     const e = sel[0];
     const name = e.nm || e.d.name;
     const team = e.team ? TEAMS[e.team].name : "Resource";
-    if (e.d.hero && PORTRAIT[e.type]) h += `<img class="portrait" src="${PORTRAIT[e.type]}" alt="">`;
-    else if (ICON[e.type]) h += `<i class="portrait icon3d i-${e.type}"></i>`;
+    if (e.d.hero && PORTRAIT[e.type]) h += `<div class="pframe"><img class="portrait" src="${PORTRAIT[e.type]}" alt=""></div>`;
+    else if (ICON[e.type]) h += `<div class="pframe"><i class="portrait icon3d i-${e.type}"></i></div>`;
+    h += `<div class="sbody">`;
     h += `<h3>${name}${e.d.hero ? ` <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span>` : ""}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
     else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
     if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
     if (e.cat === "building" && e.queue.length) h += `<div class="queue">${e.queue.map((q, i) => `<button data-cancel="${i}" title="Cancel">${(UNITS[q] || RESEARCH[q]).name}${i === 0 ? ` ${Math.round(e.prog * 100)}%` : ""}</button>`).join("")}</div>`;
     if (e.cat === "building" && e.built < 1) h += `<div class="dim">Under construction: ${Math.round(e.built * 100)}%</div>`;
+    h += `</div>`;
   } else {
     const counts = {}; for (const e of sel) counts[e.type] = (counts[e.type] || 0) + 1;
-    h += `<h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span>${ICON[t] ? `<i class="i-${t}"></i>` : ""}${n} × ${(UNITS[t] || BUILDINGS[t]).name}</span>`).join("")}</div>`;
+    const main = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    h += `<div class="pframe">${ICON[main] ? `<i class="portrait icon3d i-${main}"></i>` : ""}<b class="count">${sel.length}</b></div><div class="sbody"><h3>${sel.length} selected</h3><div class="chips">${Object.entries(counts).map(([t, n]) => `<span class="slot" title="${n} × ${(UNITS[t] || BUILDINGS[t]).name}" data-type="${t}">${ICON[t] ? `<i class="i-${t}"></i>` : `<em>${(UNITS[t] || BUILDINGS[t]).name}</em>`}<b>${n}</b></span>`).join("")}</div></div>`;
   }
   // replace the cards only when something in them changed, so a finger on a button is never pulled out from under it
   if (box._h !== h) { box._h = h; box.innerHTML = h }
+  box.querySelectorAll(".slot[data-type]").forEach((b) => b.onclick = () => setSel(G.sel.filter((x) => x.type === b.dataset.type)));
   box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund((UNITS[it] || RESEARCH[it]).cost); panel() });
   const ch = cmdButtons(sel); if (cmds._h === ch) return;
   cmds._h = ch; cmds.innerHTML = ch;
@@ -1643,7 +1664,7 @@ function frame(now) {
     for (let i = markers.length - 1; i >= 0; i--) { const m = markers[i]; m.t += dt; m.m.scale.setScalar(0.4 + m.t * 2); m.m.material.opacity = 1 - m.t / 0.6; if (m.t > 0.6) { scene.remove(m.m); markers.splice(i, 1) } }
     if (ghost) { const g = groundAt(mouse.x, mouse.y); if (g) { const x = Math.round(g.x / CELL) * CELL, z = Math.round(g.z / CELL) * CELL; ghost.position.set(x, 0, z); const ok = placeOK(G.place, x, z); ghost.traverse((c) => { if (c.isMesh) c.material.color.set(ok ? "#9cf0a8" : "#ff7070") }) } }
     G.combatT -= dt; Sound.playMusic(G.combatT > 0 ? "battle" : "campaign");
-    if ((G.panelT = (G.panelT || 0) - dt) <= 0) { G.panelT = 0.25; updateTopBar(); if (G.sel.length) panel(); else if (!$("#cmds").innerHTML) panel() }
+    if ((G.panelT = (G.panelT || 0) - dt) <= 0) { G.panelT = 0.25; updateTopBar(); updateHeroes(); if (G.sel.length) panel(); else if (!$("#cmds").innerHTML) panel() }
   }
   if (cam.yawTo !== undefined) { const d = cam.yawTo - cam.yaw; cam.yaw += d * Math.min(1, dt * 7); if (Math.abs(d) < 0.002) { cam.yaw = cam.yawTo; cam.yawTo = undefined } }
   if (!G || !G.paused) updatePuffs(dt);
@@ -1727,7 +1748,7 @@ function briefing(m) {
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
-  $("#go").onclick = () => { hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
+  $("#go").onclick = () => { landscape(); hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
   $("#back").onclick = mainMenu;
 }
 function endScreen(win) {

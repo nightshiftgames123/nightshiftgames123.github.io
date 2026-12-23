@@ -1,0 +1,11 @@
+{
+  "name": "Banners of the Rightly Guided",
+  "short_name": "Rightly Guided",
+  "description": "A real-time strategy game of the early Islamic conquests, 11–21 AH.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#16141e",
+  "theme_color": "#16141e"
+}

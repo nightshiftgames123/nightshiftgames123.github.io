@@ -211,3 +211,20 @@ body.dk #loadbar { background: #2a2534; border: 1px solid var(--gilt-lo); border
 }
 
 body.dk #selinfo h3 .nw { white-space: nowrap }
+
+/* ---------- the lands: names on the field that can be tapped, and the claim card ---------- */
+body.dk #lands { position: fixed; inset: 0; pointer-events: none; overflow: hidden }
+body.dk #lands button { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px; white-space: nowrap; color: var(--ink); background: rgba(23,21,31,.82); border: 1px solid var(--gilt-lo); border-radius: 4px; font: 600 12px Amiri, Georgia, serif; will-change: transform }
+body.dk #lands button b { font-weight: 700 }
+body.dk #lands button small { display: inline-flex; align-items: center; gap: 2px; font: 700 11px Inter, sans-serif; color: var(--ink-2) }
+body.dk #lands button.held { border-color: var(--green) } body.dk #lands button.held b { color: #a9ebc4 }
+body.dk #lands button.ready { border-color: var(--gilt-hi); background: rgba(47,110,70,.92); box-shadow: 0 0 12px rgba(240,207,122,.5) } body.dk #lands button.ready small { color: #fff }
+body.dk #lands button.closed b { color: #ffb59c }
+body.dk .land .tr { color: var(--gilt-hi) } body.dk .land .why { color: #ff9f7a; margin-top: 3px }
+body.dk #cmds button.claim { --tw: 96px; background-image: linear-gradient(180deg, #2f8a55, #1c5a37); border-color: var(--gilt-hi) }
+body.dk #cmds button.claim.poor { background-image: linear-gradient(180deg, #3a3550, #211e2e) }
+body.dk #top #speedbtn { font: 700 14px Inter, sans-serif } body.dk #top #speedbtn.on { background: linear-gradient(180deg, #8a6424, #5a3e12); color: #fff5d8 }
+@media (max-height: 520px) {
+  body.dk #lands button { font-size: 11px; padding: 3px 8px }
+  body.dk #selinfo:has(.land) { flex-basis: 300px } body.dk #cmds button.claim { --tw: 76px }
+}

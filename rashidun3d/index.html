@@ -239,7 +239,7 @@
     #wave em, #clock { display: none }
   }
 </style>
-<link rel="stylesheet" href="hud.css?v=20261223f">
+<link rel="stylesheet" href="hud.css?v=20261223g">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
@@ -253,6 +253,7 @@
 <canvas id="overlay"></canvas>
 <div id="loading">Banners of the Rightly Guided<div id="loadbar"><i></i></div></div>
 <div id="hud">
+  <div id="lands"></div>
   <div id="top" class="hud">
     <div id="res" class="frame">
     <span class="r" title="Food: dates and grain"><i style="background:#e0a040"></i><span class="lbl">Food</span> <span id="food">0</span></span>
@@ -263,6 +264,7 @@
     <span class="sp"></span>
     <small id="wave" title="Next enemy attack"></small>
     <small id="clock" title="Time in this battle"><em>Time</em><b>0:00</b></small>
+    <button class="icon" id="speedbtn" title="Game speed">1×</button>
     <button class="icon" id="fsbtn" title="Full screen">⛶</button>
     <button class="icon" id="musicbtn" title="Music">🎵</button>
     <button class="icon" id="soundbtn" title="Sound">🔊</button>
@@ -279,7 +281,7 @@
 </div>
 <div id="menu"><div id="menu-body"></div></div>
 <div id="rotate"><div><i></i><b>Turn your phone sideways</b><span>Banners of the Rightly Guided is played in landscape.</span></div></div>
-<script type="module" src="game.js?v=20261223f"></script>
+<script type="module" src="game.js?v=20261223g"></script>
 <script>
   // If the game script itself fails to load (for example the 3D library), say so instead of waiting forever.
   setTimeout(function () { var l = document.getElementById("loading"); if (l && !window.__rtsReady && !l.querySelector("button")) { var b = l.querySelector("#loadbar i"); if (b && b.style.width === "") l.insertAdjacentHTML("beforeend", '<small style="font:14px Inter,sans-serif;color:#d9c49a;max-width:80vw;text-align:center">Still loading. If nothing happens, check your connection and <a href="" onclick="location.reload();return false" style="color:#e9c98c">try again</a>.</small>') } }, 20000);

@@ -229,3 +229,11 @@ body.dk #top #speedbtn { font: 700 14px Inter, sans-serif } body.dk #top #speedb
   body.dk #selinfo:has(.land) { flex-basis: 300px } body.dk #cmds button.claim { --tw: 76px }
 }
 body.dk #wave .heat { color: #ffd98a; border-left: 1px solid var(--gilt-lo); padding-left: 8px } body.dk #wave .heat.on { color: #ffb03a }
+body.dk #lands button.foe { border-color: #e0523a } body.dk #lands button.foe b { color: #ffb59c }
+/* commanders: level on the medallion, a glow when the power is ready */
+body.dk #heroes button em { position: absolute; left: -4px; bottom: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: #17151f; border: 1px solid var(--gilt); color: var(--gilt-hi); font: 700 10px/14px Inter, sans-serif; text-align: center }
+body.dk #heroes button:not(.ready) img { filter: grayscale(.8) brightness(.65) }
+body.dk #cmds button.power { --tw: 104px; background-image: linear-gradient(180deg, #8a6424, #4a320e); border-color: var(--gilt-hi) }
+body.dk #cmds button.power.poor { background-image: linear-gradient(180deg, #3a3550, #211e2e) }
+body.dk .pw { color: var(--ink-2); font-size: 12px } body.dk .pw b { color: var(--gilt-hi) }
+@media (max-height: 520px) { body.dk #cmds button.power { --tw: 84px } body.dk #selinfo:has(.pw) { flex-basis: 350px } body.dk .sbody:has(.pw) .tip, body.dk .sbody:has(.pw) .hpbar + .dim, body.dk .sbody:has(.pw) .atk { display: none } body.dk .pw { font-size: 11px } }

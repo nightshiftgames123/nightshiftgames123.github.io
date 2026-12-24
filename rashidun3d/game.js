@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261224a";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224a";
+import { MEDALLIONS } from "./medallions.js?v=20261224b";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224b";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -651,6 +651,40 @@ const BOONS = {
   diwan: { name: "The register begun", tip: "Start every battle with the Dīwān already founded: gatherers work 20% faster." },
   mail: { name: "Mail from al-Yaman", tip: "Start every battle with mail already issued: +2 armour for your soldiers." },
 };
+// each commander's one power, for a while, for the men near him. The histories behind them: Khālid's horsemen at al-Yarmūk;
+// Abū ʿUbayda urging the army to patience there (Ibn Kathīr); al-Qaʿqāʿ's men coming on in tens to lift the hearts of the army, al-Nuʿmān
+// waiting for the winds, and Saʿd's takbīrs, the signals by which the army made ready and advanced (al-Ṭabarī).
+const POWERS = {
+  khalid: { name: "The charge", secs: 10, cav: true, dmg: 1.4, speed: 1.35, tip: "Horsemen and camel riders near him ride 35% faster and strike 40% harder for 10 seconds." },
+  abu_ubayda: { name: "Stand firm", secs: 12, hurt: 0.6, tip: "Soldiers near him take 40% less harm for 12 seconds." },
+  qaqa: { name: "Ten by ten", secs: 8, heal: 0.3, dmg: 1.15, tip: "Soldiers near him recover 30% of their strength at once and strike 15% harder for 8 seconds." },
+  numan: { name: "When the winds blow", secs: 14, dmg: 1.3, cool: true, tip: "Soldiers near him strike 30% harder for 14 seconds and don't feel the heat." },
+  sad: { name: "The four takbīrs", secs: 10, haste: 1.4, tip: "Soldiers near him strike and shoot 40% faster for 10 seconds." },
+};
+// experience: one point for every enemy that falls near a commander's banner. It is kept when the battle is won.
+const LEVELS = [0, 20, 50, 95, 150], levelOf = (xp) => { let l = 1; while (l < LEVELS.length && xp >= LEVELS[l]) l++; return l };
+const powerWait = (e) => 100 - 10 * ((e.lvl || 1) - 1);
+function setLevel(e, l) {
+  const o = UNITS[e.type], old = e.d.hp, k = 1 + 0.08 * (l - 1); e.lvl = l;
+  e.d = { ...o, hp: Math.round(o.hp * k), atk: +(o.atk * k).toFixed(1), aura: o.aura + (l - 1) }; applyBoonsToUnit(e); e.hp += e.d.hp - old;
+}
+function gainXP(e) {
+  for (const h of ents) if (h.d.hero && h.team === "player" && Math.hypot(h.x - e.x, h.z - e.z) < h.d.aura + 4) {
+    G.xp[h.type] = (G.xp[h.type] || 0) + 1; const l = levelOf(G.xp[h.type]);
+    if (l > (h.lvl || 1)) { setLevel(h, l); sfx("level"); msg(`${h.d.name} reaches level ${l}: stronger, a wider banner, and his power returns sooner.`, "good") }
+  }
+}
+const buff = (u, k) => u.pow && G.time < u.powEnd ? POWERS[u.pow][k] : undefined;
+function usePower(e) {
+  const P = POWERS[e.type]; if (!P || e.dead || G.time < (e.powReady || 0)) { sfx("nope"); return false }
+  e.powReady = G.time + powerWait(e); let n = 0;
+  for (const u of ents) if (u.cat === "unit" && u.team === "player" && u.type !== "worker" && (!P.cav || u.d.kind === "cav") && Math.hypot(u.x - e.x, u.z - e.z) < e.d.aura + 6) {
+    u.pow = e.type; u.powEnd = G.time + P.secs; if (P.heal) u.hp = Math.min(u.d.hp, u.hp + u.d.hp * P.heal); n++;
+    for (let i = 0; i < 3; i++) puff(u.x + rand(-0.5, 0.5), groundH(u.x, u.z) + rand(0.2, 1.6), u.z + rand(-0.5, 0.5), { color: "#ffe08a", size: 0.35, grow: 0.8, life: 1.1, vy: 1.3, alpha: 0.8 });
+  }
+  ping(e.x, e.z, "#f0cf7a"); Sound.play("power", 0.9); if (P.speed) { Sound.play("hooves", 0.8); Sound.play("neigh", 0.8) } say(e.type === "abu_ubayda" ? "hold" : "power", "player", 3);
+  msg(`${P.name}: ${n} ${n === 1 ? "soldier" : "soldiers"} with ${e.d.name}.`, "good"); return true;
+}
 const VET_MAX = 6;
 // a veteran keeps its own copy of the unit's numbers: tougher and harder-hitting
 function veteranOf(type) { const d = UNITS[type]; return { ...d, hp: Math.round(d.hp * 1.25), atk: +(d.atk * 1.2).toFixed(1), vet: true, name: "Veteran " + d.name.toLowerCase() } }
@@ -675,7 +709,7 @@ function newGameState(mission, from) {
   for (const o of [...scene.children]) if (o.userData.decor) scene.remove(o);
   const D = from ? DIFF[from.diff] || DIFF.normal : diff(), camp = from ? from.camp : loadCamp();
   G = { camp, seed: from ? from.seed : (Math.random() * 2 ** 31) | 0, m: mission, res: Object.fromEntries(Object.entries(mission.start).map(([k, v]) => [k, Math.round(v * D.start)])), time: 0, sel: [], ai: { pts: 0, nextWave: mission.ai.firstWave + D.first, wave: 0 }, D, pings: [], research: {}, researching: null,
-    over: false, paused: false, place: null, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: camp.boons,
+    over: false, paused: false, place: null, xp: { ...(from ? from.xp : camp.xp) }, msgs: [], groups: {}, combatT: 0, stats: { killed: 0, lost: 0 }, boons: camp.boons,
     events: (mission.events || []).map((e) => ({ ...e, sent: 0, next: e.at })) };
 }
 
@@ -809,6 +843,10 @@ function damage(att, tgt, amount) {
   if (tgt.cat === "unit") { if (b[tgt.d.kind]) mult *= b[tgt.d.kind]; if (b.ranged && tgt.d.ranged) mult *= b.ranged }
   if (att.team === "player" && att.cat === "unit" && landGives(att.x, att.z, "high")) mult *= 1.15;
   if (tired(att)) mult *= 0.8;
+  if (att.type === "elephant") sfxThrottled("trumpet", att, 9, 1.4);
+  // the enemy's men call out when the fighting is near what we are looking at
+  if (att.team && att.team !== "player" && att.cat === "unit" && Math.random() < 0.05 && Math.hypot(att.x - cam.x, att.z - cam.z) < cam.dist * 0.7) { const hq = enemyHQ(); say(hq && Math.hypot(att.x - hq.x, att.z - hq.z) < 35 ? "home" : "fight", att.team, 7) }
+  mult *= buff(att, "dmg") || 1; if (tgt.cat === "unit") mult *= buff(tgt, "hurt") || 1;
   if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
   const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
   tgt.hp -= dmg; tgt.hitT = 0.25;
@@ -824,7 +862,7 @@ function damage(att, tgt, amount) {
 }
 function kill(e, by) {
   if (e.dead) return;
-  if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") G.stats.killed++;
+  if (e.team === "player") G.stats.lost++; else if (by && by.team === "player") { G.stats.killed++; if (e.cat === "unit") gainXP(e) }
   if (by && by.cat === "unit" && e.cat === "unit") by.kills = (by.kills || 0) + 1;
   if (e.cat === "building" && e.team === "player") msg(`${e.d.name} destroyed.`, "bad");
   if (e.cat === "building") sfxNear("crash", e, e.d.wall || e.d.hq || e.type === "town_center" ? 1.6 : 1.1);
@@ -942,10 +980,10 @@ function command(units, x, z, target) {
     if (target.built < 1 || target.hp < target.d.hp) { for (const w of workers) { w.order = { type: "build", target: target.id }; w.path = null } }
     if (target.d.food) for (const w of workers) { w.order = { type: "gather", target: target.id, res: "f" }; w.path = null }
     if (target.d.drop) for (const w of workers) if (w.carry) { w.order = { type: "gather", target: w.lastRes || null, res: w.carryRes, returning: true }; w.path = null }
-    orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("order"); return;
+    orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("order"); if (speaks(units)) say("order"); return;
   }
-  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("order_atk"); bigMarch(units); return }
-  orderMove(units, x, z); sfx("order"); bigMarch(units);
+  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("order_atk"); bigMarch(units); if (speaks(units)) say("attack"); return }
+  orderMove(units, x, z); sfx("order"); bigMarch(units); if (speaks(units)) say("order");
 }
 
 // ------------------------------------------------------------------ simulation
@@ -964,9 +1002,9 @@ function steer(u, tx, tz, dt, stop) {
 }
 
 function updateUnit(u, dt) {
-  u.moving = false; u.cool -= dt; if (u.hitT) u.hitT -= dt;
+  u.moving = false; u.cool -= dt * (buff(u, "haste") || 1); if (u.hitT) u.hitT -= dt;
   // fords slow the march; caltrops slow it more and wound feet and hooves
-  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = (fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1) * (tired(u) ? 0.8 : 1);
+  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = (fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1) * (tired(u) ? 0.8 : 1) * (buff(u, "speed") || 1);
   if (fx === 2 && u.wasMoving) { u.hp -= dt * (u.d.kind === "cav" ? 3 : 2); u.hitT = 0.1; if (u.hp <= 0) { kill(u, null); return } }
   const o = u.order;
   // healing near a mosque or a banner
@@ -1060,7 +1098,7 @@ function updateProjectiles(dt) {
     if (!p.to.dead) { p.x1 = p.to.x; p.z1 = p.to.z }
     const x = p.x0 + (p.x1 - p.x0) * k, z = p.z0 + (p.z1 - p.z0) * k, y = p.y0 + (groundH(p.x1, p.z1) + 1.2 - p.y0) * k + Math.sin(k * Math.PI) * p.h;
     p.m.position.set(x, y, z); p.m.lookAt(p.x1, 1.2 + Math.sin(Math.min(1, k + 0.05) * Math.PI) * p.h - (k > 0.5 ? 1 : 0), p.z1);
-    if (k >= 1) { scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: p.from.d || UNITS.archer, team: p.from.team, cat: p.from.cat, x: p.x0, z: p.z0 }, p.to, (p.from.d || UNITS.archer).atk) }
+    if (k >= 1) { sfxThrottled("arrowhit", p.to, 0.12, 0.6); scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: p.from.d || UNITS.archer, team: p.from.team, cat: p.from.cat, x: p.x0, z: p.z0 }, p.to, (p.from.d || UNITS.archer).atk) }
   }
 }
 
@@ -1149,7 +1187,7 @@ function updateEvents() {
     if (ev.kind !== "reinforce" || G.time < ev.next || ev.sent >= ev.groups) continue;
     const list = Object.entries(ev.army).flatMap(([t, n]) => Array(n).fill(t)), per = Math.ceil(list.length / ev.groups);
     const part = list.slice(ev.sent * per, (ev.sent + 1) * per), made = [];
-    if (ev.sent === 0) { if (ev.msg) msg(ev.msg, "good"); sfx("research"); if (ev.banner) { const h = spawnUnit(ev.banner[2], "player", ev.from[0], ev.from[1]); h.label = ev.banner[0]; h.sub = ev.banner[1]; made.push(h) } }
+    if (ev.sent === 0) { if (ev.msg) msg(ev.msg, "good"); sfx("research"); if (ev.banner) { const h = spawnUnit(ev.banner[2], "player", ev.from[0], ev.from[1]); h.label = ev.banner[0]; h.sub = ev.banner[1]; setLevel(h, levelOf(G.xp[h.type] || 0)); h.hp = h.d.hp; made.push(h) } }
     part.forEach((t, i) => { const [ii, jj] = freeNear(cx(ev.from[0] + (i % 4) * 2), cz(ev.from[1] + (i / 4 | 0) * 2.2), "player"); made.push(spawnUnit(t, "player", wx(ii), wx(jj))) });
     if (made.length) { orderMove(made, ev.to[0], ev.to[1]); if (made.some((u) => u.d.kind === "cav")) Sound.play("hooves", 0.5) }
     ev.sent++; ev.next = G.time + ev.every;
@@ -1158,20 +1196,21 @@ function updateEvents() {
 function updateAI(dt) {
   const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
   updateAIVision(dt); updateAIScouts(dt, hq);
-  ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900) * (1 - 0.2 * landsWith("stores")));
+  ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900) * (1 - 0.2 * landsWith("stores")) * foeRiches());
+  updateAILands(dt, hq);
   const pick = cfg.units[Math.floor(RNG() * cfg.units.length)];
   const enemyPop = popUsed(G.m.enemy);
   if (ai.pts >= UNITS[pick].cost && enemyPop < 70 && hq.queue.length < 2) { ai.pts -= UNITS[pick].cost; hq.queue.push(pick) }
   // waves
   if (G.time >= ai.nextWave) {
     ai.wave++; ai.nextWave = G.time + cfg.every + G.D.every;
-    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && u.scoutT == null && (!u.order || u.order.auto));
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && u.scoutT == null && u.land == null && (!u.order || u.order.auto));
     const size = Math.min(home.length, Math.round(3 + ai.wave * cfg.grow * G.D.grow));
     const goal = knownPlayerTarget(hq) || nearestPlayerTarget(hq);
     if (goal && size > 0) {
       home.sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
       orderMove(home.slice(0, size), goal.x, goal.z, true);
-      const f = home[0]; ping(f.x, f.z, "#ff5040"); msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}! Click to look.`, "bad", () => { cam.x = f.x; cam.z = f.z; clampCam() }); sfx("horn");
+      const f = home[0]; ping(f.x, f.z, "#ff5040"); msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}! Click to look.`, "bad", () => { cam.x = f.x; cam.z = f.z; clampCam() }); sfx("horn"); Sound.play("wardrum", 0.8); say("wave", G.m.enemy, 3);
     }
   }
   // the garrison answers attacks on its buildings
@@ -1210,7 +1249,7 @@ function updateAIScouts(dt, hq) {
   if (ai.nextScout == null) ai.nextScout = 30;
   if (G.time >= ai.nextScout) {
     ai.nextScout = G.time + rand(40, 60);
-    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.d.atk > 0);
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.land == null && u.d.atk > 0);
     const fast = home.filter((u) => u.d.kind === "cav" || u.d.kind === "camel").sort((a, b) => b.d.speed - a.d.speed);
     const u = fast[0] || home.sort((a, b) => b.d.speed - a.d.speed)[0];
     if (u) {
@@ -1224,7 +1263,7 @@ function updateAIScouts(dt, hq) {
   if ((ai.alarmT = (ai.alarmT || 0) - dt) <= 0) {
     for (const s of (ai.seen || new Map()).values()) {
       if (s.cat !== "unit" || G.time - s.t > 1.5 || Math.hypot(s.x - hq.x, s.z - hq.z) > 45) continue;
-      const g = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.d.atk > 0 && Math.hypot(u.x - hq.x, u.z - hq.z) < 50).slice(0, 10);
+      const g = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.land == null && u.d.atk > 0 && Math.hypot(u.x - hq.x, u.z - hq.z) < 50).slice(0, 10);
       if (g.length) { orderMove(g, s.x, s.z, true); ai.alarmT = 12 }
       break;
     }
@@ -1273,6 +1312,7 @@ function setupMission(mission, from) {
   RNG = seeded(G.seed);
   try { layOut(mission) } finally { RNG = Math.random }
   ents.forEach((e, i) => { e.si = i });
+  for (const e of ents) if (e.d.hero && e.team === "player") { const l = levelOf(G.xp[e.type] || 0); setLevel(e, l); e.hp = e.d.hp }
   setupDistricts();
 }
 function layOut(mission) {
@@ -1383,13 +1423,13 @@ function claimLand(d) {
   const no = claimRefuses(d), c = claimCost();
   if (no) { msg(no, "bad"); sfx("nope"); return false }
   if (!canPay(c)) { msg(`Not enough: ${costStr(c)}.`, "bad"); sfx("nope"); return false }
-  pay(c); d.held = true; d.loseT = 0; sfx("research"); ping(d.at[0], d.at[1], "#5fd37a"); drawLands();
+  pay(c); d.held = true; d.foe = false; d.loseT = 0; sfx("claim"); ping(d.at[0], d.at[1], "#5fd37a"); drawLands();
   msg(`${d.name} is yours: ${d.gives.map((t) => TRAITS[t].tip).join("; ")}.`, "good");
   return true;
 }
 function setupDistricts() {
   const L = (G.m.map && G.m.map.districts) || [];
-  G.lands = L.map((d, i) => ({ ...d, i, held: !!d.home || !!d.start, loseT: 0, next: [] })); G.dsel = null; G.borders = [];
+  G.lands = L.map((d, i) => ({ ...d, i, held: !!d.home || !!d.start, foe: !!d.closed, loseT: 0, next: [] })); G.dsel = null; G.borders = [];
   // the border between two lands is the part of their middle line that is nearer to both than to any third
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
     const [ax, az] = L[i].at, [bx, bz] = L[j].at, mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az), tx = -(bz - az) / len, tz = (bx - ax) / len;
@@ -1402,9 +1442,13 @@ function setupDistricts() {
   }
   $("#lands").innerHTML = G.lands.map((d) => `<button data-land="${d.i}"></button>`).join("");
   $("#lands").querySelectorAll("button").forEach((b) => b.onclick = () => { setSel([]); G.dsel = +b.dataset.land; sfx("select"); panel() });
+  // the enemy begins with its stronghold and any land its army is camped in
+  for (const d of G.lands) if (!d.held && ents.filter((e) => e.cat === "unit" && e.team === G.m.enemy && landAt(e.x, e.z) === d).length > 2) d.foe = true;
+  G.foe0 = G.lands.filter((d) => d.foe).length;
   drawLands(); refreshLands();
 }
-const LAND_MAT = { held: new THREE.MeshBasicMaterial({ color: "#3fae6e", transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }), free: new THREE.MeshBasicMaterial({ color: "#fff4d6", transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }) };
+const foeFlag = {};
+const LAND_MAT = { foe: new THREE.MeshBasicMaterial({ color: "#e0523a", transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), held: new THREE.MeshBasicMaterial({ color: "#3fae6e", transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }), free: new THREE.MeshBasicMaterial({ color: "#fff4d6", transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }) };
 const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 6, 6), clothGeo = new THREE.PlaneGeometry(2.4, 1.3, 6, 1);
 { const a = clothGeo.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 2.4) * 0.16); clothGeo.computeVertexNormals() }
 const poleMat = new THREE.MeshStandardMaterial({ color: "#6b4a2a", roughness: 0.9 }), clothMat = new THREE.MeshStandardMaterial({ color: "#1f7a44", roughness: 0.8, side: THREE.DoubleSide });
@@ -1412,10 +1456,12 @@ const poleMat = new THREE.MeshStandardMaterial({ color: "#6b4a2a", roughness: 0.
 function drawLands() {
   if (G.landMesh) { G.landMesh.traverse((m) => { if (m.userData.own) m.geometry.dispose() }); scene.remove(G.landMesh) }
   const g = G.landMesh = new THREE.Group(); g.userData.decor = true; scene.add(g);
-  for (const held of [true, false]) {
-    const pos = [], idx = [];
+  const foeSeen = (d) => d.foe && (d.closed || landScouted(d));
+  for (const kind of ["held", "foe", "free"]) {
+    const held = kind !== "free", pos = [], idx = [];
     for (const { i, j, a, b } of G.borders) {
-      if ((G.lands[i].held !== G.lands[j].held) !== held) continue;
+      const A = G.lands[i], B = G.lands[j];
+      if ((A.held !== B.held ? "held" : foeSeen(A) !== foeSeen(B) ? "foe" : "free") !== kind) continue;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(len / 1.5)), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, w = held ? 0.28 : 0.16;
       for (let k = 0; k <= n; k++) {
         const x = a[0] + ux * len * k / n, z = a[1] + uz * len * k / n, v = pos.length / 3;
@@ -1425,10 +1471,11 @@ function drawLands() {
     }
     if (!idx.length) continue;
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
-    const m = new THREE.Mesh(geo, held ? LAND_MAT.held : LAND_MAT.free); m.userData.own = true; m.renderOrder = 1; g.add(m);
+    const m = new THREE.Mesh(geo, LAND_MAT[kind]); m.userData.own = true; m.renderOrder = 1; g.add(m);
   }
-  for (const d of G.lands) if (d.held && !d.home) {
-    const y = groundH(d.at[0], d.at[1]), pole = new THREE.Mesh(poleGeo, poleMat), cloth = new THREE.Mesh(clothGeo, clothMat);
+  const t = G.m.enemy, fm = foeFlag[t] = foeFlag[t] || new THREE.MeshStandardMaterial({ color: TEAMS[t].color, roughness: 0.8, side: THREE.DoubleSide });
+  for (const d of G.lands) if ((d.held && !d.home) || (foeSeen(d) && !d.closed)) {
+    const y = groundH(d.at[0], d.at[1]), pole = new THREE.Mesh(poleGeo, poleMat), cloth = new THREE.Mesh(clothGeo, d.held ? clothMat : fm);
     pole.position.set(d.at[0], y + 3, d.at[1]); cloth.position.set(d.at[0] + 1.25, y + 5.2, d.at[1]); pole.castShadow = cloth.castShadow = true; g.add(pole, cloth);
   }
 }
@@ -1441,7 +1488,7 @@ function refreshLands() {
     d.chip = d.held || !!d.closed || landNear(d);
     if (!d.chip) { G.labels.push([d.name, mx, mz]); b.style.display = "none"; continue }
     const ready = !d.held && !d.closed && !claimRefuses(d) && canPay(claimCost());
-    b.className = d.held ? "held" : d.closed ? "closed" : ready ? "ready" : "";
+    b.className = d.held ? "held" : d.closed ? "closed" : d.foe && landScouted(d) && claimRefuses(d) ? "foe" : ready ? "ready" : "";
     const t = d.held ? `<b>${d.name}</b><small>${landUsed(d)}/${d.slots}</small>` : d.closed ? `<b>${d.name}</b>` : `<b>${d.name}</b><small>${ready ? "Claim" : ""} <i class="rc f"></i>${claimCost().f}</small>`;
     if (b._h !== t) { b._h = t; b.innerHTML = t }
   }
@@ -1461,18 +1508,50 @@ function updateLands(dt) {
     if (!e.team || e.cat === "res" || e.d.wall) continue; const i = landAt(e.x, e.z).i;
     if (e.team === "player") { if (e.cat === "building" ? e.built >= 1 : e.type !== "worker") guard[i] = true } else if (e.cat === "unit") foes[i]++;
   }
+  // borders and flags of enemy lands appear once we have been there
+  const k = G.lands.map((d) => +(d.foe && landScouted(d))).join(""); if (k !== G.foeKey) { G.foeKey = k; drawLands() }
   for (const d of G.lands) {
-    if (!d.held || d.home) continue;
+    if (d.home || d.foe) continue;
     if (foes[d.i] < 2 || guard[d.i]) { d.loseT = 0; continue }
-    if (!d.loseT) { msg(`The enemy is in ${d.name}! Send soldiers or lose it.`, "bad", () => { cam.x = d.at[0]; cam.z = d.at[1]; clampCam() }); ping(d.at[0], d.at[1]) }
+    if (!d.loseT && d.held) { msg(`The enemy is in ${d.name}! Send soldiers or lose it.`, "bad", () => { cam.x = d.at[0]; cam.z = d.at[1]; clampCam() }); ping(d.at[0], d.at[1]) }
     d.loseT += 0.5;
-    if (d.loseT > 15) { d.held = false; d.loseT = 0; msg(`${d.name} is lost.`, "bad"); drawLands() }
+    if (d.loseT > (d.held ? 15 : 8)) {
+      if (d.held) msg(`${TEAMS[G.m.enemy].name} have taken ${d.name} from you.`, "bad"), sfx("lost"); else if (landNear(d)) msg(`${TEAMS[G.m.enemy].name} have taken ${d.name}.`, "bad");
+      d.held = false; d.foe = true; d.loseT = 0; drawLands();
+    }
   }
 }
+// the enemy sends a small body to a land beside its own, leaves two men in each it takes, and grows richer with every one
+const LAND_AI = { easy: [210, 120], normal: [130, 80], hard: [80, 55] };
+function updateAILands(dt, hq) {
+  if (!G.lands.length || (G.aiLandT = (G.aiLandT || 0) - dt) > 0) return; G.aiLandT = 2;
+  const ai = G.ai, [first, every] = LAND_AI[Object.keys(DIFF).find((k) => DIFF[k] === G.D)] || LAND_AI.normal;
+  const men = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.dead), by = {};
+  for (const u of men) if (u.land != null) (by[u.land] = by[u.land] || []).push(u);
+  for (const [i, sq] of Object.entries(by)) {
+    const d = G.lands[i];
+    if (d.foe) { sq.slice(2).forEach((u) => { u.land = null; if (!u.order) orderMove([u], hq.x + rand(-9, 9), hq.z + rand(-9, 9)) }) }   // it is ours: two stay
+    else if (G.time > (ai.landEnd || 0) || (d.held && !sq.some((u) => u.order || landAt(u.x, u.z) === d))) sq.forEach((u) => { u.land = null });
+    if (d.foe || G.time <= (ai.landEnd || 0)) for (const u of sq) if (u.land != null && !u.order && landAt(u.x, u.z) !== d) orderMove([u], d.at[0] + rand(-3, 3), d.at[1] + rand(-3, 3), true);
+  }
+  if (ai.nextLand == null) ai.nextLand = first;
+  if (G.time < ai.nextLand) return;
+  ai.nextLand = G.time + every;
+  const home = men.filter((u) => !u.order && u.scoutT == null && u.land == null && u.d.atk > 0 && u.d.kind !== "ele").sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
+  const size = Math.min(6, 3 + Math.floor(G.time / 240)); if (home.length < size + 4) return;
+  // the nearest land it borders, and rather one of ours than an empty one
+  const goal = G.lands.filter((d) => !d.foe && !d.home && !d.closed && d.next.some((i) => G.lands[i].foe) && reachable(G.m.enemy, home[0].x, home[0].z, d.at[0], d.at[1]))
+    .sort((a, b) => landWant(a, hq) - landWant(b, hq))[0];
+  if (!goal) return;
+  const sq = home.slice(0, size); sq.forEach((u) => { u.land = goal.i }); ai.landEnd = G.time + 110;
+  orderMove(sq, goal.at[0], goal.at[1], true);
+}
+const landWant = (d, hq) => Math.hypot(d.at[0] - hq.x, d.at[1] - hq.z) - (d.held ? 45 : 0);
+const foeRiches = () => G.lands.length ? 1 + 0.06 * Math.max(0, G.lands.filter((d) => d.foe).length - G.foe0) : 1;
 function landPanel(d) {
   const gives = (d.gives || []).map((t) => `<div><b class="tr">${TRAITS[t].name}</b> ${TRAITS[t].tip}</div>`).join("");
   const why = d.held || d.closed ? "" : claimRefuses(d), c = claimCost();
-  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people, and it sends 12 food a minute.`}</div>${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
+  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people, and it sends 12 food a minute.`}</div>${d.foe && !d.closed && landScouted(d) ? `<div class="why">${TEAMS[G.m.enemy].name} hold this land.</div>` : ""}${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
   const ch = d.held || d.closed ? "" : `<button data-act="claim" data-arg="${d.i}" class="claim ${why || !canPay(c) ? "poor" : ""}"><b>Claim</b><small>${costIcons(c)}</small></button>`;
   return [h, ch];
 }
@@ -1483,14 +1562,14 @@ function landPanel(d) {
 const HEAT = { every: 300, from: 215, len: 60, warn: 30 };
 const heatT = () => G.time % HEAT.every - HEAT.from;   // below 0: seconds until it comes; 0 to len: it is here
 const isHot = () => { const t = heatT(); return t >= 0 && t < HEAT.len };
-const tired = (u) => u.cat === "unit" && G.hot && G.lands.length > 0 && landAt(u.x, u.z).held !== (u.team === "player");
+const tired = (u) => u.cat === "unit" && G.hot && G.lands.length > 0 && !buff(u, "cool") && landAt(u.x, u.z).held !== (u.team === "player");
 function updateHeat(dt) {
   if (!G.lands.length) return;
   const t = heatT(), hot = isHot();
   if (t < 0 && t >= -HEAT.warn) { if (!G.heatWarned) { G.heatWarned = true; msg("The heat of the day is coming. Bring your people back to land you hold.", "") } } else if (!hot) G.heatWarned = false;
   if (hot !== !!G.hot) {
-    if (hot) { msg("The heat is here: away from their own land, both armies are slower and weaker.", "bad"); sfx("horn") }
-    else if (G.hot !== undefined) msg("The sun declines and the winds blow. The heat is over.", "good");
+    if (hot) { msg("The heat is here: away from their own land, both armies are slower and weaker.", "bad"); sfx("heat") }
+    else if (G.hot !== undefined) { msg("The sun declines and the winds blow. The heat is over.", "good"); sfx("breeze") }
     G.hot = hot;
   }
   // the people of each claimed land send in a little food
@@ -1521,13 +1600,13 @@ function saveBattle() {
     o.h = r2(e.hp); o.b = r2(e.born); if (e.nm) o.nm = e.nm; if (e.fowSeen) o.fs = 1;
     if (e.cat === "building") { o.bu = r2(e.built); if (e.queue.length) { o.q = e.queue; o.p = r2(e.prog) } if (e.rally) o.r = e.rally; return o }
     if (e.order) { o.o = plain(e.order); if (e.order.fm) { let k = fms.indexOf(e.order.fm); if (k < 0) k = fms.push(e.order.fm) - 1; o.f = k } }
-    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.label) { o.l = e.label; o.su = e.sub }
+    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.land != null) o.ld = e.land; if (e.powReady > G.time) o.pr = r2(e.powReady); if (e.pow && e.powEnd > G.time) { o.pw = e.pow; o.pe = r2(e.powEnd) } if (e.label) { o.l = e.label; o.su = e.sub }
     return o;
   });
   let bits = ""; for (let i = 0; i < FOW.seen.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) if (FOW.seen[i + k]) b |= 1 << k; bits += String.fromCharCode(b) }
   const { seen, ...ai } = G.ai;
   store.set(SAVE_KEY, JSON.stringify({ v: 1, m: G.m.id, seed: G.seed, diff: Object.keys(DIFF).find((k) => DIFF[k] === G.D), camp: G.camp, time: r2(G.time), res: G.res, ai, seen: [...(seen || [])], research: G.research, stats: G.stats, groups: G.groups,
-    events: G.events.map((e) => ({ sent: e.sent, next: e.next, warned: !!e.warned })), lands: G.lands.map((d) => d.held ? 1 : 0), cam: { x: cam.x, z: cam.z, yaw: cam.yaw, dist: cam.dist }, next: nextId, fog: btoa(bits), E }));
+    events: G.events.map((e) => ({ sent: e.sent, next: e.next, warned: !!e.warned })), lands: G.lands.map((d) => d.held ? 1 : d.foe ? 2 : 0), xp: G.xp, cam: { x: cam.x, z: cam.z, yaw: cam.yaw, dist: cam.dist }, next: nextId, fog: btoa(bits), E }));
 }
 // take something off the field without rubble, noise or a fallen body
 function quietRemove(e) { e.dead = true; const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); if (e.cat !== "unit") markRect(e.x, e.z, e.cat === "res" ? e.d.size * 0.8 : e.d.size, 0); scene.remove(e.mesh) }
@@ -1545,14 +1624,15 @@ function loadBattle(s) {
     if (o.c === "r") { e.amount = o.a; continue }
     e.hp = o.h; e.born = o.b; if (o.nm) e.nm = o.nm; e.fowSeen = !!o.fs;
     if (o.c === "b") { e.built = o.bu; e.mesh.scale.set(1, o.bu >= 1 ? 1 : 0.15 + 0.85 * o.bu, 1); e.queue = o.q || []; e.prog = o.p || 0; e.rally = o.r || null; continue }
-    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.l) { e.label = o.l; e.sub = o.su }
+    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.ld != null) e.land = o.ld; e.powReady = o.pr || 0; if (o.pw) { e.pow = o.pw; e.powEnd = o.pe }
+    if (e.d.hero && e.team === "player") { setLevel(e, levelOf(G.xp[e.type] || 0)); e.hp = o.h } if (o.l) { e.label = o.l; e.sub = o.su }
     if (o.f != null) (fms[o.f] = fms[o.f] || []).push(e);
   }
   for (const e of ents) byId.set(e.id, e);
   nextId = Math.max(s.next, ...ents.map((e) => e.id + 1)); compDirty = true;
   G.time = s.time; G.res = s.res; G.ai = { ...s.ai, seen: new Map(s.seen) }; G.research = s.research; G.stats = s.stats; G.groups = s.groups || {};
   G.events.forEach((e, i) => Object.assign(e, s.events[i] || {}));
-  G.lands.forEach((d, i) => { if (s.lands[i] != null) d.held = !!s.lands[i] });
+  G.lands.forEach((d, i) => { if (s.lands[i] != null) { d.held = s.lands[i] === 1; if (d.held) d.foe = false; else if (s.lands[i] === 2) d.foe = true; else if (s.xp) d.foe = !!d.closed } });
   FOW.g = G; FOW.t = 0; FOW.data.fill(0); const bits = atob(s.fog); for (let i = 0; i < FOW.seen.length; i++) FOW.seen[i] = (bits.charCodeAt(i >> 3) >> (i & 7)) & 1;
   // bodies of troops on the march form up again where they stand and go on
   for (const g of Object.values(fms)) { const o = g[0].order; orderMove(g, o.x, o.z, o.type === "amove") }
@@ -1689,14 +1769,14 @@ function clickSelect(hit, add) {
   if (hit.cat === "unit" && hit.team === "player" && lastClick.id === hit.id && now - lastClick.t < 350) { setSel(ents.filter((e) => e.type === hit.type && e.team === "player" && onScreen(e))); return }
   lastClick = { t: now, id: hit.id };
   if (add && hit.team === "player" && G.sel.every((s) => s.team === "player")) { setSel(G.sel.includes(hit) ? G.sel.filter((s) => s !== hit) : [...G.sel, hit]) } else setSel([hit]);
-  sfx("select");
+  sfx("select"); if (speaks(G.sel)) say("select", "player", 5);
 }
 function onScreen(e) { const [x, y, z] = toScreen(e.x, 1, e.z); return z < 1 && x > 0 && y > 0 && x < canvas.clientWidth && y < canvas.clientHeight }
 function boxSelect(x0, y0, x1, y1, add) {
   const r = canvas.getBoundingClientRect(); const [ax, bx] = [Math.min(x0, x1) - r.left, Math.max(x0, x1) - r.left], [ay, by] = [Math.min(y0, y1) - r.top, Math.max(y0, y1) - r.top];
   let list = ents.filter((e) => e.team === "player" && e.cat === "unit" && (() => { const [x, y] = toScreen(e.x, 1, e.z); return x >= ax && x <= bx && y >= ay && y <= by })());
   if (list.some((e) => e.type !== "worker")) list = list.filter((e) => e.type !== "worker" || list.every((x) => x.type === "worker"));
-  setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) sfx("select");
+  setSel(add ? [...new Set([...G.sel, ...list])] : list); if (list.length) { sfx("select"); if (speaks(G.sel)) say("select", "player", 5) }
 }
 function rightClick(px, py, shift) {
   if (!G.sel.length || G.sel[0].team !== "player") return;
@@ -1723,10 +1803,10 @@ function updateHeroes() {
   const key = hs.map((e) => e.id).join(",");
   if (box._k !== key) {
     box._k = key;
-    box.innerHTML = hs.map((e) => `<button data-hero="${e.id}" title="${e.nm || e.d.name}"><img src="${PORTRAIT[e.type] || ""}" alt=""><i></i></button>`).join("");
+    box.innerHTML = hs.map((e) => `<button data-hero="${e.id}" title="${e.nm || e.d.name}"><img src="${PORTRAIT[e.type] || ""}" alt=""><i></i><em></em></button>`).join("");
     box.querySelectorAll("button").forEach((b) => b.onclick = () => { const e = byId.get(+b.dataset.hero); if (e && !e.dead) { setSel([e]); centerOnSel(); sfx("tap") } });
   }
-  for (const b of box.children) { const e = byId.get(+b.dataset.hero); if (!e) continue; b.style.setProperty("--hp", Math.max(0, e.hp / e.d.hp)); b.classList.toggle("on", G.sel.includes(e)); b.classList.toggle("hurt", e.hp / e.d.hp < 0.35) }
+  for (const b of box.children) { const e = byId.get(+b.dataset.hero); if (!e) continue; b.style.setProperty("--hp", Math.max(0, e.hp / e.d.hp)); b.classList.toggle("on", G.sel.includes(e)); b.classList.toggle("ready", G.time >= (e.powReady || 0)); { const l = String(e.lvl || 1), m = b.querySelector("em"); if (m.textContent !== l) m.textContent = l } b.classList.toggle("hurt", e.hp / e.d.hp < 0.35) }
 }
 function landscape() {
   if (!isTouch) return;
@@ -1790,7 +1870,8 @@ function panel() {
     h += `<div class="sbody">`;
     h += `<h3>${String(name).split(" ").map((w) => `<span class="nw">${w}</span>`).join(" ")}${e.d.hero ? ` <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span>` : ""}</h3><div class="dim">${e.sub ? e.sub + " · " : ""}${team}</div>`;
     if (e.cat === "res") h += `<div>${Math.ceil(e.amount)} ${RES_NAME[e.d.res]} left</div>`;
-    else h += hpBar(e) + `<div class="dim">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
+    else h += hpBar(e) + `<div class="dim atk">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
+    if (POWERS[e.type] && e.team === "player") { const x = G.xp[e.type] || 0, l = e.lvl || 1; h += `<div class="pw"><b>Level ${l}</b>${l < LEVELS.length ? ` · ${x}/${LEVELS[l]}` : " · highest"} · <b>${POWERS[e.type].name}:</b> ${POWERS[e.type].tip}</div>` }
     if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
     if (e.cat === "building" && e.queue.length) h += `<div class="queue">${e.queue.map((q, i) => `<button data-cancel="${i}" title="Cancel">${(UNITS[q] || RESEARCH[q]).name}${i === 0 ? ` ${Math.round(e.prog * 100)}%` : ""}</button>`).join("")}</div>`;
     if (e.cat === "building" && e.built < 1) h += `<div class="dim">Under construction: ${Math.round(e.built * 100)}%</div>`;
@@ -1818,6 +1899,10 @@ function cmdButtons(sel) {
     out.push(`<button data-act="buildback" class="back" title="Back (Esc)"><b>‹ Back</b><small class="dim">close</small></button>`);
     return out.join("");
   }
+  if (mine) sel.filter((e) => POWERS[e.type]).forEach((e, i) => {
+    const P = POWERS[e.type], w = Math.ceil((e.powReady || 0) - G.time);
+    out.push(`<button data-act="power" data-arg="${e.id}" ${i ? "" : 'data-hot="E"'} class="power ${w > 0 ? "poor" : ""}" title="${P.tip}"><b>${P.name}</b><small>${w > 0 ? w + " s" : "ready"}</small>${i ? "" : "<kbd>E</kbd>"}</button>`);
+  });
   if (workers) out.push(`<button data-act="buildmenu" data-hot="Q" class="ic i-house buildbtn" title="Build (Q): houses, fields, barracks and more"><b>Build</b><small class="dim">buildings</small><kbd>Q</kbd></button>`);
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
@@ -1845,6 +1930,7 @@ function btn(act, arg, name, cost, hot, tip, icon) {
 function act(a, arg) {
   sfx("tap");
   if (a === "claim") { claimLand(G.lands[+arg]); refreshLands(); panel(); return }
+  if (a === "power") { const e = byId.get(+arg); if (e) usePower(e); panel(); return }
   if (a === "buildmenu") { G.buildOpen = true; panel(); return }
   if (a === "buildback") { G.buildOpen = false; panel(); return }
   if (a === "build") { G.buildOpen = false; startPlace(arg); panel() }
@@ -1980,6 +2066,7 @@ const Sound = {
       const get = (u) => fetch(u).then((r) => r.arrayBuffer()).then((a) => this.ctx.decodeAudioData(a));
       this.sprite = (await fetch("assets/sfx.json").then((r) => r.json())).sprite; this.buf = await get("assets/sfx.mp3");
       try { this.sprite2 = (await fetch("assets/sfx2.json").then((r) => r.json())).sprite; this.buf2 = await get("assets/sfx2.mp3") } catch (e) { console.warn("sfx2 unavailable", e) }
+      try { this.sprite3 = (await fetch("assets/sfx3.json").then((r) => r.json())).sprite; this.buf3 = await get("assets/sfx3.mp3"); this.spriteV = (await fetch("assets/voices.json").then((r) => r.json())).sprite; this.bufV = await get("assets/voices.mp3") } catch (e) { console.warn("voices unavailable", e) }
       const wind = await get("assets/wind.mp3"); const ws = this.ctx.createBufferSource(), wg = this.ctx.createGain(); ws.buffer = wind; ws.loop = true; wg.gain.value = 0.25; ws.connect(wg); wg.connect(this.master); ws.start();
       this.music.campaign = { buf: await get("assets/music_campaign.mp3"), len: 22.86 }; this.music.battle = { buf: await get("assets/music_battle.mp3"), len: 14.55 };
       this.playMusic(this.want || "campaign");
@@ -1993,11 +2080,14 @@ const Sound = {
     g.gain.value = 0; g.gain.setTargetAtTime(1, now, 0.8); s.connect(g); g.connect(this.mGain); s.start(now, 0.026); this.track = { s, g }; this.name = n;
   },
   play(n, vol = 1, rate = 1) {
+    if (this.buf3 && this.sprite3[n]) return this.clip(this.buf3, this.sprite3[n], vol, rate);
     // the second bank (battle, work and notices) first, then the first
     const two = this.buf2 && this.sprite2 && this.sprite2[n]; if (!two && (!this.buf || !this.sprite[n])) return;
     const [a, l] = two ? this.sprite2[n] : this.sprite[n], off = two ? 0.025 : 0;
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = two ? this.buf2 : this.buf; s.playbackRate.value = rate; s.connect(g); g.connect(this.master); s.start(0, a / 1000 + off, l / 1000);
   },
+  clip(buf, [a, l], vol, rate) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = buf; s.playbackRate.value = rate; s.connect(g); g.connect(this.master); s.start(0, a / 1000, l / 1000) },
+  voice(n, vol = 0.8) { if (this.bufV && this.spriteV[n]) this.clip(this.bufV, this.spriteV[n], vol, 0.94 + Math.random() * 0.12) },
   // running water that swells as the camera nears a river
   water(level) {
     if (!this.buf2 || !this.sprite2 || !this.sprite2.river) return;
@@ -2009,6 +2099,20 @@ let sfxBudget = 0;
 function sfx(n) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n) }
 function sfxNear(n, e, vol = 1) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); if (d < cam.dist) { if (sfxBudget > 6) return; sfxBudget++; Sound.play(n, 0.5 * vol * (1 - d / cam.dist), 0.94 + RNG() * 0.12) } }
 const pick = (...a) => a[RNG() * a.length | 0];
+const VOICES = {
+  player: { select: ["labbayk", "naam", "hadir"], order: ["samaan", "hadir", "baraka"], attack: ["amam", "ihmilu", "akbar"], power: ["akbar"], hold: ["uthbutu"] },   // Arabic
+  ridda: { wave: ["r_hanifa", "r_alayhim"], fight: ["r_alayhim", "r_diyar"], home: ["r_hadiqa", "r_diyar"] },   // Arabic
+  rome: { wave: ["g_empros", "g_autous"], fight: ["g_polemioi", "g_autous"], home: ["g_stite", "g_polemioi"] },   // Greek, the language of the Eastern Romans
+  persia: { wave: ["p_pish", "p_betazid"], fight: ["p_betazid", "p_doshman"], home: ["p_paydar", "p_doshman"] },   // Persian
+};
+// is there anyone in this body besides the named commanders? They themselves are never given a voice
+const speaks = (list) => list.some((u) => u.cat === "unit" && u.team === "player" && !u.d.hero);
+let voiceT = 0;
+// a soldier's word, in the language of his side; never more than one every few seconds, and the named Companions never speak
+function say(kind, side = "player", gap = 4) {
+  const list = VOICES[side] && VOICES[side][kind], t = performance.now(); if (!list || t < voiceT || !Sound.ctx || !Sound.on) return;
+  voiceT = t + gap * 1000; G.said = side + ":" + kind; Sound.voice(list[Math.random() * list.length | 0]);
+}
 // soldiers' and workers' sounds are throttled per sound, so a big fight is a texture, not a wall
 const lastS = {};
 function sfxThrottled(n, e, gap, vol) { const t = performance.now(); if (t - (lastS[n] || 0) < gap * 1000) return; lastS[n] = t; sfxNear(n, e, vol) }
@@ -2129,9 +2233,11 @@ function campaignMap(done) {
 function briefing(m) {
   const faces = [...m.banners, ...(m.events || []).filter((e) => e.banner).map((e) => e.banner)].map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
   const camp = loadCamp(), vn = camp.veterans.length, sp = costStr(camp.spoils);
-  const bring = vn || sp || camp.boons.length ? `<div class="carry"><b>From earlier battles</b>${vn ? `<span>★ ${vn} veteran${vn > 1 ? "s" : ""} march with you</span>` : ""}${sp ? `<span>Spoils: ${sp}</span>` : ""}
+  const bring = vn || sp || camp.boons.length || Object.values(camp.xp || {}).some((x) => x >= LEVELS[1]) ? `<div class="carry"><b>From earlier battles</b>${vn ? `<span>★ ${vn} veteran${vn > 1 ? "s" : ""} march with you</span>` : ""}${sp ? `<span>Spoils: ${sp}</span>` : ""}
+    ${m.banners.concat((m.events || []).filter((e) => e.banner).map((e) => e.banner)).filter((b) => levelOf((camp.xp || {})[b[2]] || 0) > 1).map((b) => `<span>${b[0]}: level ${levelOf(camp.xp[b[2]])}</span>`).join("")}
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
-  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings.</p>
+  showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings. The enemy goes after lands too, so leave men in those you want to keep.</p>
+    <p><b>The commanders:</b> each has one power, on a button when he is selected. He gains levels as enemies fall near his banner, and keeps them when you win.</p>
     <p><b>The heat:</b> every few minutes the sun stands high for a minute. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     ${readSave() ? `<p class="dim">Beginning a new battle replaces your saved one (${savedAs(readSave())}).</p>` : ""}
@@ -2151,6 +2257,7 @@ function endScreen(win) {
       .sort((a, b) => (b.d.vet ? 1 : 0) - (a.d.vet ? 1 : 0) || b.kills - a.kills || b.hp / b.d.hp - a.hp / a.d.hp).slice(0, VET_MAX);
     camp.veterans = survivors.map((e) => e.type);
     for (const k of ["f", "w", "g"]) camp.spoils[k] = Math.min(200, Math.floor(G.res[k] * 0.25));
+    camp.xp = { ...G.xp };
     saveCamp(camp);
     const names = Object.entries(camp.veterans.reduce((a, t) => (a[t] = (a[t] || 0) + 1, a), {})).map(([t, n]) => `${n} ${n > 1 ? UNITS[t].name.toLowerCase().replace(/man$/, "men").replace(/([^n])$/, "$1s") : UNITS[t].name.toLowerCase()}`).join(", ");
     carried = `<div class="carry"><b>Carried to the next battle</b><span>${camp.veterans.length ? `★ Veterans: ${names}` : "No veterans survived"}</span><span>Spoils: ${costStr(camp.spoils) || "none"}</span></div>`;
@@ -2235,5 +2342,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { HEAT, tired, reachable, saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
+  if (location.hash === "#debug") window.__rts = { usePower, POWERS, LEVELS, setLevel, gainXP, buff, HEAT, tired, reachable, saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

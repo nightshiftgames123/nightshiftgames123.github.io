@@ -1,0 +1,7 @@
+voices.mp3: made with ElevenLabs on a FREE plan. No commercial licence: replace or re-make on a paid plan
+before the game is sold, carries ads or goes on the Play Store. Only ordinary soldiers speak; the named Companions have no voice.
+  Arabic (Caliphate): labbayk, naam, samaan, hadir, baraka, amam, ihmilu, uthbutu, akbar
+  Arabic (Banu Hanifa): r_hanifa, r_hadiqa, r_alayhim, r_diyar
+  Greek (Eastern Rome): g_empros, g_polemioi, g_stite, g_autous
+  Persian (Sasanians): p_pish, p_betazid, p_paydar, p_doshman
+sfx3.mp3: synthesised for this game; free to use.

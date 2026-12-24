@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261224b";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224b";
+import { MEDALLIONS } from "./medallions.js?v=20261224c";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224c";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -414,7 +414,7 @@ const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261224c`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;

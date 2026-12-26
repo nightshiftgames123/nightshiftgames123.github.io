@@ -89,19 +89,19 @@ export const BUILDINGS = {
   mosque:      { name: "Mosque", model: "mosque", hp: 900, size: 7, cost: { w: 100, g: 50 }, time: 35, heal: 12, trains: ["tender"], research: ["diwan", "armour"], hot: "M",
                  tip: "Heals troops nearby and sends out tenders of the wounded. Here you can set up the Dīwān and better armour." },
   // enemy strongholds and posts
-  ridda_fort:  { name: "Garden of Death", model: "ridda_fort", hp: 3000, size: 9, enemyHQ: true },
-  roman_fort:  { name: "Roman fortress", model: "roman_fort", hp: 3400, size: 10, enemyHQ: true },
-  persian_palace: { name: "Persian camp palace", model: "persian_palace", hp: 3400, size: 10, enemyHQ: true },
-  hair_camp:   { name: "Camp at the well of Buzākha", model: "hair_camp", hp: 2100, size: 9, enemyHQ: true },
-  war_camp:    { name: "Camp of the enemy commander", model: "war_camp", hp: 3000, size: 10, enemyHQ: true },
-  babylon:     { name: "Fortress of Babylon", model: "babylon", hp: 3800, size: 10, enemyHQ: true },
+  ridda_fort:  { name: "Garden of Death", model: "ridda_fort", hp: 3000, size: 9, enemyHQ: true, ranged: true, atk: 8, range: 16, cd: 1.1 },
+  roman_fort:  { name: "Roman fortress", model: "roman_fort", hp: 3400, size: 10, enemyHQ: true, ranged: true, atk: 9, range: 17, cd: 1 },
+  persian_palace: { name: "Persian camp palace", model: "persian_palace", hp: 3400, size: 10, enemyHQ: true, ranged: true, atk: 9, range: 17, cd: 1 },
+  hair_camp:   { name: "Camp at the well of Buzākha", model: "hair_camp", hp: 2100, size: 9, enemyHQ: true, ranged: true, atk: 6, range: 14, cd: 1.3 },
+  war_camp:    { name: "Camp of the enemy commander", model: "war_camp", hp: 3000, size: 10, enemyHQ: true, ranged: true, atk: 8, range: 16, cd: 1.1 },
+  babylon:     { name: "Fortress of Babylon", model: "babylon", hp: 3800, size: 10, enemyHQ: true, ranged: true, atk: 10, range: 18, cd: 1 },
   tent:        { name: "Camp tent", model: "tent", hp: 300, size: 3.4, enemyPost: true },
   // walls, gates and towers: gates let their own side through; towers shoot
   wall_mud:    { name: "Garden wall", model: "wall_mud", hp: 900, size: 4, wall: true },
-  gate_mud:    { name: "Garden gate", model: "gate_mud", hp: 650, size: 4, wall: true, gate: true },
+  gate_mud:    { name: "Garden gate", model: "gate_mud", hp: 1000, size: 4, wall: true, gate: true },
   tower_mud:   { name: "Wall tower", model: "tower_mud", hp: 1100, size: 4, wall: true, atk: 5, range: 14, cd: 1.9, ranged: true },
   wall_stone:  { name: "City wall", model: "wall_stone", hp: 1500, size: 4, wall: true },
-  gate_stone:  { name: "City gate", model: "gate_stone", hp: 1000, size: 4, wall: true, gate: true },
+  gate_stone:  { name: "City gate", model: "gate_stone", hp: 1700, size: 4, wall: true, gate: true },
   tower_stone: { name: "Wall tower", model: "tower_stone", hp: 1700, size: 4, wall: true, atk: 6, range: 16, cd: 1.7, ranged: true },
 };
 
@@ -159,6 +159,7 @@ export const MISSIONS = [
     win: `<p>ʿUyayna ibn Ḥiṣn came to Ṭulayḥa's tent three times to ask whether any message had reached him. The third answer satisfied him that the man was lying, and he took Fazāra home. Ṭulayḥa fled to Syria. He later came back to Islam, and fought bravely for it at al-Qādisiyya and Nahāwand.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 280, w: 280, g: 120 }, startArmy: { spearman: 7, archer: 4, cavalry: 2 }, workers: 6,
+    garrison: { ridda: 15, ridda_rider: 4 },
     enemyArmy: { ridda: 8, ridda_rider: 3 }, ai: { units: ["ridda", "ridda", "ridda", "ridda_rider"], income: 6.2, firstWave: 240, every: 125, grow: 1.3 },
     map: {
       land: "aja", P: [-64, 54], rally: [-44, 40], E: [62, -48], army: [36, -28],
@@ -192,6 +193,7 @@ export const MISSIONS = [
     win: `<p>The walled garden where Banū Ḥanīfa made their last stand was later called the <b>Garden of Death</b>. Musaylima was killed. So many reciters of the Qurʾān were martyred that ʿUmar urged Abū Bakr to gather the Qurʾān into one book, and Zayd ibn Thābit was given the task.</p>`,
     src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)", SRC.muwatta],
     start: { f: 250, w: 250, g: 100 }, startArmy: { spearman: 6, archer: 3, cavalry: 2 }, workers: 6,
+    garrison: { ridda: 16 },
     enemyArmy: { ridda: 13 }, ai: { units: ["ridda", "ridda", "ridda", "ridda", "ridda", "ridda_rider"], income: 8.6, firstWave: 210, every: 115, grow: 2 },
     map: {
       land: "najd", P: [-66, -60], rally: [-48, -42], E: [62, 58], army: [22, 24],
@@ -238,6 +240,7 @@ export const MISSIONS = [
     win: `<p>The fighting went on until both sides thought patience had run out. Then the two ambushes came out and the Persians were caught between them and Khālid. Al-Andarzaghar got away into the desert and died there of thirst. Khālid told the farmers of the country they would be safe under the protection of the Muslims, and left them on their land.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 260, g: 150 }, startArmy: { spearman: 7, archer: 4, cavalry: 3, camel_rider: 1 }, workers: 6,
+    garrison: { persian: 14, persian_archer: 9 },
     enemyArmy: { persian: 10, persian_archer: 5, hazar: 1 }, ai: { units: ["persian", "persian", "persian_archer"], income: 10, firstWave: 190, every: 100, grow: 2.2 },
     map: {
       land: "batiha", P: [-72, 4], rally: [-50, 0], E: [70, 0], army: [40, 0],
@@ -278,6 +281,7 @@ export const MISSIONS = [
     win: `<p>The Roman commander was killed and his army broke. Among those martyred was Hishām ibn al-ʿĀṣ, ʿAmr's brother. It was the first great battle in Syria. The news reached Abū Bakr in his last illness, and he praised Allah for it. ʿUmar ibn al-Khaṭṭāb succeeded him soon after.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 7, swordsman: 3, archer: 3, cavalry: 4 }, workers: 6,
+    garrison: { roman: 15, roman_archer: 9 },
     enemyArmy: { roman: 11, roman_archer: 5, cataphract: 1 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 10.5, firstWave: 200, every: 100, grow: 2.3 },
     map: {
       land: "filastin", P: [18, 74], rally: [14, 52], E: [-12, -68], army: [-8, -36],
@@ -316,6 +320,7 @@ export const MISSIONS = [
     win: `<p>On a night when the city was celebrating, Khālid and his men crossed the moat on inflated waterskins, climbed the wall with ropes and opened the <b>Eastern Gate</b> by force. At the same hour the people of the city made peace with Abū ʿUbayda at the <b>Jābiya Gate</b>. The commanders met in the middle of the city, and the whole of it was held to the terms of the peace.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 6, swordsman: 4, archer: 2, cavalry: 2 }, workers: 6,
+    garrison: { roman: 13, roman_archer: 8 },
     enemyArmy: { roman: 11, roman_archer: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 10, firstWave: 200, every: 100, grow: 2 },
     map: {
       land: "ghouta",
@@ -355,6 +360,7 @@ export const MISSIONS = [
     win: `<p>On the last day Khālid's horsemen seized the bridge at ʿAyn Dhakar, and the Roman army, cut off between the gorges, was broken; many fell into the ravine. Heraclius is reported to have said as he left: <i>“Peace be upon you, Syria: what a fine land you are for the enemy.”</i> Some narrators date the battle to 13 AH.</p>`,
     src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 4, archer: 5, cavalry: 4 }, workers: 6,
+    garrison: { roman: 14, roman_archer: 7, ghassanid: 3 },
     enemyArmy: { roman: 11, roman_archer: 4, ghassanid: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "ghassanid", "cataphract"], income: 12, firstWave: 160, every: 90, grow: 3 },
     map: {
       land: "hauran",
@@ -399,6 +405,7 @@ export const MISSIONS = [
     win: `<p>The battle lasted days, through the 'Day of Armāth', the 'Day of Aghwāth' and the 'Night of Clamour'. Then Rustam was killed by the ʿAtīq and the great Persian banner, the Derafsh Kāviyān, was taken. The road to al-Madāʾin lay open.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, archer: 5, cavalry: 3, camel_rider: 3 }, workers: 6,
+    garrison: { persian: 18, persian_archer: 9, asawira: 3 },
     enemyArmy: { persian: 11, persian_archer: 3, asawira: 1, elephant: 2 }, ai: { units: ["persian", "persian", "persian_archer", "asawira", "elephant"], income: 10, firstWave: 160, every: 90, grow: 3 },
     map: {
       land: "sawad",
@@ -441,6 +448,7 @@ export const MISSIONS = [
     win: `<p>In the last assault al-Qaʿqāʿ reached the opening of the trench and had it called out that the commander was already inside. The army charged to join him, and the Persians, driven sideways, ran onto their own caltrops. He followed Mihrān as far as Khāniqīn. When the wealth of Jalūlāʾ was laid out in Madīna, ʿUmar wept, fearing that riches would set the Muslims against one another.</p>`,
     src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
     start: { f: 320, w: 300, g: 200 }, startArmy: { spearman: 7, swordsman: 3, archer: 5, cavalry: 4, hamra: 3 }, workers: 6,
+    garrison: { persian: 20, persian_archer: 10, asawira: 4 },
     enemyArmy: { persian: 15, persian_archer: 6, asawira: 4 }, ai: { units: ["persian", "persian", "persian_archer", "asawira"], income: 11, firstWave: 210, every: 95, grow: 2.6 },
     map: {
       land: "hulwan", P: [-72, 38], rally: [-50, 28], E: [68, -34], army: [44, -22],
@@ -482,6 +490,7 @@ export const MISSIONS = [
     win: `<p>The siege lasted about seven months. Al-Zubayr said he would give his life to Allah, set a ladder to the wall and climbed, calling the takbīr, and the army answered from below. The defenders made terms. The people of Egypt kept their lives, their goods, their churches and their land. ʿAmr's own tent, left standing by the fortress, became the heart of a new city: al-Fusṭāṭ.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 340, w: 320, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 3 }, workers: 6,
+    garrison: { roman: 14, roman_archer: 8 },
     enemyArmy: { roman: 16, roman_archer: 8, cataphract: 3 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 11, firstWave: 220, every: 100, grow: 2.6 },
     map: {
       land: "nile", P: [66, -62], rally: [44, -46], E: [-30, 44], army: [-22, 20],
@@ -524,6 +533,7 @@ export const MISSIONS = [
     win: `<p>Al-Nuʿmān fell early in the attack; his brother took up the banner and hid his death until the victory was won. The Persians fled into their own caltrops and down into the ravine. Al-Fīrūzān escaped toward Hamadhān, but the mountain pass was blocked by a caravan of mules carrying honey, and al-Qaʿqāʿ overtook him there. The Muslims called Nahāwand <b>Fatḥ al-Futūḥ</b>, the victory of victories.</p>`,
     src: [SRC.tabari, SRC.bukhari + " (Kitāb al-Jizya)", SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 4, camel_rider: 2 }, workers: 6,
+    garrison: { persian: 17, persian_archer: 9, cataphract: 3 },
     enemyArmy: { persian: 12, persian_archer: 4, asawira: 1, cataphract: 2 }, ai: { units: ["persian", "persian", "persian_archer", "asawira", "cataphract"], income: 11, firstWave: 240, every: 95, grow: 3 },
     map: {
       land: "zagros",

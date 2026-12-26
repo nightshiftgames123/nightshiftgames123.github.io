@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261225a";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261225a";
+import { MEDALLIONS } from "./medallions.js?v=20261226a";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261226a";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -444,7 +444,7 @@ const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json?v=20261225a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261226a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;
@@ -669,7 +669,7 @@ const projectiles = [];
 // ------------------------------------------------------------------ the campaign: veterans, spoils and the war council carry from battle to battle
 const CAMP_KEY = "rashidun3d.campaign";
 // difficulty: how fast the enemy grows and how hard its waves hit
-const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its own men see.", income: 0.7, grow: 0.6, first: 60, every: 25, start: 1.3 }, normal: { name: "Normal", tip: "The enemy sees only what its own men see, and sends riders to scout.", income: 1, grow: 1, first: 0, every: 0, start: 1 }, hard: { name: "Hard", allSeeing: true, tip: "A faster, stronger enemy that sees the whole field.", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1 } };
+const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its own men see.", income: 0.5, grow: 0.5, first: 60, every: 30, start: 1.3, garrison: 0.9, more: 1.1 }, normal: { name: "Normal", tip: "The enemy sees only what its own men see, and sends riders to scout.", income: 1, grow: 1, first: 0, every: 0, start: 1, garrison: 1 }, hard: { name: "Hard", allSeeing: true, tip: "A faster, stronger enemy that sees the whole field.", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1, garrison: 1.35 } };
 const diff = () => DIFF[store.get("rashidun3d.difficulty")] || DIFF.normal;
 const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
 const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
@@ -839,7 +839,7 @@ function rubble(b) {
 
 // ------------------------------------------------------------------ helpers
 const own = (t) => ents.filter((e) => e.team === t);
-function popUsed(t) { return ents.reduce((s, e) => s + (e.team === t && e.cat === "unit" ? e.d.pop : 0), 0) + ents.filter((e) => e.team === t && e.cat === "building").reduce((s, b) => s + b.queue.reduce((a, q) => a + (UNITS[q] ? UNITS[q].pop : 0), 0), 0) }
+function popUsed(t) { return ents.reduce((s, e) => s + (e.team === t && e.cat === "unit" && !e.post ? e.d.pop : 0), 0) + ents.filter((e) => e.team === t && e.cat === "building").reduce((s, b) => s + b.queue.reduce((a, q) => a + (UNITS[q] ? UNITS[q].pop : 0), 0), 0) }
 function popCap(t) { return Math.min(150, ents.reduce((s, e) => s + (e.team === t && e.cat === "building" && e.built >= 1 ? (e.d.pop || 0) : 0), t === "player" && G && G.lands ? G.lands.filter((d) => d.held && !d.home).length * 5 + landsWith("halt") * 10 : 0)) }
 function canPay(c) { return Object.entries(c || {}).every(([k, v]) => G.res[k] >= v) }
 function pay(c) { for (const [k, v] of Object.entries(c || {})) G.res[k] -= v }
@@ -1237,7 +1237,7 @@ function updateEvents() {
     if (ev.kind === "leave") {
       // part of the enemy's host goes home
       if (!ev.sent && G.time >= ev.at) { ev.sent = 1; msg(ev.msg, "good"); sfx("research");
-        const go = own(G.m.enemy).filter((u) => u.cat === "unit").sort((a, b) => (b.d.kind === "cav") - (a.d.kind === "cav")).slice(0, ev.n); go.forEach((u) => { u.leaving = 1; u.land = null; u.scoutT = null }); if (go.length) orderMove(go, ev.to[0], ev.to[1]) }
+        const go = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.post).sort((a, b) => (b.d.kind === "cav") - (a.d.kind === "cav")).slice(0, ev.n); go.forEach((u) => { u.leaving = 1; u.land = null; u.scoutT = null }); if (go.length) orderMove(go, ev.to[0], ev.to[1]) }
       if (ev.sent) for (const u of [...ents]) if (u.leaving && (!u.order || Math.hypot(u.x - ev.to[0], u.z - ev.to[1]) < 9)) { G.sel = G.sel.filter((q) => q !== u); quietRemove(u); byId.delete(u.id) }
       continue;
     }
@@ -1250,8 +1250,25 @@ function updateEvents() {
     ev.sent++; ev.next = G.time + ev.every;
   }
 }
+// the garrison fights as one body near its post, and will not be drawn far from it
+function updateGarrison(dt, hq) {
+  if ((G.garT = (G.garT || 0) - dt) > 0) return; G.garT = 0.7;
+  const men = own(G.m.enemy).filter((u) => u.post && !u.dead), full = Object.values(G.m.garrison || {}).reduce((x, n) => x + n, 0) * G.D.garrison;
+  // men come in from the country round about: one every 35 seconds, up to half as many again; none while the stronghold is under attack
+  if (G.garN == null) G.garN = Math.floor(G.time / 35);
+  if (full && G.time / 35 >= G.garN + 1) { G.garN++; if (men.length && men.length < full * (G.D.more || 1.5) && !(hq.hitT > 0) && !men.some((u) => u.order && u.order.type === "attack")) {
+    const kinds = Object.keys(G.m.garrison), m = men[Math.floor(RNG() * men.length)], [i, j] = freeNear(cx(hq.x), cz(hq.z) + 5, G.m.enemy), u = spawnUnit(kinds[G.garN % 3 ? 0 : kinds.length - 1], G.m.enemy, wx(i), wx(j)); u.post = { x: m.post.x + rand(-3, 3), z: m.post.z + rand(-3, 3) } } }
+  if (!men.length) return;
+  let foe = null, bd = 27; for (const e of ents) if (e.team === "player" && !e.dead) { const d = edgeDist(e, hq) - (e.cat === "unit" ? 0 : 4); if (d < bd) { bd = d; foe = e } }
+  for (const u of men) {
+    const far = Math.hypot(u.x - u.post.x, u.z - u.post.z);
+    if (far > 30) { u.order = { type: "move", x: u.post.x, z: u.post.z }; u.path = null }
+    else if (!u.order) { if (foe) u.order = { type: "attack", target: foe.id, auto: true }; else if (far > 3) u.order = { type: "move", x: u.post.x, z: u.post.z } }
+  }
+}
 function updateAI(dt) {
   const ai = G.ai, cfg = G.m.ai, hq = enemyHQ(); if (!hq) return;
+  updateGarrison(dt, hq);
   updateAIVision(dt); updateAIScouts(dt, hq);
   ai.pts = Math.min(400, ai.pts + dt * cfg.income * G.D.income * (1 + G.time / 900) * (1 - 0.2 * landsWith("stores")) * foeRiches());
   updateAILands(dt, hq);
@@ -1261,7 +1278,7 @@ function updateAI(dt) {
   // waves
   if (G.time >= ai.nextWave) {
     ai.wave++; ai.nextWave = G.time + cfg.every + G.D.every;
-    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && u.scoutT == null && u.land == null && (!u.order || u.order.auto));
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.post && u.scoutT == null && u.land == null && (!u.order || u.order.auto));
     const size = Math.min(home.length, Math.round(3 + ai.wave * cfg.grow * G.D.grow));
     const goal = knownPlayerTarget(hq) || nearestPlayerTarget(hq);
     if (goal && size > 0) {
@@ -1306,7 +1323,7 @@ function updateAIScouts(dt, hq) {
   if (ai.nextScout == null) ai.nextScout = 30;
   if (G.time >= ai.nextScout) {
     ai.nextScout = G.time + rand(40, 60);
-    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.land == null && u.d.atk > 0);
+    const home = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && !u.post && u.scoutT == null && u.land == null && u.d.atk > 0);
     const fast = home.filter((u) => u.d.kind === "cav" || u.d.kind === "camel").sort((a, b) => b.d.speed - a.d.speed);
     const u = fast[0] || home.sort((a, b) => b.d.speed - a.d.speed)[0];
     if (u) {
@@ -1320,7 +1337,7 @@ function updateAIScouts(dt, hq) {
   if ((ai.alarmT = (ai.alarmT || 0) - dt) <= 0) {
     for (const s of (ai.seen || new Map()).values()) {
       if (s.cat !== "unit" || G.time - s.t > 1.5 || Math.hypot(s.x - hq.x, s.z - hq.z) > 45) continue;
-      const g = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && u.scoutT == null && u.land == null && u.d.atk > 0 && Math.hypot(u.x - hq.x, u.z - hq.z) < 50).slice(0, 10);
+      const g = own(G.m.enemy).filter((u) => u.cat === "unit" && !u.order && !u.post && u.scoutT == null && u.land == null && u.d.atk > 0 && Math.hypot(u.x - hq.x, u.z - hq.z) < 50).slice(0, 10);
       if (g.length) { orderMove(g, s.x, s.z, true); ai.alarmT = 12 }
       break;
     }
@@ -1433,6 +1450,9 @@ function layOut(mission) {
   for (const [type, x, z, n, sp] of map.groves || [["palm", P[0] - 20, P[1] + 12, 9, 7], ["tamarisk", P[0] + 6, P[1] + 24, 12, 9]]) clump(type, x, z, n, sp);
   for (const [x, z] of map.gold || [[P[0] + 24, P[1] + 12]]) { const [i, j] = freeNear(cx(x), cz(z)); spawnResource("gold_mine", wx(i), wx(j)) }
   host(mission.enemyArmy, map.army || [E[0] - 14, E[1] + 16], foe);
+  // the garrison: men who never leave the stronghold, drawn up on the side that faces our camp
+  { const list = Object.entries(mission.garrison || {}).flatMap(([t, n]) => Array(Math.max(1, Math.round(n * G.D.garrison))).fill(t)), a0 = Math.atan2(P[1] - E[1], P[0] - E[0]);
+    list.forEach((t, i) => { const row = Math.floor(i / 9), a = a0 + (i % 9 - 4) * 0.24, r = 10.5 + row * 2.2, [ii, jj] = freeNear(cx(E[0] + Math.cos(a) * r), cz(E[1] + Math.sin(a) * r), foe), u = spawnUnit(t, foe, wx(ii), wx(jj)); u.post = { x: u.x, z: u.z }; u.mesh.rotation.y = Math.atan2(P[0] - u.x, P[1] - u.z) }) }
   // scenery
   const rough = LANDP.snow || map.rocks === "basalt";
   scatter("dune_grass", rough ? 700 : 520, 0.8, 2.2, false); scatter(map.rocks === "basalt" ? "rock_b" : "rock_a", map.rocks === "basalt" ? 260 : 90, 0.15, map.rocks === "basalt" ? 0.8 : 0.55, true);
@@ -1598,7 +1618,7 @@ function updateAILands(dt, hq) {
   if (ai.nextLand == null) ai.nextLand = first;
   if (G.time < ai.nextLand) return;
   ai.nextLand = G.time + every;
-  const home = men.filter((u) => !u.order && u.scoutT == null && u.land == null && u.d.atk > 0 && u.d.kind !== "ele").sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
+  const home = men.filter((u) => !u.order && !u.post && u.scoutT == null && u.land == null && u.d.atk > 0 && u.d.kind !== "ele").sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
   const size = Math.min(6, 3 + Math.floor(G.time / 240)); if (home.length < size + 4) return;
   // the nearest land it borders, and rather one of ours than an empty one
   const goal = G.lands.filter((d) => !d.foe && !d.home && !d.closed && d.next.some((i) => G.lands[i].foe) && reachable(G.m.enemy, home[0].x, home[0].z, d.at[0], d.at[1]))
@@ -1661,7 +1681,7 @@ function saveBattle() {
     o.h = r2(e.hp); o.b = r2(e.born); if (e.nm) o.nm = e.nm; if (e.fowSeen) o.fs = 1;
     if (e.cat === "building") { o.bu = r2(e.built); if (e.queue.length) { o.q = e.queue; o.p = r2(e.prog) } if (e.rally) o.r = e.rally; return o }
     if (e.order) { o.o = plain(e.order); if (e.order.fm) { let k = fms.indexOf(e.order.fm); if (k < 0) k = fms.push(e.order.fm) - 1; o.f = k } }
-    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.land != null) o.ld = e.land; if (e.leaving) o.lv = 1; if (e.powReady > G.time) o.pr = r2(e.powReady); if (e.pow && e.powEnd > G.time) { o.pw = e.pow; o.pe = r2(e.powEnd) } if (e.label) { o.l = e.label; o.su = e.sub }
+    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.land != null) o.ld = e.land; if (e.leaving) o.lv = 1; if (e.post) o.po = [r2(e.post.x), r2(e.post.z)]; if (e.powReady > G.time) o.pr = r2(e.powReady); if (e.pow && e.powEnd > G.time) { o.pw = e.pow; o.pe = r2(e.powEnd) } if (e.label) { o.l = e.label; o.su = e.sub }
     return o;
   });
   let bits = ""; for (let i = 0; i < FOW.seen.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) if (FOW.seen[i + k]) b |= 1 << k; bits += String.fromCharCode(b) }
@@ -1685,7 +1705,7 @@ function loadBattle(s) {
     if (o.c === "r") { e.amount = o.a; continue }
     e.hp = o.h; e.born = o.b; if (o.nm) e.nm = o.nm; e.fowSeen = !!o.fs;
     if (o.c === "b") { e.built = o.bu; e.mesh.scale.set(1, o.bu >= 1 ? 1 : 0.15 + 0.85 * o.bu, 1); e.queue = o.q || []; e.prog = o.p || 0; e.rally = o.r || null; continue }
-    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.ld != null) e.land = o.ld; if (o.lv) e.leaving = 1; e.powReady = o.pr || 0; if (o.pw) { e.pow = o.pw; e.powEnd = o.pe }
+    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.ld != null) e.land = o.ld; if (o.lv) e.leaving = 1; if (o.po) e.post = { x: o.po[0], z: o.po[1] }; e.powReady = o.pr || 0; if (o.pw) { e.pow = o.pw; e.powEnd = o.pe }
     if (e.d.hero && e.team === "player") { setLevel(e, levelOf(G.xp[e.type] || 0)); e.hp = o.h } if (o.l) { e.label = o.l; e.sub = o.su }
     if (o.f != null) (fms[o.f] = fms[o.f] || []).push(e);
   }
@@ -2290,7 +2310,7 @@ function campaignScreen(pick) {
   const pos = (L) => { const [x, y] = L.pin || L.at; return `left:${(MX(x) * 100).toFixed(2)}%;top:${(MY(y) * 100).toFixed(2)}%` };
   const pins = MISSIONS.map((m, i) => { const L = LANDS[m.id], s = st(m.id); return `<button data-m="${i}" class="pin ${s} ${i === next ? "next" : ""} t-${L.tab || "d"}" style="${pos(L)}" aria-label="${m.title}, ${s === "won" ? "claimed" : s}"><i>${s === "won" ? "✓" : s === "locked" ? `<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.2" fill="currentColor"/></svg>` : i + 1}</i><b>${m.title}</b></button>` }).join("")
     + STOPS.map((t, i) => { const o = !t.after || done[t.after] || location.hash.includes("debug"); return `<button data-s="${i}" class="pin stop ${o ? "" : "locked"} t-${STOP_AT[t.id].tab}" style="${pos(STOP_AT[t.id])}" aria-label="${t.title}"><i>${t.id === "madina" ? "⌂" : "✦"}</i><b>${t.title}</b></button>` }).join("");
-  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261225a" alt="" draggable="false">${svg}${pins}</div>
+  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261226a" alt="" draggable="false">${svg}${pins}</div>
     <div id="cbar"><button id="cback" class="small">‹ Menu</button><b>The campaign</b><span id="cprog"><i style="width:${won / MISSIONS.length * 100}%"></i><em>${won} of ${MISSIONS.length} lands</em></span></div>
     <aside id="ccard"></aside></div>`, true);
   const box = $("#cmap"), world = $("#cworld"), card = $("#ccard"); let W, H, x = 0, y = 0;
@@ -2330,6 +2350,7 @@ function briefing(m) {
     ${m.banners.concat((m.events || []).filter((e) => e.banner).map((e) => e.banner)).filter((b) => levelOf((camp.xp || {})[b[2]] || 0) > 1).map((b) => `<span>${b[0]}: level ${levelOf(camp.xp[b[2]])}</span>`).join("")}
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings. The enemy goes after lands too, so leave men in those you want to keep.</p>
+    <p><b>The garrison:</b> a strong body of men never leaves the enemy's stronghold, and archers shoot from it. It grows slowly while you wait. The men you start with cannot take it: raise a proper army first.</p>
     <p><b>The commanders:</b> each has one power, on a button when he is selected. He gains levels as enemies fall near his banner, and keeps them when you win.</p>
     <p><b>The heat:</b> every five minutes the sun stands high for a while, longest in the deserts and shortest in the mountains. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>

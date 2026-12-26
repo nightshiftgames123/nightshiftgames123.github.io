@@ -137,20 +137,10 @@ body.dk #menu .lead, body.dk #menu p { color: var(--ink) }
 body.dk .kicker { color: var(--gilt); font-weight: 700 }
 body.dk #menu .dim, body.dk .src { color: var(--ink-2) }
 body.dk .note { background: rgba(0,0,0,.25); border: 1px solid var(--gilt-lo); border-radius: 4px; color: var(--ink) }
-body.dk .cmap-head { color: var(--gilt) }
-body.dk .cmap { border: 2px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 40px rgba(60,30,0,.35), 0 0 0 1px #07060a }
-body.dk .cmap .node { background: linear-gradient(180deg, #2c2940, #191722); color: var(--ink); border: 1.5px solid var(--gilt); border-radius: 4px; box-shadow: 0 0 0 1px #07060a, 0 6px 14px rgba(0,0,0,.5) }
-body.dk .cmap .node .art { background-color: #120f18; border-bottom: 1px solid var(--gilt-lo) }
-body.dk .cmap .node b { color: var(--gilt-hi) }
-body.dk .cmap .node span { color: var(--ink-2) }
-body.dk .cmap .node.open { border-color: #f0a060; box-shadow: 0 0 0 1px #07060a, 0 0 14px rgba(240,160,96,.6) }
-body.dk .cmap .node.won { border-color: var(--green) }
-body.dk .cmap .node:hover { border-color: var(--gilt-hi) }
-body.dk #cmap-tip { background: rgba(16,14,22,.95); color: var(--ink); border: 1px solid var(--gilt); border-radius: 4px; padding: 6px 14px }
-body.dk .row button { background: linear-gradient(180deg, #3a3550, #1f1c2a); color: var(--ink); border: 1.5px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 3px 8px rgba(0,0,0,.5); padding: 10px 22px; font-weight: 700 }
-body.dk .row button:hover { border-color: var(--gilt-hi) }
-body.dk .row button.primary { background: linear-gradient(180deg, #2f8a55, #1c5a37); color: #fff; border-color: var(--gilt-hi) }
-body.dk .row button.primary:hover { background: linear-gradient(180deg, #38a065, #20663f) }
+body.dk :is(.row, #cbar, #ccard) button { background: linear-gradient(180deg, #3a3550, #1f1c2a); color: var(--ink); border: 1.5px solid var(--gilt); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--gilt-lo), 0 3px 8px rgba(0,0,0,.5); padding: 10px 22px; font-weight: 700 }
+body.dk :is(.row, #cbar, #ccard) button:hover { border-color: var(--gilt-hi) }
+body.dk :is(.row, #cbar, #ccard) button.primary { background: linear-gradient(180deg, #2f8a55, #1c5a37); color: #fff; border-color: var(--gilt-hi) }
+body.dk :is(.row, #cbar, #ccard) button.primary:hover { background: linear-gradient(180deg, #38a065, #20663f) }
 body.dk button.small { padding: 6px 14px; font-size: 12.5px; opacity: 1 }
 body.dk .row.diff button.on { background: linear-gradient(180deg, #8a6424, #5a3e12); color: #fff5d8; border-color: var(--gilt-hi) }
 body.dk .faces b { color: var(--gilt-hi) } body.dk .faces figcaption { color: var(--ink-2) }
@@ -237,3 +227,38 @@ body.dk #cmds button.power { --tw: 104px; background-image: linear-gradient(180d
 body.dk #cmds button.power.poor { background-image: linear-gradient(180deg, #3a3550, #211e2e) }
 body.dk .pw { color: var(--ink-2); font-size: 12px } body.dk .pw b { color: var(--gilt-hi) }
 @media (max-height: 520px) { body.dk #cmds button.power { --tw: 84px } body.dk #selinfo:has(.pw) { flex-basis: 350px } body.dk .sbody:has(.pw) .tip, body.dk .sbody:has(.pw) .hpbar + .dim, body.dk .sbody:has(.pw) .atk { display: none } body.dk .pw { font-size: 11px } }
+
+/* ---------- the campaign map ---------- */
+body.dk #menu.full #menu-body { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; overflow: hidden; background: #2f93b5 }
+#menu .row.big { align-items: center; margin: 14px 0 } #menu .row.big button { font-size: 17px; padding: 12px 22px }
+#cmap { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background: #2f93b5 }
+#cworld { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform } #cworld.glide { transition: transform .45s cubic-bezier(.2,.7,.2,1) }
+#cworld > img, #cworld > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none } #cworld > svg .land { pointer-events: auto; cursor: pointer }
+#cworld .land { fill: transparent; stroke: rgba(255,246,220,.35); stroke-width: 2; vector-effect: non-scaling-stroke; transition: fill .3s }
+#cworld .land.won { fill: rgba(46,150,80,.30); stroke: #bff0c0 } #cworld .land.open { fill: rgba(240,130,50,.24); stroke: #ffd9a0; stroke-dasharray: 8 6 } #cworld .land.locked { fill: rgba(30,24,44,.34) }
+#cworld .land.sel { stroke: #fff; stroke-width: 3; stroke-dasharray: none }
+#cworld .road, #cworld .road-b { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round } #cworld .road-b { stroke: rgba(60,30,10,.4); stroke-width: 6 }
+#cworld .road { stroke: #d8c39a; stroke-width: 3; stroke-dasharray: 1 8 } #cworld .road.open { stroke: #fff3d0; stroke-dasharray: 9 7 } #cworld .road.won { stroke: #7fe096; stroke-dasharray: none }
+#cworld .tie { stroke: #fff6dc; stroke-width: 2; vector-effect: non-scaling-stroke }
+#cworld text { text-anchor: middle; paint-order: stroke } #cworld .reg { font: 700 27px Amiri, Georgia, serif; letter-spacing: .14em; fill: rgba(74,40,14,.72); stroke: rgba(255,240,205,.4); stroke-width: 4 } #cworld .sea-l { font: italic 700 23px Amiri, Georgia, serif; fill: rgba(240,252,255,.85) }
+.pin { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; z-index: 2 }
+.pin i { position: absolute; inset: 5px; display: grid; place-items: center; border-radius: 50%; font: 700 17px Amiri, Georgia, serif; font-style: normal; background: radial-gradient(circle at 40% 30%, #4a4463, #1d1a28); border: 2.5px solid var(--gilt); box-shadow: 0 0 0 1.5px #07060a, 0 4px 8px rgba(0,0,0,.5) } .pin i svg { width: 16px }
+.pin b { position: absolute; white-space: nowrap; font: 700 16px/1.25 Amiri, Georgia, serif; padding: 0 7px 1px; border-radius: 3px; background: rgba(20,17,28,.86); color: var(--gilt-hi) }
+.pin.t-d b { top: 41px; left: 50%; transform: translateX(-50%) } .pin.t-r b { left: 43px; top: 12px } .pin.t-l b { right: 43px; top: 12px }
+.pin.open i { background: radial-gradient(circle at 40% 30%, #f0a052, #a84a1c); border-color: #ffe2a8; color: #fff } .pin.won i { background: radial-gradient(circle at 40% 30%, #4fc476, #1f6e3c); border-color: #d6f7d8; color: #fff }
+.pin.locked i { color: #a79c86; border-color: #7d6a48 } .pin.locked b { color: #cbbd9d }
+.pin.stop i { inset: 10px; font-size: 13px; background: #f3e3bd; color: #4a2a10; border-color: #8a5a24 } .pin.stop b { font-size: 14px; background: rgba(243,227,189,.92); color: #3a220c } .pin.stop.t-r b { left: 37px } .pin.stop.t-d b { top: 36px } .pin.stop.locked { opacity: .75 }
+.pin.sel { z-index: 3 } .pin.sel i { box-shadow: 0 0 0 3px #fff, 0 0 16px 5px rgba(255,220,140,.75) } .pin:focus-visible i { outline: 3px solid #fff }
+.pin.next i::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid #ffd58a; animation: pinp 1.6s ease-out infinite } @keyframes pinp { from { transform: scale(.75); opacity: 1 } to { transform: scale(1.45); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .pin.next i::after { animation: none } #cworld.glide { transition: none } }
+#cbar { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 10px; display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 6px; background: linear-gradient(180deg, rgba(39,36,52,.96), rgba(20,18,28,.96)); border: 2px solid var(--gilt); border-radius: 6px; z-index: 4; cursor: default } #cbar b { font: 700 19px Amiri, Georgia, serif; color: var(--gilt-hi) } #cbar button { min-height: 36px }
+#cprog { position: relative; width: 120px; height: 18px; border: 1px solid var(--gilt-lo); border-radius: 9px; overflow: hidden; background: #120f18 } #cprog i { position: absolute; inset: 0 auto 0 0; background: #2f8a50 } #cprog em { position: relative; display: block; text-align: center; font: 600 11px/17px Inter, sans-serif; color: #fff }
+#ccard { position: absolute; right: 0; top: 0; bottom: 0; width: min(360px, 42vw); display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(39,36,52,.97), rgba(18,16,25,.98)); border-left: 2px solid var(--gilt); z-index: 4; cursor: default; padding-right: env(safe-area-inset-right) }
+#ccard .chd { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; min-height: 36px; border-bottom: 1px solid var(--gilt-lo); font: 600 12px Inter, sans-serif; color: var(--ink-2) } #ccard .chd button { min-width: 44px; min-height: 36px; font-size: 18px; margin: 0 } #ccard .chd button:disabled { opacity: .3 }
+#ccard .cbody { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; touch-action: pan-y } #ccard p { margin: 8px 0; font-size: 14px; line-height: 1.45 } #ccard small { color: var(--ink-2); font-size: 12px }
+#ccard .ctitle { display: flex; gap: 10px; align-items: center } #ccard .ctitle .art { flex: none; width: 74px; height: 74px; background-size: contain; background-repeat: no-repeat; background-position: center; background-color: #120f18; border: 1.5px solid var(--gilt-lo); border-radius: 4px } #menu #ccard h2 { margin: 0; font-size: 25px } #menu #ccard .ar { font-size: 18px; line-height: 1.1; margin: 0; direction: ltr }
+#ccard h4 { margin: 10px 0 5px; font: 600 12px Inter, sans-serif; color: var(--gilt) }
+.cfaces { display: grid; gap: 5px } .cfaces span { display: flex; align-items: center; gap: 8px; font-size: 13.5px } .cfaces img { width: 34px; height: 34px; border-radius: 50% }
+.cfoes { display: flex; flex-wrap: wrap; gap: 6px } .cfoes span { width: 66px; text-align: center; font-size: 11px; line-height: 1.2; color: var(--ink-2) } .cfoes i { display: block; height: 46px; background-size: contain; background-repeat: no-repeat; background-position: center }
+#ccard .cgo { padding: 10px 14px; border-top: 1px solid var(--gilt-lo) } #ccard .cgo:empty { display: none } #ccard .cgo button { width: 100%; min-height: 46px; font-size: 18px; margin: 0 } #ccard .lock { margin: 0; text-align: center; color: #f0b27a }
+@media (max-height: 520px) { #ccard .ctitle .art { width: 54px; height: 54px } #menu #ccard h2 { font-size: 21px } #ccard .cbody { padding: 6px 12px } #ccard p { font-size: 13px; margin: 5px 0 } #ccard .cgo { padding: 6px 12px } #ccard .chd { padding: 4px 8px } .cfoes i { height: 38px } #cbar { top: 6px } }

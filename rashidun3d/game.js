@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261224c";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, TRADES, TRAITS } from "./data.js?v=20261224c";
+import { MEDALLIONS } from "./medallions.js?v=20261225a";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261225a";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,6 +35,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 320 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
+const SUN0 = new THREE.Color("#ffe9c4");
 const SUN_DIR = new THREE.Vector3(-0.5, 0.78, 0.42).normalize();    // a high, bright sun: short, clean shadows that keep battles readable
 
 // sky: a gradient dome from warm haze at the horizon to blue overhead, with a glow around the sun
@@ -61,7 +62,7 @@ function placeCamera() {
   const sz = clamp(d * 0.95, 22, 85), sc = sun.shadow.camera;
   if (Math.abs(sc.right - sz) > 1) { sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.updateProjectionMatrix() }
   sun.position.set(cam.x + SUN_DIR.x * 160, SUN_DIR.y * 160, cam.z + SUN_DIR.z * 160); sun.target.position.set(cam.x, 0, cam.z);
-  scene.fog.near = d * 1.4 + 30; scene.fog.far = d * 3.2 + 160;
+  const fk = LANDP.fog || 1; scene.fog.near = (d * 1.4 + 30) * fk; scene.fog.far = (d * 3.2 + 160) * fk;
 }
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -72,12 +73,18 @@ function resize() {
 // ------------------------------------------------------------------ the battlefield's terrain, built from each battle's map
 // Each land has its own colours: the sands of Najd and of the desert edge of Iraq, the dry grass and black basalt of the Ḥawrān,
 // the orchards of the Ghūṭa of Damascus, the green Sawād beyond the ʿAtīq, the mountain meadows of the Zagros.
+// Each also has its own sky, sun, far horizon, houses, trees and length of midday heat (seconds).
 const LAND = {
-  najd:   { c1: "#e7bd7c", c2: "#d9a663", c3: "#c78c4c", grn: "#a3ab5c", rock: "#b98a5a", far: "#e0a874", edge: 1, base: 0 },
-  hauran: { c1: "#d8be86", c2: "#c6a66c", c3: "#8f7d60", grn: "#a6a65c", rock: "#5d5750", far: "#b9a17c", edge: 0.5, base: 0.12 },
-  ghouta: { c1: "#d9c28e", c2: "#c9ae76", c3: "#ad915e", grn: "#83a24c", rock: "#a38d72", far: "#c2a47e", edge: 1.3, base: 0.42 },
-  sawad:  { c1: "#e6c184", c2: "#d8aa68", c3: "#c69354", grn: "#89ab55", rock: "#b08a5a", far: "#e2b47c", edge: 1, base: 0 },
-  zagros: { c1: "#bfb47c", c2: "#a9a76b", c3: "#938b67", grn: "#7c9a50", rock: "#8d867a", far: "#9a948a", edge: 2.4, base: 0.55, snow: true },
+  aja:    { c1: "#e39a62", c2: "#d17f48", c3: "#b5643a", grn: "#9a9a58", rock: "#8e4e3c", far: "#a8604a", edge: 1.2, base: 0, hz: "#ffdcb4", zn: "#3f86d2", sun: "#ffe0b0", sunI: 2.9, hemiG: "#d9834a", dir: [-0.62, 0.7, 0.35], heat: 80, house: "house", tree: "acacia", back: "jagged" },
+  najd:   { c1: "#e7bd7c", c2: "#d9a663", c3: "#c78c4c", grn: "#a3ab5c", rock: "#b98a5a", far: "#e0a874", edge: 1, base: 0, hz: "#f7e4bd", zn: "#4f9fe0", heat: 65, house: "house", tree: "acacia", back: "hills" },
+  hauran: { c1: "#d8be86", c2: "#c6a66c", c3: "#8f7d60", grn: "#a6a65c", rock: "#5d5750", far: "#8f8374", edge: 0.5, base: 0.12, hz: "#efe6cf", zn: "#5a9ad8", sun: "#fff0d4", hemiG: "#a08c6c", dir: [0.45, 0.8, 0.4], heat: 45, house: "house_stone", tree: "oak", back: "low" },
+  ghouta: { c1: "#d3c48c", c2: "#bfae72", c3: "#a3925c", grn: "#76a04a", rock: "#a38d72", far: "#b59a7c", edge: 1.3, base: 0.5, hz: "#e8efe0", zn: "#4c9ce0", sun: "#fff1d0", hemiG: "#9caa68", dir: [-0.5, 0.78, 0.42], heat: 45, house: "house_stone", tree: "orchard", back: "hills" },
+  filastin:{ c1: "#d9cb92", c2: "#c4b877", c3: "#a89c66", grn: "#8aa457", rock: "#d8ceb4", far: "#93a06e", edge: 1.5, base: 0.46, hz: "#f2ecd2", zn: "#58a8e6", sun: "#fff3d6", hemiG: "#a9ad74", dir: [0.55, 0.74, 0.38], heat: 45, house: "house_stone", tree: "olive", back: "round" },
+  sawad:  { c1: "#e6c184", c2: "#d8aa68", c3: "#c69354", grn: "#89ab55", rock: "#b08a5a", far: "#e2b47c", edge: 0.7, base: 0, hz: "#f8e6c0", zn: "#5aa6de", heat: 65, house: "house", tree: "palm_1", back: "flat" },
+  batiha: { c1: "#c9ba80", c2: "#b3a56c", c3: "#8f8a58", grn: "#6f9c50", rock: "#8a7a58", far: "#8fae90", edge: 0.25, base: 0.5, hz: "#dcebd8", zn: "#7fbcd0", sun: "#fff2cc", sunI: 2.4, hemiG: "#8fa56a", dir: [-0.35, 0.82, 0.45], fog: 0.72, water: "#4a9f98", heat: 55, house: "house_reed", tree: "palm_0", bank: "reeds", back: "flat" },
+  hulwan: { c1: "#dcc078", c2: "#caa75e", c3: "#ab8848", grn: "#a2a452", rock: "#9c7c58", far: "#a98a66", edge: 1.6, base: 0.12, hz: "#fbe3b4", zn: "#6a9fd0", sun: "#ffdca0", sunI: 2.8, hemiG: "#c29a5a", dir: [-0.7, 0.62, 0.36], water: "#5a9a9a", heat: 75, house: "house", tree: "tamarisk", back: "hills" },
+  nile:   { c1: "#e4cc94", c2: "#d8bb7e", c3: "#c8a566", grn: "#5f9a40", rock: "#d9bd8a", far: "#e0c494", edge: 0.8, base: 0, hz: "#fdeccb", zn: "#48a4e4", sun: "#fff0c6", sunI: 2.9, hemiG: "#c0b070", dir: [0.5, 0.76, 0.42], water: "#3a86a8", heat: 65, house: "house_nile", tree: "palm_2", back: "cliffs" },
+  zagros: { c1: "#bfb47c", c2: "#a9a76b", c3: "#938b67", grn: "#7c9a50", rock: "#8d867a", far: "#9a948a", edge: 2.4, base: 0.55, snow: true, hz: "#dfe9f2", zn: "#3f86d0", sun: "#fff4e2", sunI: 2.5, hemiG: "#8c9a78", dir: [-0.45, 0.72, 0.52], heat: 35, house: "house_stone", tree: "oak", back: "peaks" },
 };
 let MAPD = null, LANDP = LAND.najd;
 const HG_STEP = 2, HG_MIN = -250, HG_N = 251;
@@ -115,10 +122,16 @@ function nearLine(L, x, z) {
   }
   return { d: Math.sqrt(best), tx, tz, px, pz };
 }
+// the sky, the sun and the air of each region
+function regionLight() {
+  const L = LANDP; HORIZON.set(L.hz); ZENITH.set(L.zn); scene.background.set(L.hz); scene.fog.color.set(L.hz);
+  SUN_DIR.set(...(L.dir || [-0.5, 0.78, 0.42])).normalize(); hemi.groundColor.set(L.hemiG || "#d99a58");
+  SUN0.set(L.sun || "#ffe9c4"); sun.color.copy(SUN0);
+}
 function prepMap(m) {
   m = m || { land: "najd" };
-  const M = { ...m, cuts: [], ridges: [], hills: m.hills || [] };
-  LANDP = LAND[m.land] || LAND.najd;
+  const M = { ...m, cuts: [], ridges: [], hills: m.hills || [], dunes: m.dunes || [], mud: m.mud || [] };
+  LANDP = LAND[m.land] || LAND.najd; regionLight();
   for (const c of m.cuts || []) {
     const L = smoothLine(c.pts), xs = L.map((p) => p[0]), zs = L.map((p) => p[1]), pad = c.w / 2 + 4;
     const cross = (c.cross || []).map((k) => { const n = nearLine(L, k.at[0], k.at[1]); return { ...k, x: n.px, z: n.pz, tx: n.tx, tz: n.tz, r: k.kind === "ford" ? 7 : k.kind === "gap" ? 4.5 : 3.2 } });
@@ -133,6 +146,7 @@ function crossAt(c, x, z) { for (const k of c.cross) if (Math.abs((x - k.x) * k.
 function preH(x, z) {
   let h = baseH(x, z);
   for (const H of MAPD.hills) { const d = Math.hypot(x - H.at[0], z - H.at[1]); if (d < H.r) h += H.h * (0.5 + 0.5 * Math.cos(Math.PI * d / H.r)) }
+  for (const [x0, z0, r] of MAPD.dunes) { const d = Math.hypot(x - x0, z - z0); if (d < r) { const k = 1 - d / r, w = (x * 0.24 + z * 0.13 + Math.sin(z * 0.09) * 1.4) % 6.283, c = Math.abs(Math.sin(w)); h += k * k * (3 - 2 * k) * (0.5 + c * 1.5) } }
   for (const r of MAPD.ridges) if (inBB(r, x, z)) { const d = nearLine(r.L, x, z).d, hw = r.w / 2; if (d < hw) { const k = 1 - d / hw; h += r.h * k * k * (3 - 2 * k) * (0.8 + 0.2 * Math.sin(x * 0.21 + z * 0.13) * Math.cos(x * 0.07)) } }
   return h;
 }
@@ -178,6 +192,8 @@ function buildTerrain() {
     if (preH(x, z) - baseH(x, z) > 2.6 && MAPD.ridges.length) { for (const r of MAPD.ridges) if (inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.62) terrainBlk[k] = 1 }
   }
   for (const [x0, z0, r] of MAPD.caltrops || []) for (let j = cz(z0 - r); j <= cz(z0 + r); j++) for (let i = cx(x0 - r); i <= cx(x0 + r); i++) if (Math.hypot(wx(i) - x0, wx(j) - z0) < r && !terrainBlk[j * N + i]) TFX[j * N + i] = 2;
+  // soft sand and marsh
+  for (const [list, v] of [[MAPD.dunes, 3], [MAPD.mud, 4]]) for (const [x0, z0, r] of list) for (let j = Math.max(0, cz(z0 - r)); j <= Math.min(N - 1, cz(z0 + r)); j++) for (let i = Math.max(0, cx(x0 - r)); i <= Math.min(N - 1, cx(x0 + r)); i++) { const k = j * N + i; if (Math.hypot(wx(i) - x0, wx(j) - z0) < r * 0.9 && !terrainBlk[k] && !TFX[k]) TFX[k] = v }
   blocked.set(terrainBlk); compDirty = true;
 }
 
@@ -210,7 +226,7 @@ function makeGround() {
   const S = MAP + 260, R = PHONE ? 220 : 320, geo = new THREE.PlaneGeometry(S, S, R, R); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = [];
   const L = LANDP, c1 = new THREE.Color(L.c1), c2 = new THREE.Color(L.c2), c3 = new THREE.Color(L.c3), cGrn = new THREE.Color(L.grn), cRock = new THREE.Color(L.rock), tmp = new THREE.Color();
-  const cBank = new THREE.Color("#93b35a"), cWet = new THREE.Color("#a88a5c"), cSnow = new THREE.Color("#f4f6f8"), cDitch = new THREE.Color("#6e5236"), cIron = new THREE.Color("#7a7268");
+  const cBank = new THREE.Color("#93b35a"), cWet = new THREE.Color("#a88a5c"), cSnow = new THREE.Color("#f4f6f8"), cDitch = new THREE.Color("#6e5236"), cIron = new THREE.Color("#7a7268"), cDune = new THREE.Color(L.c1).lerp(new THREE.Color("#ffd9a0"), 0.55), cMud = new THREE.Color("#5e5a38");
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), y = renderH(x, z);
     pos.setY(i, y);
@@ -229,6 +245,8 @@ function makeGround() {
     // trenches show dark earth; caltrop fields a grey scatter of iron
     for (const c of MAPD.cuts) if (c.kind === "ditch" && inBB(c, x, z)) { const d = nearLine(c.L, x, z).d; if (d < c.w / 2 + 1.5 && !crossAt(c, x, z)) tmp.lerp(cDitch, clamp((c.w / 2 + 1.5 - d) / 1.5, 0, 1) * 0.75) }
     for (const [x0, z0, r] of MAPD.caltrops || []) { const d = Math.hypot(x - x0, z - z0); if (d < r) tmp.lerp(cIron, clamp((r - d) / 2, 0, 1) * (0.35 + 0.15 * Math.sin(x * 2.1) * Math.cos(z * 1.7))) }
+    for (const [x0, z0, r] of MAPD.dunes) { const d = Math.hypot(x - x0, z - z0); if (d < r) tmp.lerp(cDune, clamp((r - d) / 6, 0, 1) * (0.55 + 0.35 * Math.sin(x * 0.24 + z * 0.13))) }
+    for (const [x0, z0, r] of MAPD.mud) { const d = Math.hypot(x - x0, z - z0) + Math.sin(x * 0.7) * 1.2 + Math.cos(z * 0.6) * 1.2; if (d < r) tmp.lerp(cMud, clamp((r - d) / 4, 0, 1) * 0.72) }
     // bare rock where the ground is steep: gorge walls, mountainsides, the edge of the world
     const sl = Math.hypot(renderH(x + 1.2, z) - renderH(x - 1.2, z), renderH(x, z + 1.2) - renderH(x, z - 1.2)) / 2.4;
     tmp.lerp(cRock, clamp((sl - 0.3 + Math.sin(x * 0.7 + z * 0.4) * 0.12) * 0.85, 0, 0.85));
@@ -242,21 +260,25 @@ function makeGround() {
   // far hills: a ring of hazy ridges in the land's colour; in the Zagros, snow-capped peaks
   const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: L.far, roughness: 1, flatShading: true }), sm = new THREE.MeshStandardMaterial({ color: "#f2f4f6", roughness: 0.9, flatShading: true });
   const big = L.snow ? 2.2 : L.edge > 1 ? 1.3 : 1;
+  // what stands on the skyline differs: granite teeth, round green hills, river cliffs, snow peaks, or almost nothing over the plains of Iraq
+  const B = { hills: [18, 55, 0], jagged: [34, 78, 0], low: [10, 26, 0.55], round: [22, 44, 0.45], flat: [4, 10, 0.6], cliffs: [26, 40, 0.8], peaks: [18, 55, 0] }[L.back || "hills"];
   for (let i = 0; i < 40; i++) {
-    const a = i / 40 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(330, 420), h = rand(18, 55) * big, rb = rand(40, 80);
-    const g = new THREE.ConeGeometry(rb, h, 6, 1); const p = g.attributes.position;
+    const a = i / 40 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(330, 420), h = rand(B[0], B[1]) * big, rb = rand(40, 80) * (L.back === "jagged" ? 0.62 : 1);
+    if (L.back === "cliffs" && Math.cos(a) < 0.1) continue;   // the cliffs of al-Muqaṭṭam rise only to the east of the Nile
+    const g = new THREE.CylinderGeometry(rb * B[2], rb, h, L.back === "round" ? 8 : 6, 1); const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) if (p.getY(k) < h / 2 - 1) { p.setX(k, p.getX(k) * rand(0.8, 1.25)); p.setZ(k, p.getZ(k) * rand(0.8, 1.25)) }
     g.computeVertexNormals();
     const c = new THREE.Mesh(g, hm); c.position.set(Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r); c.rotation.y = rand(0, 6); hills.add(c);
     if (L.snow && h > 70) { const cap = new THREE.Mesh(new THREE.ConeGeometry(rb * 0.3 + 1, h * 0.3, 6, 1), sm); cap.position.set(c.position.x, h - 4 - h * 0.15 + 0.6, c.position.z); cap.rotation.y = c.rotation.y; hills.add(cap) }
   }
+  if (MAPD.pyramids && MODELS.pyramid) for (const [x, z, s] of [[-300, 60, 40], [-318, 128, 38], [-330, 182, 20]]) { const m = makeMesh("pyramid", null, false); m.position.set(x, -3, z); m.scale.set(s, s * 1.25, s); hills.add(m) }
   hills.traverse((o) => { if (o.isMesh) o.userData.decor = true }); scene.add(hills);
   // moving water along every river and gorge: a glossy ribbon whose ripples drift downstream
   waterMats.length = 0;
   const wet = MAPD.cuts.filter((c) => c.kind === "river" || c.kind === "gorge");
   if (wet.length) {
     const nm = TEX.sand ? TEX.sand.normalMap.clone() : null; if (nm) { nm.repeat.set(1, 1); nm.needsUpdate = true }
-    const wm = new THREE.MeshStandardMaterial({ color: "#3fb0c8", roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.9, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
+    const wm = new THREE.MeshStandardMaterial({ color: L.water || "#3fb0c8", roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.9, normalMap: nm, normalScale: new THREE.Vector2(0.35, 0.35) });
     waterMats.push(wm);
     for (const c of wet) {
       const half = c.kind === "gorge" ? c.water / 2 + 0.9 : c.w / 2 + 0.5, P = [], U = [], I = []; let run = 0;
@@ -280,6 +302,11 @@ function makeGround() {
         grp.traverse((o) => o.userData.decor = true); scene.add(grp);
       }
     }
+  }
+  // standing water in the marsh
+  if (MAPD.mud.length) {
+    const pm = new THREE.MeshStandardMaterial({ color: L.water || "#4a9f98", roughness: 0.12, transparent: true, opacity: 0.72, depthWrite: false });
+    for (const [x0, z0, r] of MAPD.mud) for (let k = 0; k < 5; k++) { const a = rand(0, 6.28), d = rand(0, r * 0.62), x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, g = new THREE.CircleGeometry(rand(1.4, 3.2), 9), w = new THREE.Mesh(g, pm); w.rotation.set(-Math.PI / 2, 0, rand(0, 6)); w.scale.set(1, rand(0.5, 0.9), 1); w.position.set(x, groundH(x, z) + 0.14, z); w.receiveShadow = true; w.userData.decor = true; w.renderOrder = 1; scene.add(w) }
   }
   return m;
 }
@@ -409,12 +436,15 @@ const MODEL_NAMES = ["worker", "spearman", "swordsman", "archer", "roman", "pers
   "town_center", "house", "barracks", "stable", "range", "mosque", "farm", "tent", "roman_fort", "persian_palace", "ridda_fort",
   "palm_0", "palm_1", "palm_2", "tamarisk", "gold_mine", "rock_a", "dune_grass",
   "numan", "watchtower", "storehouse", "market", "forge", "wall_mud", "gate_mud", "tower_mud", "wall_stone", "gate_stone", "tower_stone",
-  "bridge", "dam", "qasr", "caltrop", "stakes", "rock_b", "oak", "orchard"];
+  "bridge", "dam", "qasr", "caltrop", "stakes", "rock_b", "oak", "orchard",
+  "mubariz", "tender", "hamra", "roman_archer", "persian_archer", "ridda_rider", "ghassanid", "asawira", "manjaniq", "amr", "hashim", "zubayr",
+  "acacia", "olive", "reeds", "sycamore", "house_stone", "house_reed", "house_nile", "hair_camp", "war_camp", "babylon", "pyramid"];
+const foeName = (m) => m.foe || TEAMS[m.enemy].name;
 const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json?v=20261224c`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261225a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;
@@ -649,6 +679,9 @@ const BOONS = {
   scouts: { name: "Bedouin scouts", tip: "Horsemen and camel riders move 12% faster." },
   bowmen: { name: "Archers of the Ḥijāz", tip: "Archers strike 20% harder." },
   diwan: { name: "The register begun", tip: "Start every battle with the Dīwān already founded: gatherers work 20% faster." },
+  hima: { name: "Horses of the ḥimā", tip: "The caliph's guarded pastures: horsemen and camel riders have 15% more strength." },
+  engineers: { name: "Shīrzād's engineers", tip: "Mangonels cost 35% less and strike walls 25% harder." },
+  tenders: { name: "Women of the camp", tip: "Two tenders of the wounded march with you in every battle." },
   mail: { name: "Mail from al-Yaman", tip: "Start every battle with mail already issued: +2 armour for your soldiers." },
 };
 // each commander's one power, for a while, for the men near him. The histories behind them: Khālid's horsemen at al-Yarmūk;
@@ -659,6 +692,10 @@ const POWERS = {
   abu_ubayda: { name: "Stand firm", secs: 12, hurt: 0.6, tip: "Soldiers near him take 40% less harm for 12 seconds." },
   qaqa: { name: "Ten by ten", secs: 8, heal: 0.3, dmg: 1.15, tip: "Soldiers near him recover 30% of their strength at once and strike 15% harder for 8 seconds." },
   numan: { name: "When the winds blow", secs: 14, dmg: 1.3, cool: true, tip: "Soldiers near him strike 30% harder for 14 seconds and don't feel the heat." },
+  amr: { name: "Stratagem", secs: 10, foe: "amr_foe", tip: "Enemies near him fall into confusion: for 10 seconds they move 35% slower and strike 30% weaker." },
+  amr_foe: { speed: 0.65, dmg: 0.7 },
+  hashim: { name: "Swift advance", secs: 10, speed: 1.35, dmg: 1.2, tip: "Soldiers near him move 35% faster and strike 20% harder for 10 seconds." },
+  zubayr: { name: "Up the ladder", secs: 14, siege: 2.2, hurt: 0.8, tip: "For 14 seconds soldiers near him do more than twice the damage to walls, gates and strongholds, and take 20% less harm." },
   sad: { name: "The four takbīrs", secs: 10, haste: 1.4, tip: "Soldiers near him strike and shoot 40% faster for 10 seconds." },
 };
 // experience: one point for every enemy that falls near a commander's banner. It is kept when the battle is won.
@@ -678,12 +715,12 @@ const buff = (u, k) => u.pow && G.time < u.powEnd ? POWERS[u.pow][k] : undefined
 function usePower(e) {
   const P = POWERS[e.type]; if (!P || e.dead || G.time < (e.powReady || 0)) { sfx("nope"); return false }
   e.powReady = G.time + powerWait(e); let n = 0;
-  for (const u of ents) if (u.cat === "unit" && u.team === "player" && u.type !== "worker" && (!P.cav || u.d.kind === "cav") && Math.hypot(u.x - e.x, u.z - e.z) < e.d.aura + 6) {
-    u.pow = e.type; u.powEnd = G.time + P.secs; if (P.heal) u.hp = Math.min(u.d.hp, u.hp + u.d.hp * P.heal); n++;
-    for (let i = 0; i < 3; i++) puff(u.x + rand(-0.5, 0.5), groundH(u.x, u.z) + rand(0.2, 1.6), u.z + rand(-0.5, 0.5), { color: "#ffe08a", size: 0.35, grow: 0.8, life: 1.1, vy: 1.3, alpha: 0.8 });
+  for (const u of ents) if (u.cat === "unit" && (P.foe ? u.team === G.m.enemy : u.team === "player" && u.type !== "worker") && (!P.cav || u.d.kind === "cav") && Math.hypot(u.x - e.x, u.z - e.z) < e.d.aura + 6) {
+    u.pow = P.foe || e.type; u.powEnd = G.time + P.secs; if (P.heal) u.hp = Math.min(u.d.hp, u.hp + u.d.hp * P.heal); n++;
+    for (let i = 0; i < 3; i++) puff(u.x + rand(-0.5, 0.5), groundH(u.x, u.z) + rand(0.2, 1.6), u.z + rand(-0.5, 0.5), { color: P.foe ? "#b0a4c8" : "#ffe08a", size: 0.35, grow: 0.8, life: 1.1, vy: 1.3, alpha: 0.8 });
   }
   ping(e.x, e.z, "#f0cf7a"); Sound.play("power", 0.9); if (P.speed) { Sound.play("hooves", 0.8); Sound.play("neigh", 0.8) } say(e.type === "abu_ubayda" ? "hold" : "power", "player", 3);
-  msg(`${P.name}: ${n} ${n === 1 ? "soldier" : "soldiers"} with ${e.d.name}.`, "good"); return true;
+  msg(P.foe ? `${P.name}: ${n} of the enemy thrown into confusion.` : `${P.name}: ${n} ${n === 1 ? "soldier" : "soldiers"} with ${e.d.name}.`, "good"); return true;
 }
 const VET_MAX = 6;
 // a veteran keeps its own copy of the unit's numbers: tougher and harder-hitting
@@ -692,6 +729,8 @@ function applyBoonsToUnit(u) {
   if (u.team !== "player") return;
   const b = G.boons;
   if (b.includes("scouts") && (u.d.kind === "cav" || u.type === "camel_rider")) u.d = { ...u.d, speed: u.d.speed * 1.12 };
+  if (b.includes("hima") && !u.d.hero && u.d.kind === "cav") { const full = u.hp >= u.d.hp; u.d = { ...u.d, hp: Math.round(u.d.hp * 1.15) }; if (full) u.hp = u.d.hp }
+  if (b.includes("engineers") && u.d.siege) u.d = { ...u.d, atk: +(u.d.atk * 1.25).toFixed(1) };
   if (b.includes("bowmen") && u.type === "archer") u.d = { ...u.d, atk: +(u.d.atk * 1.2).toFixed(1) };
 }
 const starTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.translate(32, 32); g.beginPath();
@@ -721,12 +760,12 @@ function spawnUnit0(type, team, x, z) {
   const d = UNITS[type], mesh = makeMesh(d.model, team);
   const s = (d.scale || 1) * 1.3; mesh.scale.setScalar(s);
   mesh.position.set(x, 0, z); mesh.rotation.y = team === "player" ? Math.PI : 0;
-  const ring = selRing(d.kind === "ele" ? 2.2 : d.kind === "cav" ? 1.4 : 0.8); mesh.add(ring);
-  return addEnt({ cat: "unit", type, team, d, mesh, ring, hp: d.hp, x, z, vx: 0, vz: 0, r: d.kind === "ele" ? 1.8 : d.kind === "cav" ? 1.1 : 0.55,
+  const ring = selRing(d.kind === "ele" || d.siege ? 2.2 : d.kind === "cav" ? 1.4 : 0.8); mesh.add(ring);
+  return addEnt({ cat: "unit", type, team, d, mesh, ring, hp: d.hp, x, z, vx: 0, vz: 0, r: d.kind === "ele" ? 1.8 : d.siege ? 1.5 : d.kind === "cav" ? 1.1 : 0.55,
     order: null, cool: rand(0, 1), carry: 0, carryRes: null, anim: 0, atkAnim: 0, path: null, repath: 0, scan: rand(0, 0.5), kills: 0 });
 }
 function spawnBuilding(type, team, x, z, built = true) {
-  const d = BUILDINGS[type], mesh = makeMesh(d.model, team);
+  const d = BUILDINGS[type], mesh = makeMesh(type === "house" ? LANDP.house : d.model, team);
   mesh.position.set(x, groundH(x, z) - 0.3, z); if (team !== "player") mesh.rotation.y = Math.PI;
   const ring = selRing(d.size * 0.72); mesh.add(ring);
   markRect(x, z, d.size, 1);
@@ -815,9 +854,9 @@ function nearestEnemy(u, radius, unitsOnly) {
   // soldiers come first; buildings only when no soldier is near
   let best = null, bd = 1e9;
   for (const e of ents) {
-    if (e.cat === "res" || e.dead || !enemyOf(u, e) || (unitsOnly && e.cat !== "unit") || e.d.wall) continue;
+    if (e.cat === "res" || e.dead || !enemyOf(u, e) || (unitsOnly && e.cat !== "unit") || (e.d.wall && !(u.d && u.d.siege))) continue;
     const d = edgeDist(u, e); if (d > radius) continue;
-    const score = d + (e.cat === "building" ? 12 : e.type === "worker" ? 3 : 0);
+    const score = d + (e.cat === "building" ? (u.d && u.d.siege ? -12 : 12) : e.type === "worker" ? 3 : 0);
     if (score < bd) { bd = score; best = e }
   }
   return best;
@@ -847,14 +886,15 @@ function damage(att, tgt, amount) {
   // the enemy's men call out when the fighting is near what we are looking at
   if (att.team && att.team !== "player" && att.cat === "unit" && Math.random() < 0.05 && Math.hypot(att.x - cam.x, att.z - cam.z) < cam.dist * 0.7) { const hq = enemyHQ(); say(hq && Math.hypot(att.x - hq.x, att.z - hq.z) < 35 ? "home" : "fight", att.team, 7) }
   mult *= buff(att, "dmg") || 1; if (tgt.cat === "unit") mult *= buff(tgt, "hurt") || 1;
-  if (tgt.cat === "building") mult *= att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
+  if (att.d.siege && tgt.cat === "unit") mult *= 0.5; if (tgt.cat === "building") mult *= buff(att, "siege") || 1;
+  if (tgt.cat === "building") mult *= att.d.siege ? 2.6 : att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
   const dmg = Math.max(1, amount * mult * aura(att) - (tgt.cat === "unit" ? armourOf(tgt) : 0));
   tgt.hp -= dmg; tgt.hitT = 0.25;
   if (tgt.team === "player" && att.team && att.team !== "player") underAttack(tgt);
   if (tgt.cat === "unit") puff(tgt.x + rand(-0.3, 0.3), groundH(tgt.x, tgt.z) + 1.1, tgt.z + rand(-0.3, 0.3), { color: "#e6d2ae", size: 0.4, grow: 1.2, life: 0.45, vy: 0.8, alpha: 0.7 });
   else puff(tgt.x + rand(-1, 1) * tgt.r, groundH(tgt.x, tgt.z) + rand(0.5, 2.5), tgt.z + rand(-1, 1) * tgt.r, { color: "#c9a878", size: 0.8, grow: 1.5, life: 0.8, vy: 0.5, alpha: 0.6 });
   if (tgt.team === "player" || att.team === "player") G.combatT = 6;
-  if (tgt.cat === "unit" && tgt.d.atk > 0 && att.cat === "unit" && att.id && tgt.type !== "worker") {
+  if (tgt.cat === "unit" && tgt.d.atk > 0 && !tgt.d.siege && att.cat === "unit" && att.id && tgt.type !== "worker") {
     const o = tgt.order, tt = o && o.type === "attack" && byId.get(o.target);
     if (!o || o.type === "amove" || (tt && tt.cat === "building")) tgt.order = { type: "attack", target: att.id, auto: true, then: o || null };
   }
@@ -877,7 +917,7 @@ function kill(e, by) {
 // ------------------------------------------------------------------ orders
 // ------------------------------------------------------------------ formations: a group forms ranks, then marches as one body
 // melee in front, the commanders behind them, then archers, riders and workers; the body moves at the pace of its slowest member
-const RANK = (u) => u.type === "worker" ? 4 : u.d.hero ? 1 : u.d.ranged ? 2 : (u.d.kind === "cav" || u.type === "camel_rider" || u.d.kind === "ele") ? 3 : 0;
+const RANK = (u) => u.type === "worker" || u.d.heals || u.d.siege ? 4 : u.d.hero ? 1 : u.d.ranged ? 2 : (u.d.kind === "cav" || u.type === "camel_rider" || u.d.kind === "ele") ? 3 : 0;
 // a large host setting off sounds like one, now and then; horsemen add hooves
 function bigMarch(units) {
   const t = performance.now(), soldiers = units.filter((u) => u.type !== "worker");
@@ -978,11 +1018,11 @@ function command(units, x, z, target) {
   if (target && target.cat === "res" && workers.length) { for (const w of workers) { w.order = { type: "gather", target: target.id, res: target.d.res }; w.path = null } orderMove(units.filter((u) => u.type !== "worker"), x, z); sfx("tap"); return }
   if (target && target.cat === "building" && target.team === "player") {
     if (target.built < 1 || target.hp < target.d.hp) { for (const w of workers) { w.order = { type: "build", target: target.id }; w.path = null } }
-    if (target.d.food) for (const w of workers) { w.order = { type: "gather", target: target.id, res: "f" }; w.path = null }
-    if (target.d.drop) for (const w of workers) if (w.carry) { w.order = { type: "gather", target: w.lastRes || null, res: w.carryRes, returning: true }; w.path = null }
+    else if (target.d.food) for (const w of workers) { w.order = { type: "gather", target: target.id, res: "f" }; w.path = null }
+    if (target.d.drop && target.built >= 1) for (const w of workers) if (w.carry) { w.order = { type: "gather", target: w.lastRes || null, res: w.carryRes, returning: true }; w.path = null }
     orderMove(units.filter((u) => !(u.type === "worker" && u.order && u.order.type !== "move")), x, z); sfx("order"); if (speaks(units)) say("order"); return;
   }
-  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } sfx("order_atk"); bigMarch(units); if (speaks(units)) say("attack"); return }
+  if (target && enemyOf(units[0], target)) { for (const u of units) if (u.d.atk > 0) { u.order = { type: "attack", target: target.id }; u.path = null } else if (u.d.heals) { const d = Math.hypot(u.x - target.x, u.z - target.z) || 1, k = Math.min(1, (edgeDist(u, target) > 14 ? 14 + target.r : d) / d); u.order = { type: "move", x: target.x + (u.x - target.x) * k, z: target.z + (u.z - target.z) * k }; u.path = null } sfx("order_atk"); bigMarch(units); if (speaks(units)) say("attack"); return }
   orderMove(units, x, z); sfx("order"); bigMarch(units); if (speaks(units)) say("order");
 }
 
@@ -1004,24 +1044,29 @@ function steer(u, tx, tz, dt, stop) {
 function updateUnit(u, dt) {
   u.moving = false; u.cool -= dt * (buff(u, "haste") || 1); if (u.hitT) u.hitT -= dt;
   // fords slow the march; caltrops slow it more and wound feet and hooves
-  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = (fx === 1 ? 0.65 : fx === 2 ? 0.5 : 1) * (tired(u) ? 0.8 : 1) * (buff(u, "speed") || 1);
+  const fx = TFX[cz(u.z) * N + cx(u.x)]; u.slow = (fx === 1 ? 0.65 : fx === 2 ? 0.5 : fx === 3 ? (u.type === "camel_rider" ? 1 : 0.72) : fx === 4 ? 0.68 : 1) * (tired(u) ? 0.8 : 1) * (buff(u, "speed") || 1);
   if (fx === 2 && u.wasMoving) { u.hp -= dt * (u.d.kind === "cav" ? 3 : 2); u.hitT = 0.1; if (u.hp <= 0) { kill(u, null); return } }
   const o = u.order;
   // healing near a mosque or a banner
   if (u.team === "player" && u.hp < u.d.hp) {
     if (landGives(u.x, u.z, "well")) u.hp = Math.min(u.d.hp, u.hp + dt * 0.8);
-    for (const b of ents) if (b.team === "player" && ((b.type === "mosque" && b.built >= 1 && Math.hypot(b.x - u.x, b.z - u.z) < 14) || (b.d.hero && Math.hypot(b.x - u.x, b.z - u.z) < b.d.aura))) { u.hp = Math.min(u.d.hp, u.hp + dt * (b.type === "mosque" ? 2.5 : 0.8)); break }
+    let best = 0;
+    for (const b of ents) if (b.team === "player" && b !== u) { const d = Math.hypot(b.x - u.x, b.z - u.z);
+      if (b.type === "mosque" && b.built >= 1 && d < 14) best = Math.max(best, 2.5); else if (b.d.heals && d < 7) best = Math.max(best, b.d.heals); else if (b.d.hero && d < b.d.aura) best = Math.max(best, 0.8) }
+    if (u.d.hero) best = Math.max(best, 0.8);
+    if (best) { u.hp = Math.min(u.d.hp, u.hp + dt * best); if (best > 3 && Math.random() < dt * 1.5) puff(u.x + rand(-0.3, 0.3), groundH(u.x, u.z) + 1.5, u.z, { color: "#bff0c8", size: 0.3, grow: 0.5, life: 0.9, vy: 1, alpha: 0.8 }) }
   }
   if (!o) {
-    // idle: soldiers look for enemies nearby
+    // idle: soldiers look for enemies nearby, and a tender goes to the nearest of the wounded
     u.scan -= dt;
-    if (u.d.atk > 0 && u.type !== "worker" && u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 17 : 12); if (e) u.order = { type: "attack", target: e.id, auto: true, homeX: u.x, homeZ: u.z } }
+    if (u.d.heals && u.scan <= 0) { u.scan = 0.8; let w = null, bd = 22; for (const e of ents) if (e.cat === "unit" && e.team === u.team && e !== u && e.hp < e.d.hp * 0.97) { const d = Math.hypot(e.x - u.x, e.z - u.z); if (d < bd) { bd = d; w = e } } if (w && bd > 4.5) u.order = { type: "move", x: w.x + (u.x - w.x) / bd * 3, z: w.z + (u.z - w.z) / bd * 3 } }
+    if (u.d.atk > 0 && u.type !== "worker" && u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.siege ? 27 : u.d.ranged ? 17 : 12); if (e) u.order = { type: "attack", target: e.id, auto: true, homeX: u.x, homeZ: u.z } }
     return;
   }
   if (o.type === "move") { if (o.fm ? keepFormation(u, o, dt) : steer(u, o.x, o.z, dt, 0.6)) u.order = null; return }
   if (o.type === "amove") {
     u.scan -= dt;
-    if (u.scan <= 0) { u.scan = 0.4; const e = nearestEnemy(u, u.d.ranged ? 17 : 13); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } }
+    if (u.scan <= 0) { u.scan = 0.4; const e = nearestEnemy(u, u.d.siege ? 27 : u.d.ranged ? 17 : 13); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } }
     if (o.fm ? keepFormation(u, o, dt) : steer(u, o.x, o.z, dt, 1.5)) u.order = null; return;
   }
   if (o.type === "attack") {
@@ -1029,7 +1074,7 @@ function updateUnit(u, dt) {
     if (!t || t.dead) { u.order = o.then || null; if (!u.order && o.auto && u.team === "player") { const e = nearestEnemy(u, 12); if (e) u.order = { type: "attack", target: e.id, auto: true } } return }
     if (o.auto && u.team === "player" && o.homeX !== undefined && Math.hypot(u.x - o.homeX, u.z - o.homeZ) > 25) { u.order = { type: "move", x: o.homeX, z: o.homeZ }; return }
     // while besieging a building, turn on any soldier who comes close
-    if (t.cat === "building") { u.scan -= dt; if (u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 14 : 9, true); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } } }
+    if (t.cat === "building" && !u.d.siege) { u.scan -= dt; if (u.scan <= 0) { u.scan = 0.5; const e = nearestEnemy(u, u.d.ranged ? 14 : 9, true); if (e) { u.order = { type: "attack", target: e.id, auto: true, then: o }; return } } }
     const d = edgeDist(u, t);
     if (d > u.d.range + u.r * 0.5 + (t.cat !== "unit" ? REACH - 1 : 0)) {
       // walled in: go for the nearest gate, or failing that the nearest stretch of wall
@@ -1085,11 +1130,12 @@ function autoGather(u) { const r = nearestRes(u, "w", 30) || nearestRes(u, "f", 
 
 const arrowGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4); arrowGeo.rotateX(Math.PI / 2);
 const arrowMat = new THREE.MeshBasicMaterial({ color: "#3a2a1a" });
+const stoneGeo = new THREE.IcosahedronGeometry(0.42, 0), stoneMat = new THREE.MeshStandardMaterial({ color: "#8e8676", roughness: 1, flatShading: true });
 function shoot(u, t) {
-  sfxThrottled("bow", u, 0.12, 0.9);
-  const m = new THREE.Mesh(arrowGeo, arrowMat); m.userData.decor = true; scene.add(m);
+  const stone = !!u.d.siege; sfxThrottled(stone ? "crash" : "bow", u, 0.12, stone ? 0.5 : 0.9);
+  const m = new THREE.Mesh(stone ? stoneGeo : arrowGeo, stone ? stoneMat : arrowMat); m.userData.decor = true; scene.add(m);
   const d = Math.hypot(t.x - u.x, t.z - u.z);
-  projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: 0.25 + d / 30, h: 1 + d * 0.12, y0: u.cat === "building" ? groundH(u.x, u.z) + (u.d.wall ? 5.5 : 6.6) : 1.5 });
+  projectiles.push({ m, from: u, to: t, x0: u.x, z0: u.z, x1: t.x, z1: t.z, t: 0, dur: stone ? 0.7 + d / 22 : 0.25 + d / 30, h: stone ? 5 + d * 0.22 : 1 + d * 0.12, stone, y0: stone ? groundH(u.x, u.z) + 4.4 : u.cat === "building" ? groundH(u.x, u.z) + (u.d.wall ? 5.5 : 6.6) : 1.5 });
   if (RNG() < 0.3) sfxNear("tap", u);
 }
 function updateProjectiles(dt) {
@@ -1098,7 +1144,11 @@ function updateProjectiles(dt) {
     if (!p.to.dead) { p.x1 = p.to.x; p.z1 = p.to.z }
     const x = p.x0 + (p.x1 - p.x0) * k, z = p.z0 + (p.z1 - p.z0) * k, y = p.y0 + (groundH(p.x1, p.z1) + 1.2 - p.y0) * k + Math.sin(k * Math.PI) * p.h;
     p.m.position.set(x, y, z); p.m.lookAt(p.x1, 1.2 + Math.sin(Math.min(1, k + 0.05) * Math.PI) * p.h - (k > 0.5 ? 1 : 0), p.z1);
-    if (k >= 1) { sfxThrottled("arrowhit", p.to, 0.12, 0.6); scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: p.from.d || UNITS.archer, team: p.from.team, cat: p.from.cat, x: p.x0, z: p.z0 }, p.to, (p.from.d || UNITS.archer).atk) }
+    if (k >= 1) {
+      if (p.stone) { sfxNear("crash", p.to, 1.1); for (let q = 0; q < 7; q++) puff(x + rand(-1, 1), y + rand(-0.5, 0.8), z + rand(-1, 1), { color: "#cbb38c", size: 1.2, grow: 3, life: 1.1, vy: 1, alpha: 0.6 });
+        for (const e of [...ents]) if (e !== p.to && !e.dead && e.cat === "unit" && enemyOf(p.from, e) && Math.hypot(e.x - x, e.z - z) < 2.4) damage(p.from, e, p.from.d.atk * 0.5) }
+      else sfxThrottled("arrowhit", p.to, 0.12, 0.6);
+      scene.remove(p.m); projectiles.splice(i, 1); if (!p.to.dead && !p.from.dead) damage(p.from, p.to, p.from.d.atk); else if (!p.to.dead) damage({ d: p.from.d || UNITS.archer, team: p.from.team, cat: p.from.cat, x: p.x0, z: p.z0 }, p.to, (p.from.d || UNITS.archer).atk) }
   }
 }
 
@@ -1139,7 +1189,7 @@ function animate(e, dt) {
   }
   if (p.armL) p.armL.rotation.x = p.armL.userData.rest.x - sw * 0.4;
   if (e.atkAnim > 0) e.atkAnim -= dt;
-  if (p.armR) { const a = e.atkAnim > 0 ? Math.sin((1 - e.atkAnim / 0.35) * Math.PI) * -1.6 : sw * 0.4; p.armR.rotation.x = p.armR.userData.rest.x + a }
+  if (p.armR) { const a = e.atkAnim > 0 ? Math.sin((1 - e.atkAnim / 0.35) * Math.PI) * (e.d.siege ? 1.9 : -1.6) : sw * 0.4; p.armR.rotation.x = p.armR.userData.rest.x + a }
   if (p.flag) p.flag.rotation.y = Math.sin(G.time * 2.5 + e.id) * 0.3;
   if (e.moving && (e.dustT = (e.dustT || 0) - dt) <= 0) {
     const big = e.d.kind === "cav" || e.d.kind === "ele"; e.dustT = big ? 0.16 : 0.7;
@@ -1184,12 +1234,19 @@ function enemyHQ() { return ents.find((e) => e.team === G.m.enemy && e.d.enemyHQ
 function updateEvents() {
   for (const ev of G.events) {
     if (ev.warn && !ev.warned && G.time >= ev.at - ev.warn) { ev.warned = true; msg(ev.warnMsg, "good") }
+    if (ev.kind === "leave") {
+      // part of the enemy's host goes home
+      if (!ev.sent && G.time >= ev.at) { ev.sent = 1; msg(ev.msg, "good"); sfx("research");
+        const go = own(G.m.enemy).filter((u) => u.cat === "unit").sort((a, b) => (b.d.kind === "cav") - (a.d.kind === "cav")).slice(0, ev.n); go.forEach((u) => { u.leaving = 1; u.land = null; u.scoutT = null }); if (go.length) orderMove(go, ev.to[0], ev.to[1]) }
+      if (ev.sent) for (const u of [...ents]) if (u.leaving && (!u.order || Math.hypot(u.x - ev.to[0], u.z - ev.to[1]) < 9)) { G.sel = G.sel.filter((q) => q !== u); quietRemove(u); byId.delete(u.id) }
+      continue;
+    }
     if (ev.kind !== "reinforce" || G.time < ev.next || ev.sent >= ev.groups) continue;
     const list = Object.entries(ev.army).flatMap(([t, n]) => Array(n).fill(t)), per = Math.ceil(list.length / ev.groups);
     const part = list.slice(ev.sent * per, (ev.sent + 1) * per), made = [];
     if (ev.sent === 0) { if (ev.msg) msg(ev.msg, "good"); sfx("research"); if (ev.banner) { const h = spawnUnit(ev.banner[2], "player", ev.from[0], ev.from[1]); h.label = ev.banner[0]; h.sub = ev.banner[1]; setLevel(h, levelOf(G.xp[h.type] || 0)); h.hp = h.d.hp; made.push(h) } }
     part.forEach((t, i) => { const [ii, jj] = freeNear(cx(ev.from[0] + (i % 4) * 2), cz(ev.from[1] + (i / 4 | 0) * 2.2), "player"); made.push(spawnUnit(t, "player", wx(ii), wx(jj))) });
-    if (made.length) { orderMove(made, ev.to[0], ev.to[1]); if (made.some((u) => u.d.kind === "cav")) Sound.play("hooves", 0.5) }
+    if (made.length) { orderMove(made, ev.to[0], ev.to[1], !!ev.attack); if (made.some((u) => u.d.kind === "cav")) Sound.play("hooves", 0.5) }
     ev.sent++; ev.next = G.time + ev.every;
   }
 }
@@ -1210,7 +1267,7 @@ function updateAI(dt) {
     if (goal && size > 0) {
       home.sort((a, b) => Math.hypot(a.x - hq.x, a.z - hq.z) - Math.hypot(b.x - hq.x, b.z - hq.z));
       orderMove(home.slice(0, size), goal.x, goal.z, true);
-      const f = home[0]; ping(f.x, f.z, "#ff5040"); msg(`${TEAMS[G.m.enemy].name} attack with ${size} ${size === 1 ? "unit" : "units"}! Click to look.`, "bad", () => { cam.x = f.x; cam.z = f.z; clampCam() }); sfx("horn"); Sound.play("wardrum", 0.8); say("wave", G.m.enemy, 3);
+      const f = home[0]; ping(f.x, f.z, "#ff5040"); msg(`${foeName(G.m)} attack with ${size} ${size === 1 ? "unit" : "units"}! Click to look.`, "bad", () => { cam.x = f.x; cam.z = f.z; clampCam() }); sfx("horn"); Sound.play("wardrum", 0.8); say("wave", G.m.enemy, 3);
     }
   }
   // the garrison answers attacks on its buildings
@@ -1339,6 +1396,7 @@ function layOut(mission) {
     for (const t of list) { const x = at[0] + ((k % cols) - (cols - 1) / 2) * 2.1, z = at[1] + Math.floor(k / cols) * 2.3; k++; const [i, j] = freeNear(cx(x), cz(z), team); spawnUnit(t, team, blk(cz(z) * N + cx(x), team) ? wx(i) : x, blk(cz(z) * N + cx(x), team) ? wx(j) : z) } };
   host(mission.startArmy, rally, "player");
   vets.forEach((t, i) => makeVeteran(spawnUnit(t, "player", rally[0] - 6 + (i % 4) * 2.2, rally[1] - 5 - Math.floor(i / 4) * 2.4)));
+  if (G.boons.includes("tenders")) for (let i = 0; i < 2; i++) spawnUnit("tender", "player", rally[0] - 3 + i * 2, rally[1] - 9);
   mission.banners.forEach((b, i) => {
     const o = b[3] || {}, at = o.at || [rally[0] + 4 + i * 5, rally[1] - 6];
     const r = spawnUnit(b[2], "player", at[0], at[1]); r.label = b[0]; r.sub = b[1];
@@ -1356,7 +1414,7 @@ function layOut(mission) {
       if (V.inside) { const [x0, z0, x1, z1] = map.walls.rect; x = rand(x0 + 7, x1 - 7); z = rand(z0 + 7, z1 - 7); if (Math.hypot(x - E[0], z - E[1]) < 12) continue }
       else { const a = rand(0, 6.28), r = rand(0, 12); x = V.at[0] + Math.cos(a) * r; z = V.at[1] + Math.sin(a) * r }
       if (!placeOK("house", x, z)) continue;
-      prop("house", x, z, { rot: Math.round(rand(0, 4)) * Math.PI / 2, team, block: 4.2 }); i++;
+      prop(LANDP.house, x, z, { rot: Math.round(rand(0, 4)) * Math.PI / 2, team, block: 4.2 }); i++;
     }
   }
   if (map.fields) for (const [x, z] of map.fields.spots) prop("farm", x, z, { rot: rand(-0.2, 0.2), team: map.fields.team });
@@ -1371,7 +1429,7 @@ function layOut(mission) {
     const [x, z] = c.L[i], [bx, bz] = c.L[i + 1], l = Math.hypot(bx - x, bz - z) || 1, tx = (bx - x) / l, tz = (bz - z) / l, sx = x - tz * (c.w / 2 + 1.8) * map.stakes.side, sz = z + tx * (c.w / 2 + 1.8) * map.stakes.side;
     if (crossAt(c, x, z)) continue; prop("stakes", sx, sz, { rot: Math.atan2(-tz, tx) }) } }
   // groves, mines and the enemy host
-  const clump = (type, x, z, n, spread) => { for (let i = 0, t = 0; i < n && t < n * 6; t++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (Math.abs(px) < HALF - 3 && Math.abs(pz) < HALF - 3 && !blocked[cz(pz) * N + cx(px)] && !TFX[cz(pz) * N + cx(px)]) { spawnResource(type, px, pz); i++ } } };
+  const clump = (type, x, z, n, spread) => { for (let i = 0, t = 0; i < n && t < n * 6; t++) { const px = x + rand(-spread, spread), pz = z + rand(-spread, spread); if (Math.abs(px) < HALF - 3 && Math.abs(pz) < HALF - 3 && !blocked[cz(pz) * N + cx(px)] && (!TFX[cz(pz) * N + cx(px)] || (type === "reeds" && TFX[cz(pz) * N + cx(px)] === 4))) { spawnResource(type, px, pz); i++ } } };
   for (const [type, x, z, n, sp] of map.groves || [["palm", P[0] - 20, P[1] + 12, 9, 7], ["tamarisk", P[0] + 6, P[1] + 24, 12, 9]]) clump(type, x, z, n, sp);
   for (const [x, z] of map.gold || [[P[0] + 24, P[1] + 12]]) { const [i, j] = freeNear(cx(x), cz(z)); spawnResource("gold_mine", wx(i), wx(j)) }
   host(mission.enemyArmy, map.army || [E[0] - 14, E[1] + 16], foe);
@@ -1380,10 +1438,13 @@ function layOut(mission) {
   scatter("dune_grass", rough ? 700 : 520, 0.8, 2.2, false); scatter(map.rocks === "basalt" ? "rock_b" : "rock_a", map.rocks === "basalt" ? 260 : 90, 0.15, map.rocks === "basalt" ? 0.8 : 0.55, true);
   for (const c of MAPD.cuts.filter((q) => q.kind === "river")) {
     scatter("dune_grass", 600, 1.4, 2.4, false, (x, z) => { const d = nearLine(c.L, x, z).d - c.w / 2; return d > 0.4 && d < 4.5 && !crossAt(c, x, z) });
-    scatter("tamarisk", 30, 0.8, 1.2, true, (x, z) => { const d = nearLine(c.L, x, z).d - c.w / 2; return d > 3 && d < 9 && !crossAt(c, x, z) && (Math.abs(x) > HALF || Math.abs(z) > HALF || !blocked[cz(z) * N + cx(x)]) });
+    scatter(LANDP.bank || "tamarisk", LANDP.bank ? 90 : 30, 0.8, 1.2, true, (x, z) => { const d = nearLine(c.L, x, z).d - c.w / 2; return d > 3 && d < 9 && !crossAt(c, x, z) && (Math.abs(x) > HALF || Math.abs(z) > HALF || !blocked[cz(z) * N + cx(x)]) });
   }
+  for (const [x0, z0, r] of MAPD.mud) scatter("reeds", 10, 0.6, 1, false, (x, z) => Math.hypot(x - x0, z - z0) < r);
+  // the land goes on beyond the edge of the field
+  { const n = { flat: 70, round: 70, hills: 40, peaks: 70, low: 40, jagged: 24, cliffs: 60 }[LANDP.back] || 40; scatter(LANDP.tree, PHONE ? n >> 1 : n, 0.9, 1.3, true, (x, z) => (Math.abs(x) > HALF + 3 || Math.abs(z) > HALF + 3) && !wetOrCut(x, z) && preH(x, z) < 16 && (LANDP.back !== "cliffs" || x < 60)) }
   for (const c of MAPD.cuts.filter((q) => q.kind === "gorge")) scatter("rock_b", 160, 0.3, 1.2, true, (x, z) => { const d = nearLine(c.L, x, z).d; return d > c.w / 2 - 3 && d < c.w / 2 + 3 });
-  for (const r of MAPD.ridges) { scatter("rock_a", 140, 0.6, 2.2, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.8); if (MODELS.oak) scatter("oak", 120, 0.8, 1.3, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.75 && preH(x, z) < 20) }
+  for (const r of MAPD.ridges) { scatter("rock_a", 140, 0.6, 2.2, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.8); const T = { oak: 120, orchard: 60, olive: 90, acacia: 26, tamarisk: 30 }[LANDP.tree]; if (T) scatter(LANDP.tree, T, 0.8, 1.3, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.75 && preH(x, z) < 20) }
   for (const [x0, z0, r] of map.caltrops || []) scatter("caltrop", Math.round(r * r * 1.2), 1.8, 2.6, false, (x, z) => Math.hypot(x - x0, z - z0) < r);
   for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)] && !TFX[cz(z) * N + cx(x)] && !wetOrCut(x, z)) prop(map.rocks === "basalt" ? "rock_b" : "rock_a", x, z, { s: rand(0.8, 2), block: 2 }) }
   drawMinimapBase();
@@ -1516,7 +1577,7 @@ function updateLands(dt) {
     if (!d.loseT && d.held) { msg(`The enemy is in ${d.name}! Send soldiers or lose it.`, "bad", () => { cam.x = d.at[0]; cam.z = d.at[1]; clampCam() }); ping(d.at[0], d.at[1]) }
     d.loseT += 0.5;
     if (d.loseT > (d.held ? 15 : 8)) {
-      if (d.held) msg(`${TEAMS[G.m.enemy].name} have taken ${d.name} from you.`, "bad"), sfx("lost"); else if (landNear(d)) msg(`${TEAMS[G.m.enemy].name} have taken ${d.name}.`, "bad");
+      if (d.held) msg(`${foeName(G.m)} have taken ${d.name} from you.`, "bad"), sfx("lost"); else if (landNear(d)) msg(`${foeName(G.m)} have taken ${d.name}.`, "bad");
       d.held = false; d.foe = true; d.loseT = 0; drawLands();
     }
   }
@@ -1551,7 +1612,7 @@ const foeRiches = () => G.lands.length ? 1 + 0.06 * Math.max(0, G.lands.filter((
 function landPanel(d) {
   const gives = (d.gives || []).map((t) => `<div><b class="tr">${TRAITS[t].name}</b> ${TRAITS[t].tip}</div>`).join("");
   const why = d.held || d.closed ? "" : claimRefuses(d), c = claimCost();
-  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people, and it sends 12 food a minute.`}</div>${d.foe && !d.closed && landScouted(d) ? `<div class="why">${TEAMS[G.m.enemy].name} hold this land.</div>` : ""}${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
+  const h = `<div class="sbody land"><h3>${d.name}</h3>${d.closed ? `<div class="dim">${d.closed}</div>` : `${gives || `<div class="dim">Your main camp.</div>`}<div class="dim">${d.held ? `Buildings ${landUsed(d)} of ${d.slots}. Fields need no place.` : `Room for ${d.slots} buildings and 5 more people, and it sends 12 food a minute.`}</div>${d.foe && !d.closed && landScouted(d) ? `<div class="why">${foeName(G.m)} hold this land.</div>` : ""}${why ? `<div class="why">${why}</div>` : ""}`}</div>`;
   const ch = d.held || d.closed ? "" : `<button data-act="claim" data-arg="${d.i}" class="claim ${why || !canPay(c) ? "poor" : ""}"><b>Claim</b><small>${costIcons(c)}</small></button>`;
   return [h, ch];
 }
@@ -1559,7 +1620,7 @@ function landPanel(d) {
 // ------------------------------------------------------------------ the heat of the day
 // Every five minutes the sun stands high for a minute. Anyone marching or fighting on land that isn't theirs tires, on both
 // sides, and everybody drinks and eats more. Everything follows from the clock, so a saved battle needs nothing extra.
-const HEAT = { every: 300, from: 215, len: 60, warn: 30 };
+const HEAT = { every: 300, from: 215, get len() { return LANDP.heat ?? 60 }, warn: 30 };
 const heatT = () => G.time % HEAT.every - HEAT.from;   // below 0: seconds until it comes; 0 to len: it is here
 const isHot = () => { const t = heatT(); return t >= 0 && t < HEAT.len };
 const tired = (u) => u.cat === "unit" && G.hot && G.lands.length > 0 && !buff(u, "cool") && landAt(u.x, u.z).held !== (u.team === "player");
@@ -1577,11 +1638,11 @@ function updateHeat(dt) {
   if (hot) G.res.f = Math.max(0, G.res.f - popUsed("player") * 0.03 * dt);
 }
 // the light turns white and hard as the heat comes on, and softens after it
-const SUN0 = sun.color.clone(), SUNH = new THREE.Color("#fff6dc"), HEMI0 = hemi.color.clone(), HEMIH = new THREE.Color("#ffd9a0");
+const SUNH = new THREE.Color("#fff6dc"), HEMI0 = hemi.color.clone(), HEMIH = new THREE.Color("#ffd9a0");
 let heatK = 0;
 function heatLight(dt) {
   heatK += ((G && G.hot ? 1 : 0) - heatK) * Math.min(1, dt * 0.7);
-  sun.intensity = 2.7 + 0.9 * heatK; sun.color.copy(SUN0).lerp(SUNH, heatK); hemi.color.copy(HEMI0).lerp(HEMIH, heatK);
+  sun.intensity = (LANDP.sunI || 2.7) + 0.9 * heatK; sun.color.copy(SUN0).lerp(SUNH, heatK); hemi.color.copy(HEMI0).lerp(HEMIH, heatK);
 }
 
 // ------------------------------------------------------------------ the saved battle
@@ -1600,7 +1661,7 @@ function saveBattle() {
     o.h = r2(e.hp); o.b = r2(e.born); if (e.nm) o.nm = e.nm; if (e.fowSeen) o.fs = 1;
     if (e.cat === "building") { o.bu = r2(e.built); if (e.queue.length) { o.q = e.queue; o.p = r2(e.prog) } if (e.rally) o.r = e.rally; return o }
     if (e.order) { o.o = plain(e.order); if (e.order.fm) { let k = fms.indexOf(e.order.fm); if (k < 0) k = fms.push(e.order.fm) - 1; o.f = k } }
-    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.land != null) o.ld = e.land; if (e.powReady > G.time) o.pr = r2(e.powReady); if (e.pow && e.powEnd > G.time) { o.pw = e.pow; o.pe = r2(e.powEnd) } if (e.label) { o.l = e.label; o.su = e.sub }
+    if (e.carry) { o.ca = r2(e.carry); o.cr = e.carryRes } if (e.lastRes) o.lr = e.lastRes; if (e.kills) o.k = e.kills; if (e.scoutT != null) o.sc = r2(e.scoutT); if (e.land != null) o.ld = e.land; if (e.leaving) o.lv = 1; if (e.powReady > G.time) o.pr = r2(e.powReady); if (e.pow && e.powEnd > G.time) { o.pw = e.pow; o.pe = r2(e.powEnd) } if (e.label) { o.l = e.label; o.su = e.sub }
     return o;
   });
   let bits = ""; for (let i = 0; i < FOW.seen.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) if (FOW.seen[i + k]) b |= 1 << k; bits += String.fromCharCode(b) }
@@ -1624,7 +1685,7 @@ function loadBattle(s) {
     if (o.c === "r") { e.amount = o.a; continue }
     e.hp = o.h; e.born = o.b; if (o.nm) e.nm = o.nm; e.fowSeen = !!o.fs;
     if (o.c === "b") { e.built = o.bu; e.mesh.scale.set(1, o.bu >= 1 ? 1 : 0.15 + 0.85 * o.bu, 1); e.queue = o.q || []; e.prog = o.p || 0; e.rally = o.r || null; continue }
-    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.ld != null) e.land = o.ld; e.powReady = o.pr || 0; if (o.pw) { e.pow = o.pw; e.powEnd = o.pe }
+    e.x = o.x; e.z = o.z; e.order = o.o || null; e.path = null; e.carry = o.ca || 0; e.carryRes = o.cr || null; e.lastRes = o.lr; e.kills = o.k || 0; if (o.sc != null) e.scoutT = o.sc; if (o.ld != null) e.land = o.ld; if (o.lv) e.leaving = 1; e.powReady = o.pr || 0; if (o.pw) { e.pow = o.pw; e.powEnd = o.pe }
     if (e.d.hero && e.team === "player") { setLevel(e, levelOf(G.xp[e.type] || 0)); e.hp = o.h } if (o.l) { e.label = o.l; e.sub = o.su }
     if (o.f != null) (fms[o.f] = fms[o.f] || []).push(e);
   }
@@ -1864,7 +1925,7 @@ function panel() {
   if (sel.length === 1) {
     const e = sel[0];
     const name = e.nm || e.d.name;
-    const team = e.team ? TEAMS[e.team].name : "Resource";
+    const team = e.team ? (e.team === "player" ? TEAMS.player.name : foeName(G.m)) : "Resource";
     if (e.d.hero && PORTRAIT[e.type]) h += `<div class="pframe"><img class="portrait" src="${PORTRAIT[e.type]}" alt=""></div>`;
     else if (ICON[e.type]) h += `<div class="pframe"><i class="portrait icon3d i-${e.type}"></i></div>`;
     h += `<div class="sbody">`;
@@ -1884,7 +1945,7 @@ function panel() {
   // replace the cards only when something in them changed, so a finger on a button is never pulled out from under it
   if (box._h !== h) { box._h = h; box.innerHTML = h }
   box.querySelectorAll(".slot[data-type]").forEach((b) => b.onclick = () => setSel(G.sel.filter((x) => x.type === b.dataset.type)));
-  box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund((UNITS[it] || RESEARCH[it]).cost); panel() });
+  box.querySelectorAll("button[data-cancel]").forEach((b) => b.onclick = () => { const e = sel[0], i = +b.dataset.cancel, it = e.queue[i]; e.queue.splice(i, 1); if (i === 0) e.prog = 0; refund(UNITS[it] ? unitCost(it) : RESEARCH[it].cost); panel() });
   const ch = cmdButtons(sel); if (cmds._h === ch) return;
   cmds._h = ch; cmds.innerHTML = ch;
   cmds.querySelectorAll("button[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act, b.dataset.arg));
@@ -1906,7 +1967,7 @@ function cmdButtons(sel) {
   if (workers) out.push(`<button data-act="buildmenu" data-hot="Q" class="ic i-house buildbtn" title="Build (Q): houses, fields, barracks and more"><b>Build</b><small class="dim">buildings</small><kbd>Q</kbd></button>`);
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
-    for (const t of b.d.trains || []) out.push(btn("train", t, UNITS[t].name, UNITS[t].cost, UNITS[t].hot, UNITS[t].tip, ICON[t]));
+    for (const t of (b.d.trains || []).filter(canTrain)) out.push(btn("train", t, SHORT[t] || UNITS[t].name, unitCost(t), UNITS[t].hot, UNITS[t].tip, ICON[t]));
     (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, "QWE"[i], RESEARCH[r].tip)) });
     for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
@@ -1917,7 +1978,10 @@ function cmdButtons(sel) {
   return out.join("");
 }
 // shorter names for the build buttons; the full name is in the tooltip and the panel
-const SHORT = { town_center: "Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
+const since = (id) => MISSIONS.findIndex((m) => m.id === id);
+const canTrain = (t) => !UNITS[t].since || since(G.m.id) >= since(UNITS[t].since);
+const unitCost = (t) => { const c = UNITS[t].cost; return UNITS[t].siege && G.boons.includes("engineers") ? Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 0.65)])) : c };
+const SHORT = { hamra: "Ḥamrāʾ guard", tender: "Tender", town_center: "Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
 // a cost as small resource icons; amounts we can't yet pay show in red
 function costIcons(c) {
   const parts = Object.entries(c || {}).filter(([, v]) => v > 0);
@@ -1935,7 +1999,7 @@ function act(a, arg) {
   if (a === "buildback") { G.buildOpen = false; panel(); return }
   if (a === "build") { G.buildOpen = false; startPlace(arg); panel() }
   if (a === "train" || a === "research") {
-    const b = G.sel[0], cost = a === "train" ? UNITS[arg].cost : RESEARCH[arg].cost;
+    const b = G.sel[0], cost = a === "train" ? unitCost(arg) : RESEARCH[arg].cost;
     if (!canPay(cost)) { msg(`Not enough: ${costStr(cost)}.`, "bad"); sfx("nope"); return }
     if (a === "train" && popUsed("player") + UNITS[arg].pop > popCap("player")) { msg("Build more houses: the population is full.", "bad"); return }
     if (b.queue.length >= 8) return;
@@ -2005,7 +2069,7 @@ function drawMinimapBase() {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = wx(i), z = wx(j), k = j * N + i, wet = MAPD.cuts.some((c) => (c.kind === "river" || c.kind === "gorge") && inBB(c, x, z) && nearLine(c.L, x, z).d < (c.kind === "gorge" ? c.water / 2 + 1 : c.w / 2));
     tmp.copy(c1).lerp(cg, greenAt(x, z) * 0.8);
-    if (terrainBlk[k]) tmp.lerp(cr, 0.75); if (wet) tmp.copy(cw); if (TFX[k] === 2) tmp.lerp(new THREE.Color("#6a6060"), 0.5);
+    if (terrainBlk[k]) tmp.lerp(cr, 0.75); if (wet) tmp.copy(cw); if (TFX[k] === 2) tmp.lerp(new THREE.Color("#6a6060"), 0.5); if (TFX[k] === 3) tmp.lerp(new THREE.Color("#fff0c8"), 0.35); if (TFX[k] === 4) tmp.lerp(new THREE.Color("#4e6a50"), 0.6);
     img.data.set([tmp.r * 255, tmp.g * 255, tmp.b * 255, 255], k * 4);
   }
   g.putImageData(img, 0, 0);
@@ -2102,6 +2166,7 @@ const pick = (...a) => a[RNG() * a.length | 0];
 const VOICES = {
   player: { select: ["labbayk", "naam", "hadir"], order: ["samaan", "hadir", "baraka"], attack: ["amam", "ihmilu", "akbar"], power: ["akbar"], hold: ["uthbutu"] },   // Arabic
   ridda: { wave: ["r_hanifa", "r_alayhim"], fight: ["r_alayhim", "r_diyar"], home: ["r_hadiqa", "r_diyar"] },   // Arabic
+  asad: { wave: ["r_alayhim"], fight: ["r_alayhim", "r_diyar"], home: ["r_diyar"] },   // the same, without the words that belong to al-Yamāma
   rome: { wave: ["g_empros", "g_autous"], fight: ["g_polemioi", "g_autous"], home: ["g_stite", "g_polemioi"] },   // Greek, the language of the Eastern Romans
   persia: { wave: ["p_pish", "p_betazid"], fight: ["p_betazid", "p_doshman"], home: ["p_paydar", "p_doshman"] },   // Persian
 };
@@ -2110,7 +2175,7 @@ const speaks = (list) => list.some((u) => u.cat === "unit" && u.team === "player
 let voiceT = 0;
 // a soldier's word, in the language of his side; never more than one every few seconds, and the named Companions never speak
 function say(kind, side = "player", gap = 4) {
-  const list = VOICES[side] && VOICES[side][kind], t = performance.now(); if (!list || t < voiceT || !Sound.ctx || !Sound.on) return;
+  const vs = VOICES[side !== "player" && G && G.m.vox || side], list = vs && vs[kind], t = performance.now(); if (!list || t < voiceT || !Sound.ctx || !Sound.on) return;
   voiceT = t + gap * 1000; G.said = side + ":" + kind; Sound.voice(list[Math.random() * list.length | 0]);
 }
 // soldiers' and workers' sounds are throttled per sound, so a big fight is a texture, not a wall
@@ -2157,15 +2222,14 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------------ menus
-function showMenu(html) { $("#menu-body").innerHTML = html; $("#menu").classList.add("show") }
+function showMenu(html, full = false) { const b = $("#menu-body"); b.innerHTML = html; b.scrollTop = 0; $("#menu").classList.toggle("full", full); $("#menu").classList.add("show") }
 function hideMenu() { $("#menu").classList.remove("show") }
 const savedAs = (s) => `${MISSIONS.find((m) => m.id === s.m).title} · ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, "0")}`;
 function mainMenu() {
   const done = JSON.parse(store.get("rashidun3d.done") || "{}"), sv = readSave();
   showMenu(`<div class="kicker">A real-time strategy game · 11–21 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
-    <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in five battles of the early conquests, from al-Yamāma to Nahāwand.</p>
-    ${sv ? `<div class="row"><button class="primary" id="cont">Continue ${savedAs(sv)}</button></div>` : ""}
-    ${campaignMap(done)}
+    <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in ten battles, from the wells of Najd to the Nile and the mountains of Persia.</p>
+    <div class="row big">${sv ? `<button class="primary" id="cont">Continue ${savedAs(sv)}</button>` : ""}<button class="${sv ? "" : "primary"}" id="camp">Campaign map</button><span class="dim">${MISSIONS.filter((m) => done[m.id]).length} of ${MISSIONS.length} lands claimed</span></div>
     <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
     <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="fsmenu" class="small" title="Full screen">⛶ Full screen</button><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
@@ -2184,52 +2248,81 @@ function mainMenu() {
   const fm = $("#fsmenu"); if (fm) { fm.onclick = () => toggleFullscreen(() => { fm.textContent = "Not allowed here: open in Chrome"; fm.disabled = true }); fsRefresh() }
   $("#menu-body").querySelectorAll("button[data-diff]").forEach((b) => b.onclick = () => { store.set("rashidun3d.difficulty", b.dataset.diff); sfx("select"); mainMenu() });
   $("#newcamp").onclick = () => { if (!confirm("Start the campaign anew? Claimed lands, veterans and council choices will be cleared.")) return; store.set("rashidun3d.done", "{}"); store.set(CAMP_KEY, "{}"); clearSave(); if (G) G.over = true; mainMenu() };
-  $("#menu-body").querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
-    Sound.init();
-    if (b.classList.contains("locked")) { const id = MISSIONS[+b.dataset.m].id, need = (LANDS[id] && LANDS[id].needs[0]) || "yamama", t = $("#cmap-tip");
-      t.textContent = need === "yamama" ? "Win al-Yamāma first: the Ridda must be settled before the caliphate can march north." : `Win ${LANDS[need].name} first: the road to ${LANDS[id].name} passes through it.`; t.classList.add("show"); sfx("nope"); return }
-    briefing(MISSIONS[+b.dataset.m]);
-  });
+  $("#camp").onclick = () => { Sound.init(); sfx("select"); campaignScreen() };
 }
 // ------------------------------------------------------------------ the campaign map
-// a painted map of Arabia, Syria and Iraq: each battle is a land to claim. al-Yamāma comes first (the Ridda wars of 11–12 AH);
-// winning it opens the marches into Syria (Damascus, then al-Yarmūk) and Iraq (al-Qādisiyya, then Nahāwand in the mountains of al-Jibāl).
+// a relief map of the Near East (assets/campaign.webp, painted by src/campaign_map.js). Everything here is placed by longitude and latitude.
+// "from" lists the points of the march; "pin" moves a crowded pin a little off its true place; "tab" is the side its name stands on.
+const MX = (lon) => (lon - 29) / 21.5, MY = (lat) => (37 - lat) / 14.5, MASPECT = 1.63;
+const MADINA = [39.6, 24.47];
 const LANDS = {
-  yamama: { name: "al-Yamāma", ar: "اليمامة", region: "Najd", at: [478, 338], poly: "380,262 560,248 575,382 430,415 360,342", needs: [] },
-  damascus: { name: "Dimashq", ar: "دمشق", region: "al-Shām", at: [214, 40], poly: "112,4 250,0 262,82 186,104 118,70", needs: ["yamama"] },
-  yarmuk: { name: "al-Yarmūk", ar: "اليرموك", region: "al-Shām", at: [92, 160], poly: "80,74 184,106 196,160 130,196 74,150", needs: ["damascus"] },
-  qadisiyya: { name: "al-Qādisiyya", ar: "القادسية", region: "al-ʿIrāq", at: [396, 120], poly: "300,40 466,52 510,108 540,160 470,196 360,152 318,92", needs: ["yamama"] },
-  nahawand: { name: "Nahāwand", ar: "نهاوند", region: "al-Jibāl", at: [548, 46], poly: "480,22 598,4 598,128 548,146 514,102", needs: ["qadisiyya"] },
+  buzakha: { name: "Buzākha", ar: "بزاخة", region: "Najd", at: [41.5, 27.1], needs: [], from: [MADINA, [40.2, 25.7]], poly: [[39.2, 29], [43, 29.2], [43.6, 26.9], [41.8, 25.4], [39.6, 26.2]], ground: "Red dunes under granite peaks. Soft sand slows men and horses, but not camels." },
+  yamama: { name: "al-Yamāma", ar: "اليمامة", region: "Najd", at: [46.5, 24.9], needs: ["buzakha"], from: [[41.5, 27.1], [44.2, 26.4]], poly: [[43.9, 27.1], [47.4, 27], [48.9, 25], [47.8, 23], [44.3, 23.1], [42.6, 25.2]], ground: "A walled garden among palms and dry wadis." },
+  walaja: { name: "al-Walaja", ar: "الولجة", region: "al-ʿIrāq", at: [45.9, 31.45], needs: ["yamama"], from: [[46.5, 24.9], [47.2, 27.6], [46.8, 30.1]], poly: [[45.1, 32.3], [46.3, 32.5], [47.6, 31.5], [47.2, 30.5], [45.6, 30.9]], ground: "Marsh and reeds between two channels, crossed only at the fords. Mud slows everyone." },
+  ajnadayn: { name: "Ajnādayn", ar: "أجنادين", region: "Filasṭīn", at: [34.9, 31.6], pin: [34.55, 30.95], needs: ["yamama"], from: [MADINA, [37.8, 27.2], [36.2, 29.4], [35.5, 30.6]], poly: [[34.3, 31.2], [34.9, 32.5], [35.45, 32.3], [35.45, 30.7], [34.8, 29.6]], ground: "Green hills of olive and oak, split by a wide wadi.", tab: "l" },
+  damascus: { name: "Dimashq", ar: "دمشق", region: "al-Shām", at: [36.3, 33.55], pin: [36.45, 34.0], needs: ["ajnadayn"], from: [[34.9, 31.6], [35.7, 32.2]], poly: [[35.3, 33.3], [35.9, 34.7], [37.4, 34.9], [38.5, 33.9], [37.4, 32.9], [36.1, 33.05]], ground: "Orchards and canals round a walled city of stone.", tab: "r" },
+  yarmuk: { name: "al-Yarmūk", ar: "اليرموك", region: "al-Shām", at: [35.9, 32.75], pin: [36.3, 32.65], needs: ["damascus"], from: [[36.3, 33.55]], poly: [[35.5, 32.5], [35.7, 33], [37.2, 32.7], [37.6, 32], [36.6, 31.4], [35.7, 31.7]], ground: "A plateau of black basalt, closed in by deep gorges.", tab: "r" },
+  qadisiyya: { name: "al-Qādisiyya", ar: "القادسية", region: "al-ʿIrāq", at: [44.3, 31.7], pin: [43.9, 31.7], needs: ["walaja"], from: [MADINA, [42.3, 27.6], [43.2, 29.6]], poly: [[42.4, 32.4], [43.7, 33.1], [44.7, 32.4], [45, 31.3], [44.1, 30.6], [42.7, 31]], ground: "Bare flats between a canal and the desert, with elephants on the far side.", tab: "l" },
+  jalula: { name: "Jalūlāʾ", ar: "جلولاء", region: "Diyālā", at: [45.15, 34.3], needs: ["qadisiyya"], from: [[44.3, 31.7], [44.58, 33.1]], poly: [[43.3, 34.9], [45, 35.4], [46, 34.4], [45.4, 33.5], [43.9, 33.6]], ground: "Dry steppe under the Ḥamrīn hills. A trench and iron caltrops bar the way.", tab: "l" },
+  babylon: { name: "Bābilyūn", ar: "بابليون", region: "Miṣr", at: [31.23, 30.0], pin: [31.5, 30.35], needs: ["yarmuk"], from: [[35.9, 32.75], [34.7, 31.5], [33.7, 31.05], [32.4, 30.8]], poly: [[29.6, 31.1], [31.2, 31.5], [32.3, 31], [32.2, 29.6], [31.3, 28.4], [30.3, 29.1]], ground: "Black fields beside the Nile, then desert. A fortress with round towers behind a ditch.", tab: "r" },
+  nahawand: { name: "Nahāwand", ar: "نهاوند", region: "al-Jibāl", at: [48.37, 34.2], needs: ["jalula"], from: [[45.15, 34.3], [46, 34.55], [47.1, 34.3]], poly: [[46.6, 35.6], [49.3, 35.7], [50.2, 33.6], [48.5, 32.9], [46.6, 34]], ground: "High valleys under snow. The shortest heat of all the lands." },
 };
-function campaignMap(done) {
-  const open = (id) => location.hash.includes("debug") || LANDS[id].needs.every((n) => done[n]);
-  const won = MISSIONS.filter((m) => done[m.id]).length;
-  const land = (id) => { const L = LANDS[id], st = done[id] ? "won" : open(id) ? "open" : "locked"; return `<polygon class="land ${st}" points="${L.poly}"/>` };
-  // each road leaves from the land that opens it, or from al-Madīna
-  const route = (id) => { const [x, y] = LANDS[id].at, from = LANDS[id].needs[0], [x0, y0] = from ? LANDS[from].at : [231, 346]; return `<path class="route ${done[id] ? "won" : open(id) ? "open" : ""}" d="M${x0} ${y0} Q ${(x0 + x) / 2 + (x > x0 ? -30 : 40)} ${(y0 + y) / 2 - 20} ${x} ${y}"/>` };
-  const svg = `<svg viewBox="0 0 600 440" aria-hidden="true">
-    <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#cfb588"/><line x1="0" y1="0" x2="0" y2="8" stroke="#b89a6a" stroke-width="3"/></pattern>
-      <radialGradient id="sand" cx="50%" cy="55%" r="70%"><stop offset="0" stop-color="#f1d49c"/><stop offset="1" stop-color="#d9a964"/></radialGradient></defs>
-    <rect width="600" height="440" fill="url(#sand)"/>
-    <path class="sea" d="M0 0 H62 L76 58 L68 128 L42 150 L0 162 Z"/>
-    <path class="sea" d="M70 186 L94 178 L246 440 H198 Z"/>
-    <path class="sea" d="M518 158 L546 146 L600 226 V332 L576 302 L540 204 Z"/>
-    ${Object.keys(LANDS).map(land).join("")}
-    <polygon class="land home" points="110,200 262,230 302,330 272,420 200,420 120,262"/>
-    <path class="river" d="M182 18 Q 300 40 428 128 T 520 160"/><path class="river" d="M300 0 Q 380 50 440 100 T 506 152"/><path class="river" d="M98 58 L102 112"/>
-    ${Object.keys(LANDS).map(route).join("")}
-    <g class="town"><circle cx="231" cy="346" r="9"/><text x="231" y="374">al-Madīna</text><text class="arl" x="231" y="390">المدينة</text></g>
-    <text class="reg" x="160" y="290">al-Ḥijāz</text><text class="reg" x="214" y="132">al-Shām</text><text class="reg" x="440" y="190">al-ʿIrāq</text><text class="reg" x="560" y="120">al-Jibāl</text><text class="reg" x="470" y="276">Najd</text>
-    <text class="sea-l" x="6" y="178">al-Baḥr al-Rūmī</text><text class="sea-l" x="128" y="330" transform="rotate(58 128 330)">al-Baḥr al-Aḥmar</text>
-  </svg>`;
-  const nodes = MISSIONS.map((m, i) => {
-    const L = LANDS[m.id], st = done[m.id] ? "won" : open(m.id) ? "open" : "locked";
-    return `<button data-m="${i}" class="node ${st}" style="left:${L.at[0] / 6}%;top:${L.at[1] / 4.4}%" aria-label="${m.title}${st === "locked" ? " (locked)" : ""}">
-      <i class="art i-${m.hq}"></i><b>${m.title}</b><span>${m.year}</span><span class="vs">${st === "won" ? "claimed" : st === "locked" ? "locked" : "against " + TEAMS[m.enemy].name}</span></button>`;
-  }).join("");
-  return `<div class="cmap-head"><span>Campaign of the conquests</span><span>${won} / ${MISSIONS.length} lands claimed</span></div>
-    <div class="cmap">${svg}${nodes}<div id="cmap-tip"></div></div>`;
+const STOP_AT = { madina: { at: MADINA, tab: "d" }, madain: { at: [44.58, 33.1], pin: [45.0, 32.95], tab: "r" }, quds: { at: [35.23, 31.78], pin: [35.75, 31.55], tab: "r" } };
+// a land is open once the battle before it is won. Campaigns begun before the map grew keep the lands they had already opened.
+const OLD_NEEDS = { yamama: [], damascus: ["yamama"], yarmuk: ["damascus"], qadisiyya: ["yamama"], nahawand: ["qadisiyya"] };
+const isOpen = (id, done) => location.hash.includes("debug") || !!done[id] || LANDS[id].needs.every((n) => done[n]) || (!!done.yamama && !done.buzakha && !!OLD_NEEDS[id] && OLD_NEEDS[id].every((n) => done[n]));
+const heroesOf = (m) => [...m.banners, ...(m.events || []).filter((e) => e.banner).map((e) => e.banner)];
+let mapPick = null;
+function campaignScreen(pick) {
+  const done = JSON.parse(store.get("rashidun3d.done") || "{}"), st = (id) => done[id] ? "won" : isOpen(id, done) ? "open" : "locked", won = MISSIONS.filter((m) => done[m.id]).length;
+  const next = MISSIONS.findIndex((m) => st(m.id) === "open" && !done[m.id]);
+  const P = ([x, y]) => [MX(x) * 1630, MY(y) * 1000], pt = (p) => P(p).map((v) => v.toFixed(0)).join(" ");
+  // rounded shapes through a list of points
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const blob = (L) => { const n = L.length; let d = "M" + pt(mid(L[n - 1], L[0])); for (let i = 0; i < n; i++) d += ` Q ${pt(L[i])} ${pt(mid(L[i], L[(i + 1) % n]))}`; return d + "Z" };
+  const road = (L) => { let d = "M" + pt(L[0]); for (let i = 1; i < L.length - 1; i++) d += ` Q ${pt(L[i])} ${pt(i === L.length - 2 ? L[i + 1] : mid(L[i], L[i + 1]))}`; return L.length === 2 ? d + " L" + pt(L[1]) : d };
+  const svg = `<svg viewBox="0 0 1630 1000" preserveAspectRatio="none" aria-hidden="true">
+    ${Object.entries(LANDS).map(([id, L]) => `<path class="land ${st(id)}" data-land="${id}" d="${blob(L.poly)}"/>`).join("")}
+    ${Object.entries(LANDS).map(([id, L]) => { const d = road([...L.from, L.at]); return `<path class="road-b" d="${d}"/><path class="road ${st(id)}" d="${d}"/>` }).join("")}
+    ${Object.values({ ...LANDS, ...STOP_AT }).filter((L) => L.pin).map((L) => `<path class="tie" d="M${pt(L.at)} L${pt(L.pin)}"/>`).join("")}
+    ${[["al-Ḥijāz", 38.3, 26.1], ["Najd", 44.3, 25.3], ["al-Shām", 38.6, 34.6], ["al-ʿIrāq", 43.1, 32.9], ["Miṣr", 30.6, 27.4], ["Fāris", 49.3, 32.1]].map(([t, x, y]) => `<text class="reg" x="${P([x, y])[0]}" y="${P([x, y])[1]}">${t}</text>`).join("")}
+    ${[["Baḥr al-Rūm", 31.7, 33.4], ["Baḥr al-Qulzum", 36.6, 23.5], ["Baḥr Fāris", 49.9, 28.3]].map(([t, x, y]) => `<text class="sea-l" x="${P([x, y])[0]}" y="${P([x, y])[1]}">${t}</text>`).join("")}</svg>`;
+  const pos = (L) => { const [x, y] = L.pin || L.at; return `left:${(MX(x) * 100).toFixed(2)}%;top:${(MY(y) * 100).toFixed(2)}%` };
+  const pins = MISSIONS.map((m, i) => { const L = LANDS[m.id], s = st(m.id); return `<button data-m="${i}" class="pin ${s} ${i === next ? "next" : ""} t-${L.tab || "d"}" style="${pos(L)}" aria-label="${m.title}, ${s === "won" ? "claimed" : s}"><i>${s === "won" ? "✓" : s === "locked" ? `<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.2" fill="currentColor"/></svg>` : i + 1}</i><b>${m.title}</b></button>` }).join("")
+    + STOPS.map((t, i) => { const o = !t.after || done[t.after] || location.hash.includes("debug"); return `<button data-s="${i}" class="pin stop ${o ? "" : "locked"} t-${STOP_AT[t.id].tab}" style="${pos(STOP_AT[t.id])}" aria-label="${t.title}"><i>${t.id === "madina" ? "⌂" : "✦"}</i><b>${t.title}</b></button>` }).join("");
+  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261225a" alt="" draggable="false">${svg}${pins}</div>
+    <div id="cbar"><button id="cback" class="small">‹ Menu</button><b>The campaign</b><span id="cprog"><i style="width:${won / MISSIONS.length * 100}%"></i><em>${won} of ${MISSIONS.length} lands</em></span></div>
+    <aside id="ccard"></aside></div>`, true);
+  const box = $("#cmap"), world = $("#cworld"), card = $("#ccard"); let W, H, x = 0, y = 0;
+  const cardW = () => Math.min(360, box.clientWidth * 0.42), place = () => { x = clamp(x, Math.min(0, box.clientWidth - cardW() - W), 0); y = clamp(y, Math.min(0, box.clientHeight - H), 0); world.style.transform = `translate(${x}px,${y}px)` };
+  const size = () => { W = Math.max(box.clientWidth, box.clientHeight * MASPECT, 1500); H = W / MASPECT; world.style.width = W + "px"; world.style.height = H + "px"; place() };
+  const look = (L, slow) => { const [a, b] = L.pin || L.at; world.classList.toggle("glide", !!slow); x = (box.clientWidth - cardW()) / 2 - MX(a) * W; y = box.clientHeight / 2 - MY(b) * H; place() };
+  const show = (m, slow) => {
+    const i = MISSIONS.indexOf(m), L = LANDS[m.id], s = st(m.id), foes = [...new Set([...Object.keys(m.enemyArmy), ...m.ai.units])], need = L.needs.filter((n) => !done[n]).map((n) => LANDS[n].name);
+    mapPick = m.id; world.querySelectorAll(".pin").forEach((b) => b.classList.toggle("sel", b.dataset.m === String(i))); world.querySelectorAll(".land").forEach((p) => p.classList.toggle("sel", p.dataset.land === m.id));
+    card.innerHTML = `<div class="chd"><button class="small" id="cprev" aria-label="Previous battle" ${i ? "" : "disabled"}>‹</button><span>Battle ${i + 1} of ${MISSIONS.length}</span><button class="small" id="cnext" aria-label="Next battle" ${i < MISSIONS.length - 1 ? "" : "disabled"}>›</button></div>
+      <div class="cbody"><div class="ctitle"><i class="art i-${m.hq}"></i><div><h2>${m.title}</h2><div class="ar">${L.ar}</div><small>${L.region} · ${m.year}</small></div></div>
+      <p>${L.ground} <span class="dim">Midday heat lasts ${LAND[m.map.land].heat} seconds.</span></p>
+      <h4>Commanders</h4><div class="cfaces">${heroesOf(m).map(([n, , t]) => `<span><img src="${PORTRAIT[t] || ""}" alt="">${n}</span>`).join("")}</div>
+      <h4>Against ${foeName(m)}</h4><div class="cfoes">${foes.map((t) => `<span title="${UNITS[t].name}"><i class="i-${t}"></i>${UNITS[t].name}</span>`).join("")}</div></div>
+      <div class="cgo">${s === "locked" ? `<p class="lock">First win ${need.join(" and ")}.</p>` : `<button class="primary" id="cgo">${s === "won" ? "Fight again" : "March"}</button>`}</div>`;
+    $("#cprev").onclick = () => { sfx("select"); show(MISSIONS[i - 1], true) }; $("#cnext").onclick = () => { sfx("select"); show(MISSIONS[i + 1], true) };
+    if ($("#cgo")) $("#cgo").onclick = () => { Sound.init(); briefing(m) };
+    look(L, slow) };
+  const stop = (t) => {
+    const o = !t.after || done[t.after] || location.hash.includes("debug"); world.querySelectorAll(".pin").forEach((b) => b.classList.toggle("sel", b.dataset.s !== undefined && STOPS[b.dataset.s] === t)); world.querySelectorAll(".land").forEach((p) => p.classList.remove("sel"));
+    card.innerHTML = `<div class="chd"><span>No battle here</span></div><div class="cbody"><h2>${t.title}</h2><small>${t.year}</small>${o ? t.text + `<p class="src">Sources: ${t.src.join("; ")}.</p>` : `<p>This part of the story opens after ${LANDS[t.after].name}.</p>`}</div>`; look(STOP_AT[t.id], true) };
+  // drag to look around; a tap that hardly moves is a choice
+  let from = null, moved = false;
+  box.onpointerdown = (e) => { if (e.target.closest("#ccard,#cbar")) return; from = [e.clientX - x, e.clientY - y, e.clientX, e.clientY]; moved = false; world.classList.remove("glide") };
+  box.onpointermove = (e) => { if (!from) return; if (!moved && Math.hypot(e.clientX - from[2], e.clientY - from[3]) < 8) return; if (!moved) { moved = true; try { box.setPointerCapture(e.pointerId) } catch {} } x = e.clientX - from[0]; y = e.clientY - from[1]; place() };
+  box.onpointerup = box.onpointercancel = () => { from = null; setTimeout(() => { moved = false }, 0) };
+  world.onclick = (e) => { if (moved) { moved = false; return } const b = e.target.closest(".pin"), l = e.target.closest(".land"); if (!b && !l) return; Sound.init(); sfx("select"); if (l) show(MISSIONS.find((m) => m.id === l.dataset.land), true); else if (b.dataset.m) show(MISSIONS[+b.dataset.m], true); else stop(STOPS[+b.dataset.s]) };
+  $("#cback").onclick = () => mainMenu();
+  campaignScreen.fit = () => { if (document.body.contains(box)) size() };
+  size(); show(MISSIONS.find((m) => m.id === (pick || mapPick)) || MISSIONS[next < 0 ? MISSIONS.length - 1 : next]);
 }
+addEventListener("resize", () => campaignScreen.fit && campaignScreen.fit());
 function briefing(m) {
   const faces = [...m.banners, ...(m.events || []).filter((e) => e.banner).map((e) => e.banner)].map(([n, sub, t]) => `<figure><img src="${PORTRAIT[t] || ""}" alt="${n}"><figcaption><b>${n} <span class="ra" title="raḍiya Allāhu ʿanhu: may God be pleased with him">رضي الله عنه</span></b>${sub}</figcaption></figure>`).join("");
   const camp = loadCamp(), vn = camp.veterans.length, sp = costStr(camp.spoils);
@@ -2238,12 +2331,12 @@ function briefing(m) {
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings. The enemy goes after lands too, so leave men in those you want to keep.</p>
     <p><b>The commanders:</b> each has one power, on a button when he is selected. He gains levels as enemies fall near his banner, and keeps them when you win.</p>
-    <p><b>The heat:</b> every few minutes the sun stands high for a minute. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
+    <p><b>The heat:</b> every five minutes the sun stands high for a while, longest in the deserts and shortest in the mountains. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>
     ${readSave() ? `<p class="dim">Beginning a new battle replaces your saved one (${savedAs(readSave())}).</p>` : ""}
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
-  $("#go").onclick = () => { landscape(); hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${TEAMS[m.enemy].name} hold the field. Their first attack comes soon.`) };
-  $("#back").onclick = mainMenu;
+  $("#go").onclick = () => { landscape(); hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${foeName(m)} hold the field. Their first attack comes soon.`) };
+  $("#back").onclick = () => campaignScreen(m.id);
 }
 function endScreen(win) {
   const m = G.m; G.paused = true; clearSave(); Sound.play(win ? "victory" : "defeat");
@@ -2259,7 +2352,7 @@ function endScreen(win) {
     for (const k of ["f", "w", "g"]) camp.spoils[k] = Math.min(200, Math.floor(G.res[k] * 0.25));
     camp.xp = { ...G.xp };
     saveCamp(camp);
-    const names = Object.entries(camp.veterans.reduce((a, t) => (a[t] = (a[t] || 0) + 1, a), {})).map(([t, n]) => `${n} ${n > 1 ? UNITS[t].name.toLowerCase().replace(/man$/, "men").replace(/([^n])$/, "$1s") : UNITS[t].name.toLowerCase()}`).join(", ");
+    const names = Object.entries(camp.veterans.reduce((a, t) => (a[t] = (a[t] || 0) + 1, a), {})).map(([t, n]) => `${n} ${n > 1 ? (UNITS[t].many || UNITS[t].name.replace(/man$/, "men").replace(/([^n])$/, "$1s")) : UNITS[t].name}`).join(", ");
     carried = `<div class="carry"><b>Carried to the next battle</b><span>${camp.veterans.length ? `★ Veterans: ${names}` : "No veterans survived"}</span><span>Spoils: ${costStr(camp.spoils) || "none"}</span></div>`;
     // the war council: after the first win of each battle, choose one lasting advantage
     const left = Object.keys(BOONS).filter((k) => !camp.boons.includes(k));
@@ -2280,7 +2373,7 @@ function endScreen(win) {
     $("#menu-body").querySelectorAll("button[data-boon]").forEach((x) => { x.disabled = true; x.classList.toggle("chosen", x === b) });
     $("#again").disabled = false;
   });
-  $("#again").onclick = () => { $("#hud").classList.remove("show"); if (win) mainMenu(); else briefing(m) };
+  $("#again").onclick = () => { $("#hud").classList.remove("show"); if (win) { mapPick = null; campaignScreen() } else briefing(m) };
 }
 function togglePause() {
   if (!G || G.over) return; G.paused = !G.paused;
@@ -2342,5 +2435,5 @@ function showLoadError(e) {
   requestAnimationFrame(frame);
   mainMenu();
   window.__rtsReady = true;
-  if (location.hash === "#debug") window.__rts = { usePower, POWERS, LEVELS, setLevel, gainXP, buff, HEAT, tired, reachable, saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
+  if (location.hash === "#debug") window.__rts = { THREE, makeMesh, renderer, mainMenu, usePower, POWERS, LEVELS, setLevel, gainXP, buff, HEAT, tired, reachable, saveBattle, readSave, loadBattle, landAt, claimLand, claimRefuses, claimCost, FOW, fowSees, fowAt, get G() { return G }, step(sec) { for (let t = 0; t < sec && !G.over; t += 0.05) { G.time += 0.05; simulate(0.05); updateFog(0.05); for (let i = dying.length - 1; i >= 0; i--) if (dying[i](0.05)) dying.splice(i, 1) } }, act, placeAt, placeOK, popUsed, popCap, ents, byId, setupMission, MISSIONS, command, setSel, spawnUnit, kill, enemyHQ, panel, cam, MODELS, PORTRAIT, ICON, isBlocked: (x, z) => !!blocked[cz(z) * N + cx(x)], reachable, toScreen, groundH, entHeight, groundAt, spawnBuilding, Sound };
 })().catch(showLoadError);

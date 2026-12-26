@@ -12,7 +12,7 @@ export const SRC = {
 
 export const TEAMS = {
   player: { name: "The Caliphate", color: "#2f9e54", css: "#45c06c" },
-  ridda: { name: "Banū Ḥanīfa", color: "#c2652a", css: "#e88a4a" },
+  ridda: { name: "The Ridda tribes", color: "#c2652a", css: "#e88a4a" },
   rome: { name: "Eastern Rome", color: "#b0303a", css: "#e05058" },
   persia: { name: "Sasanian Persia", color: "#6a3a90", css: "#a070d0" },
 };
@@ -31,6 +31,14 @@ export const UNITS = {
                  tip: "Fast. Rides down archers." },
   camel_rider: { name: "Camel rider", model: "camel_rider", hp: 115, speed: 6.4, atk: 10, range: 1.7, cd: 1.3, armor: 1, cost: { f: 60, g: 35 }, time: 13, pop: 2, kind: "cav", bonus: { cav: 1.6, ele: 1.8 }, hot: "W",
                  tip: "Horses fear camels. Strong against horsemen and elephants." },
+  mubariz:     { name: "Champion", model: "mubariz", hp: 140, speed: 4.3, atk: 15, range: 1.5, cd: 1.15, armor: 2, cost: { f: 90, g: 60 }, time: 18, pop: 2, kind: "inf", bonus: { inf: 1.3 }, hot: "E",
+                 tip: "A mubāriz, one of the picked men who stepped out between the lines to answer the enemy's challenge. Costly, and best against foot soldiers." },
+  hamra:       { name: "Guard of the Ḥamrāʾ", many: "Guards of the Ḥamrāʾ", model: "hamra", hp: 135, speed: 3.7, atk: 11, range: 1.6, cd: 1.3, armor: 3, cost: { f: 70, w: 20, g: 40 }, time: 15, pop: 1, kind: "inf", bonus: { cav: 1.4 }, hot: "R", since: "jalula",
+                 tip: "After al-Qādisiyya four thousand of the shah's own guard made terms, joined the Muslims and fought beside them at Jalūlāʾ (al-Balādhurī). Slow and heavily armoured." },
+  tender:      { name: "Tender of the wounded", many: "Tenders of the wounded", model: "tender", hp: 50, speed: 4.4, atk: 0, range: 1, cd: 1, armor: 0, cost: { f: 50, g: 15 }, time: 12, pop: 1, kind: "inf", heals: 3.2, hot: "E",
+                 tip: "Women marched with the armies, brought water to the fighters and tended the wounded (al-Bukhārī, Kitāb al-Jihād). She heals those around her and never fights." },
+  manjaniq:    { name: "Mangonel", model: "manjaniq", hp: 170, speed: 2.3, atk: 42, range: 25, cd: 5, armor: 1, cost: { w: 160, g: 90 }, time: 30, pop: 3, kind: "siege", ranged: true, siege: true, hot: "E", since: "damascus",
+                 tip: "A manjanīq, worked by men hauling on ropes. Slow, helpless up close, and terrible against walls. They stood before Damascus (Ibn Kathīr), and Shīrzād built Saʿd twenty of them for Bahurasīr (al-Ṭabarī)." },
   // commanders: one of each, not trainable. If one falls in battle he is carried from the field, wounded.
   khalid:      { name: "Khālid ibn al-Walīd", model: "khalid", hp: 460, speed: 7.0, atk: 18, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 14,
                  tip: "Sayf Allāh, the Sword of Allah. Troops near his rāya fight harder and slowly heal." },
@@ -42,11 +50,23 @@ export const UNITS = {
                  tip: "Of Muzayna. He waited to attack until the sun declined and the winds blew, as he had seen the Prophet ﷺ do (al-Bukhārī)." },
   sad:         { name: "Saʿd ibn Abī Waqqāṣ", model: "sad", hp: 320, speed: 3.9, atk: 14, range: 16, cd: 1.5, armor: 2, pop: 0, kind: "inf", hero: true, aura: 14, ranged: true,
                  tip: "“I was the first of the Arabs to shoot an arrow in the path of Allah” (al-Bukhārī). Too ill to ride at al-Qādisiyya, he fights on foot." },
+  amr:         { name: "ʿAmr ibn al-ʿĀṣ", model: "amr", hp: 430, speed: 7.0, atk: 16, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 15,
+                 tip: "Counted among the shrewdest of the Arabs. He led an army into Palestine and later opened Egypt." },
+  hashim:      { name: "Hāshim ibn ʿUtba", model: "hashim", hp: 440, speed: 7.2, atk: 16, range: 2.0, cd: 1.25, armor: 3, pop: 0, kind: "cav", hero: true, aura: 15,
+                 tip: "Nephew of Saʿd ibn Abī Waqqāṣ, called al-Mirqāl, the swift. ʿUmar named him to command at Jalūlāʾ (al-Ṭabarī)." },
+  zubayr:      { name: "al-Zubayr ibn al-ʿAwwām", model: "zubayr", hp: 450, speed: 7.0, atk: 19, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 14,
+                 tip: "“Every prophet has a disciple, and my disciple is al-Zubayr” (al-Bukhārī). He set a ladder to the wall of Babylon and was the first man up." },
   // enemies
-  ridda:       { name: "Ḥanīfa warrior", model: "ridda", hp: 80, speed: 4.0, atk: 8, range: 1.5, cd: 1.25, armor: 1, cost: 60, pop: 1, kind: "inf" },
+  ridda:       { name: "Tribal warrior", model: "ridda", hp: 80, speed: 4.0, atk: 8, range: 1.5, cd: 1.25, armor: 1, cost: 60, pop: 1, kind: "inf" },
   roman:       { name: "Roman infantry", model: "roman", hp: 85, speed: 3.8, atk: 8, range: 1.7, cd: 1.3, armor: 2, cost: 65, pop: 1, kind: "inf", bonus: { cav: 1.6 } },
   cataphract:  { name: "Cataphract", model: "cataphract", hp: 170, speed: 6.0, atk: 13, range: 1.9, cd: 1.5, armor: 3, cost: 140, pop: 2, kind: "cav" },
   persian:     { name: "Persian infantry", model: "persian", hp: 75, speed: 3.9, atk: 8, range: 1.7, cd: 1.3, armor: 1, cost: 55, pop: 1, kind: "inf" },
+  ridda_rider: { name: "Tribal rider", model: "ridda_rider", hp: 95, speed: 7.0, atk: 9, range: 1.9, cd: 1.4, armor: 0, cost: 85, pop: 2, kind: "cav", bonus: { ranged: 1.5 } },
+  roman_archer:{ name: "Roman archer", model: "roman_archer", hp: 45, speed: 4.0, atk: 6, range: 15, cd: 1.8, armor: 0, cost: 60, pop: 1, kind: "inf", ranged: true },
+  ghassanid:   { name: "Ghassānid horseman", many: "Ghassānid horsemen", model: "ghassanid", hp: 120, speed: 7.1, atk: 10, range: 1.9, cd: 1.35, armor: 1, cost: 100, pop: 2, kind: "cav", bonus: { ranged: 1.5 } },
+  persian_archer: { name: "Persian archer", model: "persian_archer", hp: 42, speed: 4.0, atk: 6, range: 16, cd: 1.7, armor: 0, cost: 55, pop: 1, kind: "inf", ranged: true },
+  asawira:     { name: "Horse archer of the asāwira", many: "Horse archers of the asāwira", model: "asawira", hp: 130, speed: 6.4, atk: 7, range: 12, cd: 1.7, armor: 2, cost: 130, pop: 2, kind: "cav", ranged: true },
+  hazar:       { name: "The man worth a thousand", model: "cataphract", hp: 520, speed: 5.6, atk: 19, range: 2.0, cd: 1.5, armor: 3, cost: 900, pop: 3, kind: "cav", scale: 1.18 },
   elephant:    { name: "War elephant", model: "elephant", hp: 420, speed: 3.4, atk: 18, range: 2.6, cd: 2.0, armor: 3, cost: 260, pop: 3, kind: "ele", splash: 2.5 },
 };
 
@@ -55,7 +75,7 @@ export const BUILDINGS = {
                  tip: "Seat of the governor. Trains workers; gatherers bring goods here." },
   house:       { name: "House", model: "house", hp: 400, size: 4, pop: 5, cost: { w: 40 }, time: 15, hot: "H", tip: "+5 population." },
   farm:        { name: "Field", model: "farm", hp: 200, size: 5, cost: { w: 50 }, time: 10, food: true, hot: "F", tip: "Grain that never runs out, gathered slowly." },
-  barracks:    { name: "Barracks", model: "barracks", hp: 800, size: 6, cost: { w: 120 }, time: 25, trains: ["spearman", "swordsman"], hot: "B", tip: "Trains spearmen and swordsmen." },
+  barracks:    { name: "Barracks", model: "barracks", hp: 800, size: 6, cost: { w: 120 }, time: 25, trains: ["spearman", "swordsman", "mubariz", "hamra"], hot: "B", tip: "Trains spearmen, swordsmen and champions." },
   range:       { name: "Archery range", model: "range", hp: 700, size: 6, cost: { w: 120 }, time: 25, trains: ["archer"], hot: "A", tip: "Trains archers." },
   stable:      { name: "Stable", model: "stable", hp: 800, size: 6, cost: { w: 140, f: 40 }, time: 30, trains: ["cavalry", "camel_rider"], hot: "S", tip: "Trains horsemen and camel riders." },
   watchtower:  { name: "Watchtower", model: "watchtower", hp: 650, size: 3, cost: { w: 80, g: 30 }, time: 20, atk: 6, range: 16, cd: 1.6, ranged: true, hot: "V",
@@ -64,14 +84,17 @@ export const BUILDINGS = {
                  tip: "A makhzan near distant palms, trees or mines: gatherers bring their loads here." },
   market:      { name: "Market", model: "market", hp: 600, size: 6, cost: { w: 150, f: 50 }, time: 30, trades: ["f>g", "w>g", "g>f", "g>w"], hot: "K",
                  tip: "A sūq. Trade food and wood for gold, or gold for food and wood." },
-  forge:       { name: "Forge", model: "forge", hp: 700, size: 5, cost: { w: 130, g: 40 }, time: 30, research: ["blades", "bows"], hot: "G",
-                 tip: "The smiths' workshop. Better blades and bows for your soldiers." },
-  mosque:      { name: "Mosque", model: "mosque", hp: 900, size: 7, cost: { w: 100, g: 50 }, time: 35, heal: 12, research: ["diwan", "armour"], hot: "M",
-                 tip: "Heals troops nearby. Here you can set up the Dīwān and better armour." },
+  forge:       { name: "Forge", model: "forge", hp: 700, size: 5, cost: { w: 130, g: 40 }, time: 30, trains: ["manjaniq"], research: ["blades", "bows"], hot: "G",
+                 tip: "The smiths' workshop. Better blades and bows for your soldiers, and from Damascus on, mangonels." },
+  mosque:      { name: "Mosque", model: "mosque", hp: 900, size: 7, cost: { w: 100, g: 50 }, time: 35, heal: 12, trains: ["tender"], research: ["diwan", "armour"], hot: "M",
+                 tip: "Heals troops nearby and sends out tenders of the wounded. Here you can set up the Dīwān and better armour." },
   // enemy strongholds and posts
   ridda_fort:  { name: "Garden of Death", model: "ridda_fort", hp: 3000, size: 9, enemyHQ: true },
   roman_fort:  { name: "Roman fortress", model: "roman_fort", hp: 3400, size: 10, enemyHQ: true },
   persian_palace: { name: "Persian camp palace", model: "persian_palace", hp: 3400, size: 10, enemyHQ: true },
+  hair_camp:   { name: "Camp at the well of Buzākha", model: "hair_camp", hp: 2100, size: 9, enemyHQ: true },
+  war_camp:    { name: "Camp of the enemy commander", model: "war_camp", hp: 3000, size: 10, enemyHQ: true },
+  babylon:     { name: "Fortress of Babylon", model: "babylon", hp: 3800, size: 10, enemyHQ: true },
   tent:        { name: "Camp tent", model: "tent", hp: 300, size: 3.4, enemyPost: true },
   // walls, gates and towers: gates let their own side through; towers shoot
   wall_mud:    { name: "Garden wall", model: "wall_mud", hp: 900, size: 4, wall: true },
@@ -87,6 +110,10 @@ export const RESOURCES = {
   tamarisk: { name: "Tamarisk", models: ["tamarisk"], res: "w", amount: 160, size: 1.6, rate: 1.0 },
   orchard:  { name: "Orchard", models: ["orchard"], res: "f", amount: 180, size: 1.8, rate: 1.0 },
   oak:      { name: "Oak", models: ["oak"], res: "w", amount: 200, size: 1.8, rate: 1.0 },
+  acacia:   { name: "Acacia", models: ["acacia"], res: "w", amount: 180, size: 1.8, rate: 1.0 },
+  olive:    { name: "Olive tree", models: ["olive"], res: "f", amount: 190, size: 1.8, rate: 1.0 },
+  reeds:    { name: "Marsh reeds", models: ["reeds"], res: "w", amount: 140, size: 1.6, rate: 1.15 },
+  sycamore: { name: "Sycamore fig", models: ["sycamore"], res: "f", amount: 240, size: 2, rate: 1.0 },
   gold_mine:{ name: "Gold mine", models: ["gold_mine"], res: "g", amount: 1600, size: 4, rate: 0.8 },
 };
 
@@ -116,10 +143,48 @@ export const TRADES = {
 // Maps: x runs west to east, z runs north to south (north is up on the minimap), in metres, -110 to 110.
 //   P: the Muslim camp; E: the enemy stronghold; army / rally: where each side's host stands at the start.
 //   cuts: rivers, gorges, dry wadis and trenches, with their crossings (ford, bridge, dam, gap); ridges: mountains no army can climb;
+//   dunes: soft sand that slows everyone but camels; mud: marsh that slows everyone;
 //   hills: rises an army can climb; walls: a walled garden or city with named gates; labels: names written on the field.
 export const MISSIONS = [
   {
-    id: "yamama", title: "al-Yamāma", year: "11–12 AH · 633 CE", enemy: "ridda", hq: "ridda_fort",
+    id: "buzakha", title: "Buzākha", year: "11 AH · 632 CE", enemy: "ridda", foe: "Asad and Ghaṭafān", hq: "hair_camp", vox: "asad",
+    banners: [["Khālid ibn al-Walīd", "Sayf Allāh", "khalid"]],
+    // the men of Ṭayyiʾ came over before the battle, and ʿUyayna took Fazāra away in the middle of it
+    events: [
+      { kind: "reinforce", at: 120, warn: 30, warnMsg: "ʿAdī ibn Ḥātim has spoken to his people. Riders of Ṭayyiʾ are on their way.", msg: "The men of Ṭayyiʾ have returned to Islam and ride in to join you.", from: [-104, -22], to: [-58, 18], army: { cavalry: 4, camel_rider: 2, spearman: 4 }, groups: 2, every: 8 },
+      { kind: "leave", at: 330, n: 7, to: [104, -104], msg: "ʿUyayna ibn Ḥiṣn has lost faith in Ṭulayḥa. He calls Fazāra off the field." }],
+    brief: `<p>Madīna has only just been defended. In the high desert of Najd, <b>Ṭulayḥa al-Asadī</b> claims prophethood, and Asad, Ghaṭafān and their allies gather to him at the well of <b>Buzākha</b>.</p>
+      <p>Abū Bakr sends out eleven banners. The first is <b>Khālid ibn al-Walīd's</b>, and its road leads here. <b>ʿAdī ibn Ḥātim</b> rides ahead to his own tribe, Ṭayyiʾ, and asks Khālid for a few days to win them back without a fight.</p>
+      <p><b>Goal:</b> destroy the camp at the well. Soft dunes lie across the middle of the field: they slow men and horses, but not camels. The men of Ṭayyiʾ will join you.</p>`,
+    win: `<p>ʿUyayna ibn Ḥiṣn came to Ṭulayḥa's tent three times to ask whether any message had reached him. The third answer satisfied him that the man was lying, and he took Fazāra home. Ṭulayḥa fled to Syria. He later came back to Islam, and fought bravely for it at al-Qādisiyya and Nahāwand.</p>`,
+    src: [SRC.tabari, SRC.ibnkathir],
+    start: { f: 280, w: 280, g: 120 }, startArmy: { spearman: 7, archer: 4, cavalry: 2 }, workers: 6,
+    enemyArmy: { ridda: 8, ridda_rider: 3 }, ai: { units: ["ridda", "ridda", "ridda", "ridda_rider"], income: 6.2, firstWave: 240, every: 125, grow: 1.3 },
+    map: {
+      land: "aja", P: [-64, 54], rally: [-44, 40], E: [62, -48], army: [36, -28],
+      districts: [
+        { name: "Khālid's camp", at: [-64, 54], mark: [-66, 40], home: true, slots: 8 },
+        { name: "The road from al-Madīna", at: [-36, 92], gives: ["halt"], slots: 4 },
+        { name: "The acacia flat", at: [-74, 8], gives: ["wood"], slots: 4 },
+        { name: "The foot of Salmā", at: [-56, -46], gives: ["high"], slots: 3 },
+        { name: "The great dunes", at: [-10, 10], gives: ["well"], slots: 3 },
+        { name: "The hollow of the wells", at: [20, 56], gives: ["well", "dates"], slots: 4 },
+        { name: "The red granite", at: [78, 50], gives: ["gold", "high"], slots: 3 },
+        { name: "Pastures of Asad", at: [4, -52], gives: ["dates", "stores"], slots: 4 },
+        { name: "Pastures of Ghaṭafān", at: [82, 2], gives: ["wood", "stores"], slots: 4 },
+        { name: "The well of Buzākha", at: [62, -52], mark: [62, -68], closed: "Ṭulayḥa's camp. Destroy it to win the battle." },
+      ],
+      ridges: [{ w: 46, h: 24, pts: [[-124, -60], [-84, -88], [-30, -98], [10, -122]] }, { w: 40, h: 20, pts: [[30, 122], [70, 92], [122, 82]] }],
+      hills: [{ at: [-56, -44], r: 24, h: 3 }, { at: [78, 50], r: 22, h: 3.4 }],
+      dunes: [[-12, 12, 24], [8, -8, 18], [-30, -14, 14], [22, 22, 15]],
+      tents: [[44, -50], [72, -30], [54, -70], [82, -60], [44, -34]],
+      groves: [["acacia", -82, 34, 9, 8], ["acacia", -78, 6, 10, 9], ["palm", -48, 72, 8, 7], ["acacia", -34, 60, 7, 7], ["palm", 20, 62, 9, 8], ["acacia", 84, 14, 9, 9], ["palm", 0, -54, 8, 8], ["acacia", -36, 96, 8, 8], ["palm", 78, -44, 5, 6]],
+      gold: [[-86, 62], [-44, 22], [82, 40], [-50, -36]],
+      labels: [["Jabal Salmā", -40, -98]],
+    },
+  },
+  {
+    id: "yamama", title: "al-Yamāma", year: "11–12 AH · 633 CE", enemy: "ridda", foe: "Banū Ḥanīfa", hq: "ridda_fort",
     banners: [["Khālid ibn al-Walīd", "Sayf Allāh", "khalid"]],
     brief: `<p>The Ridda has spread across Arabia. In al-Yamāma, Banū Ḥanīfa follow <b>Musaylima</b>, who claims prophethood, and they gather a great army at <b>ʿAqrabāʾ</b>, at the edge of their fields in Wādī Ḥanīfa.</p>
       <p>Abū Bakr sends <b>Khālid ibn al-Walīd</b>. Before the march he commands his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places. Khālid camps on a sand ridge overlooking al-Yamāma.</p>
@@ -127,7 +192,7 @@ export const MISSIONS = [
     win: `<p>The walled garden where Banū Ḥanīfa made their last stand was later called the <b>Garden of Death</b>. Musaylima was killed. So many reciters of the Qurʾān were martyred that ʿUmar urged Abū Bakr to gather the Qurʾān into one book, and Zayd ibn Thābit was given the task.</p>`,
     src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)", SRC.muwatta],
     start: { f: 250, w: 250, g: 100 }, startArmy: { spearman: 6, archer: 3, cavalry: 2 }, workers: 6,
-    enemyArmy: { ridda: 14 }, ai: { units: ["ridda"], income: 9, firstWave: 210, every: 115, grow: 2 },
+    enemyArmy: { ridda: 13 }, ai: { units: ["ridda", "ridda", "ridda", "ridda", "ridda", "ridda_rider"], income: 8.6, firstWave: 210, every: 115, grow: 2 },
     map: {
       land: "najd", P: [-66, -60], rally: [-48, -42], E: [62, 58], army: [22, 24],
       hills: [{ at: [-64, -60], r: 34, h: 2.4 }, { at: [-74, 38], r: 26, h: 3 }],
@@ -161,15 +226,97 @@ export const MISSIONS = [
     },
   },
   {
+    id: "walaja", title: "al-Walaja", year: "Ṣafar 12 AH · 633 CE", enemy: "persia", hq: "war_camp",
+    banners: [["Khālid ibn al-Walīd", "commander in Iraq", "khalid"]],
+    // al-Ṭabarī (from Sayf): two ambushes, under Busr ibn Abī Ruhm and Saʿīd ibn Murra al-ʿIjlī
+    events: [
+      { kind: "reinforce", at: 270, warn: 45, warnMsg: "Your two hidden bodies are nearly in place, behind the Persian camp.", msg: "The ambush! Busr ibn Abī Ruhm comes from the north and Saʿīd ibn Murra from the south.", from: [84, -98], to: [70, -34], attack: true, army: { cavalry: 6, camel_rider: 2 }, groups: 1, every: 1 },
+      { kind: "reinforce", at: 272, from: [84, 98], to: [70, 34], attack: true, army: { cavalry: 6, camel_rider: 2 }, groups: 1, every: 1 }],
+    brief: `<p>Arabia is at one again, and Abū Bakr sends <b>Khālid</b> to Iraq. A Persian army under <b>al-Andarzaghar</b> waits for him at <b>al-Walaja</b>, near Kaskar, on the edge of the marshes, with Christian Arabs of Bakr ibn Wāʾil beside it.</p>
+      <p>Before the armies meet, Khālid sends two bodies of men round behind the enemy, under <b>Busr ibn Abī Ruhm</b> and <b>Saʿīd ibn Murra al-ʿIjlī</b>. Then he attacks from the front and waits for them.</p>
+      <p><b>Goal:</b> destroy the Persian camp. Hold until your two ambushes come out behind it. The channels can only be crossed at their fords, and the mud slows everyone.</p>`,
+    win: `<p>The fighting went on until both sides thought patience had run out. Then the two ambushes came out and the Persians were caught between them and Khālid. Al-Andarzaghar got away into the desert and died there of thirst. Khālid told the farmers of the country they would be safe under the protection of the Muslims, and left them on their land.</p>`,
+    src: [SRC.tabari, SRC.ibnkathir],
+    start: { f: 300, w: 260, g: 150 }, startArmy: { spearman: 7, archer: 4, cavalry: 3, camel_rider: 1 }, workers: 6,
+    enemyArmy: { persian: 10, persian_archer: 5, hazar: 1 }, ai: { units: ["persian", "persian", "persian_archer"], income: 10, firstWave: 190, every: 100, grow: 2.2 },
+    map: {
+      land: "batiha", P: [-72, 4], rally: [-50, 0], E: [70, 0], army: [40, 0],
+      districts: [
+        { name: "Khālid's camp", at: [-72, 4], mark: [-74, -10], home: true, slots: 9 },
+        { name: "The desert edge", at: [-78, -60], gives: ["gold"], slots: 4 },
+        { name: "The palms of the canal", at: [-70, 66], gives: ["dates"], slots: 4 },
+        { name: "The northern reeds", at: [-20, -70], gives: ["wood"], slots: 4 },
+        { name: "The dry ground", at: [-22, -4], gives: ["well"], slots: 4 },
+        { name: "The southern reeds", at: [-14, 66], gives: ["wood"], slots: 4 },
+        { name: "The village of reed halls", at: [34, -58], gives: ["halt", "stores"], slots: 3 },
+        { name: "The rice fields of Kaskar", at: [36, 58], gives: ["dates", "stores"], slots: 3 },
+        { name: "The Persian line", at: [32, 0], gives: ["high"], slots: 3 },
+        { name: "The northern rise", at: [84, -84], gives: ["high"], slots: 3 },
+        { name: "The southern rise", at: [84, 84], gives: ["high"], slots: 3 },
+        { name: "Camp of al-Andarzaghar", at: [74, 0], mark: [74, -14], closed: "The Persian camp. Destroy it to win the battle." },
+      ],
+      hills: [{ at: [86, -88], r: 24, h: 5 }, { at: [86, 88], r: 24, h: 5 }],
+      cuts: [
+        { kind: "river", w: 8, pts: [[-40, -114], [-46, -60], [-38, -10], [-46, 40], [-34, 114]], cross: [{ at: [-45, -52], kind: "ford" }, { at: [-39, -2], kind: "ford" }, { at: [-45, 48], kind: "ford" }] },
+        { kind: "river", w: 6, pts: [[8, -114], [12, -60], [4, -4], [12, 52], [6, 114]], cross: [{ at: [11, -52], kind: "ford" }, { at: [4, -2], kind: "ford" }, { at: [11, 56], kind: "ford" }] }],
+      green: [{ cut: 0, w: 60 }, { cut: 1, w: 70 }, { east: 30, soft: 40 }],
+      mud: [[-20, -44, 15], [-22, 34, 14], [30, -30, 13], [28, 30, 13], [-70, -34, 10], [-6, -94, 12], [-8, 94, 12]],
+      village: { team: null, at: [34, -62], n: 4 },
+      fields: { team: null, spots: [[36, 48], [46, 56], [36, 66], [48, 70]] },
+      tents: [[56, -18], [58, 20], [86, -20], [90, 18]],
+      groves: [["reeds", -58, -26, 9, 7], ["palm", -82, 26, 9, 8], ["palm", -70, 70, 9, 8], ["reeds", -22, -72, 12, 10], ["reeds", -16, 70, 12, 10], ["reeds", -60, 30, 7, 6], ["tamarisk", -88, -54, 8, 7], ["reeds", 22, -84, 9, 8], ["palm", 56, 60, 8, 8], ["reeds", -22, -40, 6, 8], ["palm", 58, -56, 7, 7]],
+      gold: [[-90, -16], [-74, -66], [-18, 6], [32, 8]],
+      labels: [],
+    },
+  },
+  {
+    id: "ajnadayn", title: "Ajnādayn", year: "Jumādā I 13 AH · 634 CE", enemy: "rome", hq: "war_camp",
+    banners: [["Khālid ibn al-Walīd", "come from Iraq", "khalid"], ["ʿAmr ibn al-ʿĀṣ", "commander in Palestine", "amr", { at: [40, 64], army: { spearman: 3, archer: 2 } }]],
+    brief: `<p>Abū Bakr has sent four commanders into Syria, and the Romans gather a large army in Palestine to drive them out. Khālid has crossed the desert from Iraq, and the Muslim commanders join <b>ʿAmr ibn al-ʿĀṣ</b> at <b>Ajnādayn</b>, between al-Ramla and Bayt Jibrīn.</p>
+      <p>The reports differ on who led the Romans. Some name al-Qubuqlār, others Theodore, the brother of Heraclius. They also differ on who had overall command of the Muslims: most say Khālid.</p>
+      <p><b>Goal:</b> march north through the olive hills and destroy the Roman camp. Roman archers stand behind their infantry, so bring horsemen round to ride them down.</p>`,
+    win: `<p>The Roman commander was killed and his army broke. Among those martyred was Hishām ibn al-ʿĀṣ, ʿAmr's brother. It was the first great battle in Syria. The news reached Abū Bakr in his last illness, and he praised Allah for it. ʿUmar ibn al-Khaṭṭāb succeeded him soon after.</p>`,
+    src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
+    start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 7, swordsman: 3, archer: 3, cavalry: 4 }, workers: 6,
+    enemyArmy: { roman: 11, roman_archer: 5, cataphract: 1 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 10.5, firstWave: 200, every: 100, grow: 2.3 },
+    map: {
+      land: "filastin", P: [18, 74], rally: [14, 52], E: [-12, -68], army: [-8, -36],
+      districts: [
+        { name: "The camp of the commanders", at: [18, 74], mark: [18, 90], home: true, slots: 10 },
+        { name: "The road to Bayt Jibrīn", at: [-38, 82], gives: ["halt"], slots: 4 },
+        { name: "The western wheat", at: [-80, 54], gives: ["dates"], slots: 4 },
+        { name: "The eastern terraces", at: [72, 46], gives: ["dates", "high"], slots: 4 },
+        { name: "The olive hill", at: [-30, 34], gives: ["high"], slots: 3 },
+        { name: "The ford of the wadi", at: [26, 18], gives: ["well"], slots: 4 },
+        { name: "The plain toward the coast", at: [-84, -8], gives: ["gold"], slots: 4 },
+        { name: "The oak ridge", at: [66, -16], gives: ["wood"], slots: 4 },
+        { name: "The field of Ajnādayn", at: [-18, -20], gives: ["well", "dates"], slots: 4 },
+        { name: "The road to al-Ramla", at: [-76, -70], gives: ["stores"], slots: 3 },
+        { name: "The road to Īliyāʾ", at: [58, -70], gives: ["stores", "wood"], slots: 3 },
+        { name: "The Roman camp", at: [-12, -72], mark: [-12, -86], closed: "The Roman camp. Destroy it to win the battle." },
+      ],
+      ridges: [{ w: 42, h: 20, pts: [[116, -122], [100, -60], [116, 0], [106, 60], [122, 122]] }],
+      hills: [{ at: [-32, 34], r: 26, h: 5 }, { at: [62, -18], r: 24, h: 4.5 }, { at: [70, 50], r: 24, h: 4 }, { at: [-46, -44], r: 22, h: 3.5 }, { at: [34, -48], r: 18, h: 3 }],
+      cuts: [{ kind: "wadi", w: 20, depth: 1.8, pts: [[112, 26], [64, 14], [22, 14], [-20, 2], [-64, 16], [-112, 8]] }],
+      green: [{ cut: 0, w: 44 }],
+      tents: [[-34, -58], [10, -56], [-32, -84], [12, -84], [-52, -72]],
+      village: { team: null, at: [-84, 80], n: 4 },
+      fields: { team: null, spots: [[-78, 40], [-88, 52], [-74, 56]] },
+      groves: [["olive", 44, 84, 9, 8], ["olive", -8, 88, 8, 7], ["oak", 38, 46, 8, 7], ["oak", -14, 62, 8, 7], ["olive", -36, 40, 10, 9], ["olive", 74, 52, 10, 9], ["oak", 66, -18, 11, 10], ["olive", -86, 26, 8, 8], ["oak", -60, -26, 8, 8], ["olive", 40, -30, 8, 8], ["oak", 56, -76, 8, 8], ["olive", -84, -48, 8, 8]],
+      gold: [[-6, 74], [46, 66], [-84, 0], [6, -6]],
+      labels: [["The hills of al-Quds", 98, -34]],
+    },
+  },
+  {
     id: "damascus", title: "Dimashq", year: "14 AH · 635 CE", enemy: "rome", hq: "roman_fort",
     banners: [["Khālid ibn al-Walīd", "at the Eastern Gate", "khalid"], ["Abū ʿUbayda ibn al-Jarrāḥ", "at the Jābiya Gate", "abu_ubayda", { at: [-90, -10], army: { spearman: 4, archer: 3, cavalry: 2 } }]],
     brief: `<p>After the victory at Ajnādayn the Muslim armies close on <b>Damascus</b> and lay siege to it, each commander at a gate: <b>Khālid</b> at the Eastern Gate, <b>Abū ʿUbayda</b> at the Jābiya Gate in the west, and the others at Bāb Tūmā, Bāb al-Farādīs and Bāb al-Ṣaghīr.</p>
       <p>The walls are Roman stone, the Baradā runs along the north, and the orchards of the Ghūṭa surround the city. Behind the walls the garrison waits for help from Heraclius.</p>
-      <p><b>Goal:</b> break through a gate and take the citadel. Arrows are useless against stone: use spears and swords on the gates. Watch the towers.</p>`,
+      <p><b>Goal:</b> break through a gate and take the citadel. Arrows are useless against stone: use spears and swords on the gates, or build mangonels at a forge, as the besiegers did. Watch the towers.</p>`,
     win: `<p>On a night when the city was celebrating, Khālid and his men crossed the moat on inflated waterskins, climbed the wall with ropes and opened the <b>Eastern Gate</b> by force. At the same hour the people of the city made peace with Abū ʿUbayda at the <b>Jābiya Gate</b>. The commanders met in the middle of the city, and the whole of it was held to the terms of the peace.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 6, swordsman: 4, archer: 2, cavalry: 2 }, workers: 6,
-    enemyArmy: { roman: 14, cataphract: 2 }, ai: { units: ["roman", "roman", "cataphract"], income: 10, firstWave: 200, every: 100, grow: 2 },
+    enemyArmy: { roman: 11, roman_archer: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 10, firstWave: 200, every: 100, grow: 2 },
     map: {
       land: "ghouta",
       districts: [
@@ -202,13 +349,13 @@ export const MISSIONS = [
   {
     id: "yarmuk", title: "al-Yarmūk", year: "15 AH · 636 CE", enemy: "rome", hq: "roman_fort",
     banners: [["Abū ʿUbayda ibn al-Jarrāḥ", "commander in Syria", "abu_ubayda"], ["Khālid ibn al-Walīd", "the cavalry reserve", "khalid"]],
-    brief: `<p>Heraclius has sent a huge army of Romans, Armenians and Christian Arabs into Syria. The Muslim commanders leave Damascus and Ḥimṣ and gather at the <b>Yarmūk</b>, a tributary of the Jordan.</p>
+    brief: `<p>Heraclius has sent a huge army of Romans and Armenians into Syria, with the Christian Arabs of Ghassān, Lakhm and Judhām under <b>Jabala ibn al-Ayham</b> in its vanguard (al-Balādhurī). The Muslim commanders leave Damascus and Ḥimṣ and gather at the <b>Yarmūk</b>, a tributary of the Jordan.</p>
       <p>The Romans camp at al-Wāqūṣa, between the deep gorge of the Yarmūk and the ravine of the <b>Wādī al-Ruqqād</b>. The only way back west is the bridge at <b>ʿAyn Dhakar</b>. Abū ʿUbayda holds overall command and gives Khālid the cavalry reserve.</p>
       <p><b>Goal:</b> hold your line, then destroy the Roman camp. Watch for the heavy cataphracts: meet them with spears and camels.</p>`,
     win: `<p>On the last day Khālid's horsemen seized the bridge at ʿAyn Dhakar, and the Roman army, cut off between the gorges, was broken; many fell into the ravine. Heraclius is reported to have said as he left: <i>“Peace be upon you, Syria: what a fine land you are for the enemy.”</i> Some narrators date the battle to 13 AH.</p>`,
     src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 4, archer: 5, cavalry: 4 }, workers: 6,
-    enemyArmy: { roman: 16, cataphract: 4 }, ai: { units: ["roman", "roman", "cataphract"], income: 12, firstWave: 160, every: 90, grow: 3 },
+    enemyArmy: { roman: 11, roman_archer: 4, ghassanid: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "ghassanid", "cataphract"], income: 12, firstWave: 160, every: 90, grow: 3 },
     map: {
       land: "hauran",
       districts: [
@@ -252,7 +399,7 @@ export const MISSIONS = [
     win: `<p>The battle lasted days, through the 'Day of Armāth', the 'Day of Aghwāth' and the 'Night of Clamour'. Then Rustam was killed by the ʿAtīq and the great Persian banner, the Derafsh Kāviyān, was taken. The road to al-Madāʾin lay open.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, archer: 5, cavalry: 3, camel_rider: 3 }, workers: 6,
-    enemyArmy: { persian: 14, elephant: 2 }, ai: { units: ["persian", "persian", "persian", "elephant"], income: 10, firstWave: 160, every: 90, grow: 3 },
+    enemyArmy: { persian: 11, persian_archer: 3, asawira: 1, elephant: 2 }, ai: { units: ["persian", "persian", "persian_archer", "asawira", "elephant"], income: 10, firstWave: 160, every: 90, grow: 3 },
     map: {
       land: "sawad",
       districts: [
@@ -285,6 +432,90 @@ export const MISSIONS = [
     },
   },
   {
+    id: "jalula", title: "Jalūlāʾ", year: "16 AH · 637 CE", enemy: "persia", hq: "persian_palace",
+    banners: [["Hāshim ibn ʿUtba", "commander of the army", "hashim"], ["al-Qaʿqāʿ ibn ʿAmr", "leader of the vanguard", "qaqa"]],
+    events: [{ kind: "reinforce", at: 220, warn: 30, warnMsg: "Saʿd is sending more horsemen from al-Madāʾin.", msg: "Horsemen from al-Madāʾin have reached the camp.", from: [-104, 70], to: [-56, 34], army: { cavalry: 6, hamra: 4 }, groups: 3, every: 12 }],
+    brief: `<p>Al-Madāʾin, the capital of the shahs, has fallen, and Yazdagird has withdrawn to Ḥulwān. His army under <b>Mihrān</b> digs in at <b>Jalūlāʾ</b>, where the roads into Persia part. ʿUmar writes to Saʿd: send <b>Hāshim ibn ʿUtba</b> with twelve thousand, and put <b>al-Qaʿqāʿ</b> over the vanguard.</p>
+      <p>The Persians are behind a trench. They have scattered iron caltrops (<i>ḥasak</i>) all round it, except on the paths they use themselves. The reports speak of eighty assaults.</p>
+      <p><b>Goal:</b> get past the trench and destroy the stronghold. Keep to the clear paths. The shah's old guard, the Ḥamrāʾ, now fights on your side: train them at the barracks.</p>`,
+    win: `<p>In the last assault al-Qaʿqāʿ reached the opening of the trench and had it called out that the commander was already inside. The army charged to join him, and the Persians, driven sideways, ran onto their own caltrops. He followed Mihrān as far as Khāniqīn. When the wealth of Jalūlāʾ was laid out in Madīna, ʿUmar wept, fearing that riches would set the Muslims against one another.</p>`,
+    src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
+    start: { f: 320, w: 300, g: 200 }, startArmy: { spearman: 7, swordsman: 3, archer: 5, cavalry: 4, hamra: 3 }, workers: 6,
+    enemyArmy: { persian: 15, persian_archer: 6, asawira: 4 }, ai: { units: ["persian", "persian", "persian_archer", "asawira"], income: 11, firstWave: 210, every: 95, grow: 2.6 },
+    map: {
+      land: "hulwan", P: [-72, 38], rally: [-50, 28], E: [68, -34], army: [44, -22],
+      districts: [
+        { name: "Hāshim's camp", at: [-72, 38], mark: [-74, 24], home: true, slots: 10 },
+        { name: "The road from al-Madāʾin", at: [-60, 88], gives: ["halt"], slots: 4 },
+        { name: "The poplar bank", at: [-76, -28], gives: ["wood"], slots: 4 },
+        { name: "The bend of the Diyālā", at: [-28, -58], gives: ["dates", "well"], slots: 4 },
+        { name: "The dry steppe", at: [-20, 20], gives: ["gold"], slots: 4 },
+        { name: "The southern gully", at: [4, 74], gives: ["wood"], slots: 4 },
+        { name: "The ground before the trench", at: [10, -18], gives: ["well"], slots: 4 },
+        { name: "The foothills", at: [60, 66], gives: ["high", "gold"], slots: 3 },
+        { name: "The road to Khāniqīn", at: [94, 14], gives: ["stores"], slots: 3 },
+        { name: "Jalūlāʾ", at: [66, -38], mark: [66, -54], closed: "Mihrān's stronghold behind the trench. Destroy it to win the battle." },
+      ],
+      cuts: [
+        { kind: "river", w: 12, pts: [[-114, -58], [-70, -66], [-30, -86], [20, -82], [60, -96], [114, -88]], cross: [] },
+        { kind: "ditch", w: 5, depth: 2.2, pts: [[26, -84], [24, -50], [30, -14], [50, 14], [84, 30], [114, 34]], cross: [{ at: [24, -48], kind: "gap" }, { at: [34, -4], kind: "gap" }, { at: [70, 25], kind: "gap" }] }],
+      green: [{ cut: 0, w: 46 }],
+      ridges: [{ w: 46, h: 20, pts: [[34, 122], [74, 100], [122, 70]] }, { w: 34, h: 12, pts: [[-124, -96], [-60, -112], [0, -120]] }],
+      hills: [{ at: [60, 64], r: 24, h: 4 }, { at: [-22, 22], r: 26, h: 2.6 }],
+      caltrops: [[14, -66, 7], [14, -30, 8], [20, 12, 9], [48, 28, 8], [92, 44, 7]],
+      stakes: { cut: 1, side: -1 },
+      tents: [[52, -58], [84, -56], [88, -20], [50, -38], [72, -8]],
+      village: { team: null, at: [-88, 88], n: 3 },
+      groves: [["oak", -84, -30, 10, 9], ["orchard", -86, 58, 8, 7], ["tamarisk", -52, 52, 8, 7], ["orchard", -30, -58, 10, 9], ["oak", -50, 4, 7, 7], ["tamarisk", 0, 76, 10, 9], ["orchard", -44, 90, 8, 8], ["oak", 6, 44, 7, 7], ["tamarisk", 80, 56, 8, 7]],
+      gold: [[-92, 18], [-24, 16], [-56, 66], [56, 60]],
+      labels: [["The Diyālā", -4, -88], ["The trench", 40, 4], ["Caltrops (ḥasak)", 12, -30]],
+    },
+  },
+  {
+    id: "babylon", title: "Bābilyūn", year: "20 AH · 641 CE", enemy: "rome", hq: "babylon",
+    banners: [["ʿAmr ibn al-ʿĀṣ", "commander in Egypt", "amr"]],
+    events: [{ kind: "reinforce", at: 190, warn: 40, warnMsg: "ʿUmar was afraid for ʿAmr's small army and has sent help. Its banners are on the road from al-ʿArīsh.", msg: "Al-Zubayr ibn al-ʿAwwām has arrived with the reinforcements.",
+      banner: ["al-Zubayr ibn al-ʿAwwām", "sent by ʿUmar", "zubayr"], from: [104, -96], to: [58, -46], army: { swordsman: 5, spearman: 4, cavalry: 4, manjaniq: 1 }, groups: 4, every: 10 }],
+    brief: `<p>ʿAmr ibn al-ʿĀṣ has crossed Sinai into Egypt with only about three and a half thousand men. The Romans hold the great fortress of <b>Bābilyūn</b> on the Nile, where the river divides toward the Delta. He camps to its north, near <b>ʿAyn Shams</b>, and writes to ʿUmar for help.</p>
+      <p>ʿUmar sends <b>al-Zubayr ibn al-ʿAwwām</b>. Al-Balādhurī gives him twelve thousand men, and other reports give fewer. The fortress stands behind a ditch, its towers banded with stone and brick.</p>
+      <p><b>Goal:</b> break into the fortress and take it. Hold until al-Zubayr comes. Bring mangonels for the walls: arrows will not hurt them.</p>`,
+    win: `<p>The siege lasted about seven months. Al-Zubayr said he would give his life to Allah, set a ladder to the wall and climbed, calling the takbīr, and the army answered from below. The defenders made terms. The people of Egypt kept their lives, their goods, their churches and their land. ʿAmr's own tent, left standing by the fortress, became the heart of a new city: al-Fusṭāṭ.</p>`,
+    src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
+    start: { f: 340, w: 320, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 3 }, workers: 6,
+    enemyArmy: { roman: 16, roman_archer: 8, cataphract: 3 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 11, firstWave: 220, every: 100, grow: 2.6 },
+    map: {
+      land: "nile", P: [66, -62], rally: [44, -46], E: [-30, 44], army: [-22, 20],
+      districts: [
+        { name: "ʿAmr's camp near ʿAyn Shams", at: [66, -62], mark: [66, -76], home: true, slots: 10 },
+        { name: "The road from Sinai", at: [98, -92], gives: ["halt"], slots: 3 },
+        { name: "The head of the canal", at: [-18, -66], gives: ["dates", "well"], slots: 4 },
+        { name: "The Delta road", at: [24, -92], gives: ["dates"], slots: 4 },
+        { name: "The black fields", at: [18, -36], gives: ["dates"], slots: 4 },
+        { name: "The desert margin", at: [84, -14], gives: ["gold"], slots: 4 },
+        { name: "The sycamores", at: [34, 12], gives: ["wood"], slots: 4 },
+        { name: "The foot of al-Muqaṭṭam", at: [66, 46], gives: ["gold", "high"], slots: 3 },
+        { name: "The southern fields", at: [26, 88], gives: ["wood", "stores"], slots: 4 },
+        { name: "The river gate", at: [-34, -14], gives: ["stores"], slots: 3 },
+        { name: "Bābilyūn", at: [-30, 44], mark: [-30, 32], rect: [-52, 20, -4, 72], closed: "The Roman fortress. Break in and take it to win the battle." },
+      ],
+      cuts: [
+        { kind: "river", w: 30, pts: [[-92, -118], [-78, -60], [-84, 0], [-80, 60], [-88, 118]], cross: [] },
+        { kind: "river", w: 5, pts: [[-72, -36], [-40, -44], [-4, -58], [16, -114]], cross: [{ at: [-34, -46], kind: "ford" }, { at: [2, -64], kind: "ford" }] },
+        { kind: "ditch", w: 4, depth: 1.8, pts: [[-66, 10], [-30, 9], [2, 12], [7, 44], [2, 80], [-30, 84], [-66, 82]], cross: [{ at: [-28, 9], kind: "gap" }, { at: [7, 46], kind: "gap" }, { at: [-28, 84], kind: "gap" }] }],
+      green: [{ cut: 0, w: 210 }, { cut: 1, w: 60 }],
+      ridges: [{ w: 48, h: 18, pts: [[74, 122], [96, 74], [122, 30]] }],
+      hills: [{ at: [64, 44], r: 20, h: 3.4 }],
+      walls: { kind: "stone", rect: [-52, 20, -8, 68], gates: [{ side: "N", at: -28, name: "The northern gate" }, { side: "E", at: 44, name: "The eastern gate" }, { side: "S", at: -28, name: "The southern gate" }] },
+      village: { team: "rome", inside: true, n: 5 },
+      fields: { team: null, spots: [[8, -30], [20, -28], [10, -42], [22, -42], [14, 80], [26, 82], [-22, -70]] },
+      tents: [[-36, -4], [18, 34], [22, 54]],
+      pyramids: true,
+      groves: [["palm", 84, -72, 9, 8], ["tamarisk", 50, -82, 10, 8], ["tamarisk", 86, -42, 9, 8], ["palm", 42, -64, 7, 6], ["sycamore", 34, 14, 7, 9], ["tamarisk", 38, 2, 9, 9], ["palm", -26, -76, 8, 8], ["palm", 26, -96, 8, 8], ["sycamore", 40, 90, 6, 8], ["tamarisk", 22, 94, 8, 8], ["palm", -50, -20, 7, 7]],
+      gold: [[90, -56], [48, -34], [88, -10], [62, 34]],
+      labels: [["The Nile", -80, -20], ["The canal", -16, -52], ["al-Muqaṭṭam", 92, 66]],
+    },
+  },
+  {
     id: "nahawand", title: "Nahāwand", year: "21 AH · 642 CE", enemy: "persia", hq: "persian_palace",
     banners: [["al-Nuʿmān ibn Muqarrin", "commander of the army", "numan"], ["al-Qaʿqāʿ ibn ʿAmr", "leader of the feint", "qaqa"]],
     brief: `<p>Yazdagird gathers the last great army of Persia at <b>Nahāwand</b>, in the mountains, under al-Fīrūzān. ʿUmar appoints <b>al-Nuʿmān ibn Muqarrin al-Muzanī</b> to command.</p>
@@ -293,7 +524,7 @@ export const MISSIONS = [
     win: `<p>Al-Nuʿmān fell early in the attack; his brother took up the banner and hid his death until the victory was won. The Persians fled into their own caltrops and down into the ravine. Al-Fīrūzān escaped toward Hamadhān, but the mountain pass was blocked by a caravan of mules carrying honey, and al-Qaʿqāʿ overtook him there. The Muslims called Nahāwand <b>Fatḥ al-Futūḥ</b>, the victory of victories.</p>`,
     src: [SRC.tabari, SRC.bukhari + " (Kitāb al-Jizya)", SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 4, camel_rider: 2 }, workers: 6,
-    enemyArmy: { persian: 16, cataphract: 3 }, ai: { units: ["persian", "persian", "cataphract"], income: 11, firstWave: 240, every: 95, grow: 3 },
+    enemyArmy: { persian: 12, persian_archer: 4, asawira: 1, cataphract: 2 }, ai: { units: ["persian", "persian", "persian_archer", "asawira", "cataphract"], income: 11, firstWave: 240, every: 95, grow: 3 },
     map: {
       land: "zagros",
       districts: [
@@ -321,4 +552,11 @@ export const MISSIONS = [
       labels: [["The Persian trench (khandaq)", 40, -20], ["Caltrops (ḥasak)", 18, 32], ["The Zagros mountains", 0, -96], ["Road to Hamadhān", 104, -16]],
     },
   },
+];
+
+// places on the campaign map where the story goes on without a battle. They open once the battle named in "after" is won.
+export const STOPS = [
+  { id: "madina", title: "al-Madīna", year: "11–23 AH", text: `<p>The city of the Prophet ﷺ, and the seat of the caliphs. From here <b>Abū Bakr</b> (11–13 AH) held Arabia together and sent the first armies out, and <b>ʿUmar ibn al-Khaṭṭāb</b> (13–23 AH) directed the campaigns, chose the commanders and answered their letters.</p><p>Abū Bakr's orders to his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places.</p>`, src: [SRC.muwatta + " (Kitāb al-Jihād)", SRC.tabari] },
+  { id: "madain", title: "al-Madāʾin", year: "16 AH · 637 CE", after: "qadisiyya", text: `<p>After al-Qādisiyya, Saʿd ibn Abī Waqqāṣ besieged Bahurasīr on the near bank with twenty mangonels. The Persians took the boats and withdrew across the Tigris, so Saʿd's horsemen rode into the river in flood and swam their mounts over.</p><p>They found the White Palace empty. Saʿd prayed there, and in the great hall of Khusraw the Friday prayer was held, the first in Iraq.</p>`, src: [SRC.tabari, SRC.ibnkathir] },
+  { id: "quds", title: "al-Quds", year: "15–16 AH · 637 CE", after: "yarmuk", text: `<p>The people of Īliyāʾ would give up their city only to the caliph himself, so <b>ʿUmar</b> travelled from Madīna to receive it. No battle was fought.</p><p>His written assurance gave them safety for their lives, their goods, their churches and their crosses, and said that no one would be forced in religion.</p>`, src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir] },
 ];

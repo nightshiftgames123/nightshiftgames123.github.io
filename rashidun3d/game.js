@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261227b";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261227b";
+import { MEDALLIONS } from "./medallions.js?v=20261227c";
+import { SRC, SAYF, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261227c";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -444,7 +444,7 @@ const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json?v=20261227b`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261227c`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;
@@ -673,14 +673,15 @@ const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its
 const diff = () => DIFF[store.get("rashidun3d.difficulty")] || DIFF.normal;
 const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
 const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
+// after: offered only once that battle is won, so nothing comes before its time (the Dīwān 15 AH, Shīrzād at Bahurasīr 16 AH)
 const BOONS = {
   stores: { name: "Stores of Madīna", tip: "Begin every battle with 150 more food and 100 more wood." },
   muhajirun: { name: "Companions of the march", tip: "Two more veteran spearmen join you at the start of every battle." },
   scouts: { name: "Bedouin scouts", tip: "Horsemen and camel riders move 12% faster." },
   bowmen: { name: "Archers of the Ḥijāz", tip: "Archers strike 20% harder." },
-  diwan: { name: "The register begun", tip: "Start every battle with the Dīwān already founded: gatherers work 20% faster." },
+  diwan: { name: "The register begun", after: "damascus", tip: "Start every battle with the Dīwān already founded: gatherers work 20% faster." },
   hima: { name: "Horses of the ḥimā", tip: "The caliph's guarded pastures: horsemen and camel riders have 15% more strength." },
-  engineers: { name: "Shīrzād's engineers", tip: "Mangonels cost 35% less and strike walls 25% harder." },
+  engineers: { name: "Shīrzād's engineers", after: "qadisiyya", tip: "Mangonels cost 35% less and strike walls 25% harder." },
   tenders: { name: "Women of the camp", tip: "Two tenders of the wounded march with you in every battle." },
   mail: { name: "Mail from al-Yaman", tip: "Start every battle with mail already issued: +2 armour for your soldiers." },
 };
@@ -1227,7 +1228,7 @@ function updateBuilding(b, dt) {
   b.prog += dt / time;
   if (b.prog >= 1) {
     b.prog = 0; b.queue.shift();
-    if (isRes) { G.research[item] = true; msg(`${RESEARCH[item].name} established.`); sfx("research"); return }
+    if (isRes) { G.research[item] = true; msg(`${research(item).name} established.`); sfx("research"); return }
     const a = RNG() * 6.28, sx = b.x + Math.sin(b.mesh.rotation.y) * (b.r + 1.5) + Math.cos(a), sz = b.z + Math.cos(b.mesh.rotation.y) * (b.r + 1.5) + Math.sin(a);
     const u = spawnUnit(item, b.team, sx, sz);
     if (b.rally) { const t = b.rally.target && byId.get(b.rally.target); if (t && u.type === "worker") command([u], t.x, t.z, t); else orderMove([u], b.rally.x, b.rally.z) }
@@ -1456,7 +1457,7 @@ function layOut(mission) {
     }
   }
   if (map.fields) for (const [x, z] of map.fields.spots) prop("farm", x, z, { rot: rand(-0.2, 0.2), team: map.fields.team });
-  // bridges and dams stand where the sources put the crossings; other landmarks too
+  // bridges and dams stand at the crossings; other landmarks too
   for (const c of MAPD.cuts) for (const k of c.cross) {
     if (k.kind === "bridge") prop("bridge", k.x, k.z, { rot: Math.atan2(-k.tx, -k.tz), y: groundH(k.x, k.z) - 5.05, s: c.w > 16 ? 1.2 : 1 });
     if (k.kind === "dam") prop("dam", k.x, k.z, { rot: Math.atan2(-k.tx, -k.tz), y: waterLevel(c, k.x, k.z) - 1.25, s: c.w / 14 });
@@ -1978,7 +1979,7 @@ function panel() {
     else h += hpBar(e) + `<div class="dim atk">${e.cat === "unit" && e.d.atk ? `Attack ${e.d.atk}${e.d.ranged ? " (ranged)" : ""} · armour ${armourOf(e)}` : ""}${e.carry ? ` · carrying ${Math.floor(e.carry)} ${RES_NAME[e.carryRes]}` : ""}</div>`;
     if (POWERS[e.type] && e.team === "player") { const x = G.xp[e.type] || 0, l = e.lvl || 1; h += `<div class="pw"><b>Level ${l}</b>${l < LEVELS.length ? ` · ${x}/${LEVELS[l]}` : " · highest"} · <b>${POWERS[e.type].name}:</b> ${POWERS[e.type].tip}</div>` }
     if (e.d.tip && e.team === "player") h += `<p class="tip">${e.d.tip}</p>`;
-    if (e.cat === "building" && e.queue.length) h += `<div class="queue">${e.queue.map((q, i) => `<button data-cancel="${i}" title="Cancel">${(UNITS[q] || RESEARCH[q]).name}${i === 0 ? ` ${Math.round(e.prog * 100)}%` : ""}</button>`).join("")}</div>`;
+    if (e.cat === "building" && e.queue.length) h += `<div class="queue">${e.queue.map((q, i) => `<button data-cancel="${i}" title="Cancel">${(UNITS[q] || research(q)).name}${i === 0 ? ` ${Math.round(e.prog * 100)}%` : ""}</button>`).join("")}</div>`;
     if (e.cat === "building" && e.built < 1) h += `<div class="dim">Under construction: ${Math.round(e.built * 100)}%</div>`;
     h += `</div>`;
   } else {
@@ -2012,7 +2013,7 @@ function cmdButtons(sel) {
   if (mine && sel.length === 1 && sel[0].cat === "building" && sel[0].built >= 1) {
     const b = sel[0];
     for (const t of (b.d.trains || []).filter(canTrain)) out.push(btn("train", t, SHORT[t] || UNITS[t].name, unitCost(t), UNITS[t].hot, UNITS[t].tip, ICON[t]));
-    (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, RESEARCH[r].name, RESEARCH[r].cost, "QWE"[i], RESEARCH[r].tip)) });
+    (b.d.research || []).forEach((r, i) => { if (!G.research[r] && !ents.some((x) => x.queue && x.queue.includes(r))) out.push(btn("research", r, research(r).name, RESEARCH[r].cost, "QWE"[i], research(r).tip)) });
     for (const t of b.d.trades || []) out.push(btn("trade", t, TRADES[t].name, TRADES[t].give, TRADES[t].hot, `Give ${costStr(TRADES[t].give)} for ${costStr(TRADES[t].get)}.`));
   }
   if (mine && sel.some((s) => s.cat === "unit")) out.push(`<button data-act="stop" data-hot="X" title="Stop (X)"><b>Stop</b><small class="dim">halt</small><kbd>X</kbd></button>`);
@@ -2024,6 +2025,8 @@ function cmdButtons(sel) {
 // shorter names for the build buttons; the full name is in the tooltip and the panel
 const since = (id) => MISSIONS.findIndex((m) => m.id === id);
 const canTrain = (t) => !UNITS[t].since || since(G.m.id) >= since(UNITS[t].since);
+// a work of the caliphate goes by a plain name in battles fought before its time
+const research = (r) => { const R = RESEARCH[r], at = (id) => MISSIONS.findIndex((m) => m.id === id); return R.from && at(G.m.id) < at(R.from) ? { ...R, ...R.before } : R };
 const unitCost = (t) => { const c = UNITS[t].cost; return UNITS[t].siege && G.boons.includes("engineers") ? Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 0.65)])) : c };
 const SHORT = { hamra: "Ḥamrāʾ guard", tender: "Tender", town_center: "Imāra", range: "Range", watchtower: "Tower", storehouse: "Store" };
 // a cost as small resource icons; amounts we can't yet pay show in red
@@ -2269,6 +2272,7 @@ function frame(now) {
 
 // ------------------------------------------------------------------ menus
 function showMenu(html, full = false) { const b = $("#menu-body"); b.innerHTML = html; b.scrollTop = 0; $("#menu").classList.toggle("full", full); $("#menu").classList.add("show") }
+const srcLine = (x) => `Sources: ${x.src.join("; ")}.${x.sayf ? " " + SAYF : ""}`;
 function hideMenu() { $("#menu").classList.remove("show") }
 const savedAs = (s) => `${MISSIONS.find((m) => m.id === s.m).title} · ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, "0")}`;
 function mainMenu() {
@@ -2276,7 +2280,7 @@ function mainMenu() {
   showMenu(`<div class="kicker">A real-time strategy game · 11–21 AH</div><h1>Banners of the Rightly Guided</h1><div class="ar">رايات الراشدين</div>
     <p class="lead">Gather dates, wood and gold, raise a camp, and lead the armies of the caliphate in ten battles, from the wells of Najd to the Nile and the mountains of Persia.</p>
     <div class="row big">${sv ? `<button class="primary" id="cont">Continue ${savedAs(sv)}</button>` : ""}<button class="${sv ? "" : "primary"}" id="camp">Campaign map</button><span class="dim">${MISSIONS.filter((m) => done[m.id]).length} of ${MISSIONS.length} lands claimed</span></div>
-    <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. Each commander carries his own black banner, the <b>rāya</b>; troops near it fight harder.</p>
+    <p class="note">Out of respect, the Prophet Muḥammad ﷺ and the other prophets are never shown. In this game each commander carries a black banner, the <b>rāya</b>, as Khālid did in Syria (al-Balādhurī); troops near it fight harder.</p>
     <div class="row diff"><span class="dim">Difficulty</span>${Object.entries(DIFF).map(([k, d]) => `<button data-diff="${k}" class="small ${diff() === d ? "on" : ""}" title="${d.tip}">${d.name}</button>`).join("")}<span class="sp"></span><button id="fsmenu" class="small" title="Full screen">⛶ Full screen</button><button id="newcamp" class="small">Start the campaign anew</button></div>
     <details><summary>Controls</summary><ul>
       <li>Left-click or drag: select. Double-click: all of that type on screen.</li>
@@ -2336,7 +2340,7 @@ function campaignScreen(pick) {
   const pos = (L) => { const [x, y] = L.pin || L.at; return `left:${(MX(x) * 100).toFixed(2)}%;top:${(MY(y) * 100).toFixed(2)}%` };
   const pins = MISSIONS.map((m, i) => { const L = LANDS[m.id], s = st(m.id); return `<button data-m="${i}" class="pin ${s} ${i === next ? "next" : ""} t-${L.tab || "d"}" style="${pos(L)}" aria-label="${m.title}, ${s === "won" ? "claimed" : s}"><i>${s === "won" ? "✓" : s === "locked" ? `<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.2" fill="currentColor"/></svg>` : i + 1}</i><b>${m.title}</b></button>` }).join("")
     + STOPS.map((t, i) => { const o = !t.after || done[t.after] || location.hash.includes("debug"); return `<button data-s="${i}" class="pin stop ${o ? "" : "locked"} t-${STOP_AT[t.id].tab}" style="${pos(STOP_AT[t.id])}" aria-label="${t.title}"><i>${t.id === "madina" ? "⌂" : "✦"}</i><b>${t.title}</b></button>` }).join("");
-  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261227b" alt="" draggable="false">${svg}${pins}</div>
+  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261227c" alt="" draggable="false">${svg}${pins}</div>
     <div id="cbar"><button id="cback" class="small">‹ Menu</button><b>The campaign</b><span id="cprog"><i style="width:${won / MISSIONS.length * 100}%"></i><em>${won} of ${MISSIONS.length} lands</em></span></div>
     <aside id="ccard"></aside></div>`, true);
   const box = $("#cmap"), world = $("#cworld"), card = $("#ccard"); let W, H, x = 0, y = 0;
@@ -2357,7 +2361,7 @@ function campaignScreen(pick) {
     look(L, slow) };
   const stop = (t) => {
     const o = !t.after || done[t.after] || location.hash.includes("debug"); world.querySelectorAll(".pin").forEach((b) => b.classList.toggle("sel", b.dataset.s !== undefined && STOPS[b.dataset.s] === t)); world.querySelectorAll(".land").forEach((p) => p.classList.remove("sel"));
-    card.innerHTML = `<div class="chd"><span>No battle here</span></div><div class="cbody"><h2>${t.title}</h2><small>${t.year}</small>${o ? t.text + `<p class="src">Sources: ${t.src.join("; ")}.</p>` : `<p>This part of the story opens after ${LANDS[t.after].name}.</p>`}</div>`; look(STOP_AT[t.id], true) };
+    card.innerHTML = `<div class="chd"><span>No battle here</span></div><div class="cbody"><h2>${t.title}</h2><small>${t.year}</small>${o ? t.text + `<p class="src">${srcLine(t)}</p>` : `<p>This part of the story opens after ${LANDS[t.after].name}.</p>`}</div>`; look(STOP_AT[t.id], true) };
   // drag to look around; a tap that hardly moves is a choice
   let from = null, moved = false;
   box.onpointerdown = (e) => { if (e.target.closest("#ccard,#cbar")) return; from = [e.clientX - x, e.clientY - y, e.clientX, e.clientY]; moved = false; world.classList.remove("glide") };
@@ -2380,7 +2384,7 @@ function briefing(m) {
     <p><b>Before you storm it:</b> ladders, ropes and shields are made in camp. Raise three different workshops (barracks, archery range, stable, forge or mosque). Until then your men strike the stronghold, its walls and its garrison at less than their full strength.</p>
     <p><b>The commanders:</b> each has one power, on a button when he is selected. He gains levels as enemies fall near his banner, and keeps them when you win.</p>
     <p><b>The heat:</b> every five minutes the sun stands high for a while, longest in the deserts and shortest in the mountains. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
-    <p class="src">Sources: ${m.src.join("; ")}.</p>
+    <p class="src">${srcLine(m)}</p>
     ${readSave() ? `<p class="dim">Beginning a new battle replaces your saved one (${savedAs(readSave())}).</p>` : ""}
     <div class="row"><button class="primary" id="go">Begin</button><button id="back">Back</button></div>`);
   $("#go").onclick = () => { landscape(); hideMenu(); setupMission(m); $("#hud").classList.add("show"); setSel([]); msg(`${m.title}: ${foeName(m)} hold the field. Their first attack comes soon.`) };
@@ -2403,7 +2407,7 @@ function endScreen(win) {
     const names = Object.entries(camp.veterans.reduce((a, t) => (a[t] = (a[t] || 0) + 1, a), {})).map(([t, n]) => `${n} ${n > 1 ? (UNITS[t].many || UNITS[t].name.replace(/man$/, "men").replace(/([^n])$/, "$1s")) : UNITS[t].name}`).join(", ");
     carried = `<div class="carry"><b>Carried to the next battle</b><span>${camp.veterans.length ? `★ Veterans: ${names}` : "No veterans survived"}</span><span>Spoils: ${costStr(camp.spoils) || "none"}</span></div>`;
     // the war council: after the first win of each battle, choose one lasting advantage
-    const left = Object.keys(BOONS).filter((k) => !camp.boons.includes(k));
+    const left = Object.keys(BOONS).filter((k) => !camp.boons.includes(k) && (!BOONS[k].after || done[BOONS[k].after]));
     if (firstWin && left.length && MISSIONS.some((x) => !done[x.id])) council = left.sort(() => RNG() - 0.5).slice(0, 3);
   }
   const mins = Math.floor(G.time / 60);
@@ -2414,7 +2418,7 @@ function endScreen(win) {
     ${council.length ? `<div class="council"><b>The war council</b><p>The commanders meet. Choose one advantage to keep for the rest of the campaign.</p>
       <div class="boons">${council.map((k) => `<button data-boon="${k}"><b>${BOONS[k].name}</b><span>${BOONS[k].tip}</span></button>`).join("")}</div></div>` : ""}
     ${win && MISSIONS.every((x) => done[x.id]) ? `<p class="lead">All the lands are claimed. The campaign of the conquests is complete.</p>` : ""}
-    <p class="src">Sources: ${m.src.join("; ")}.</p>
+    <p class="src">${srcLine(m)}</p>
     <div class="row"><button class="primary" id="again" ${council.length ? "disabled" : ""}>${win ? "Return to the campaign map" : "Try again"}</button></div>`);
   $("#menu-body").querySelectorAll("button[data-boon]").forEach((b) => b.onclick = () => {
     const camp = loadCamp(); camp.boons.push(b.dataset.boon); saveCamp(camp); sfx("build");

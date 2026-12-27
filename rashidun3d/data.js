@@ -8,7 +8,11 @@ export const SRC = {
   baladhuri: "al-Balādhurī, Futūḥ al-Buldān",
   bukhari: "Ṣaḥīḥ al-Bukhārī",
   muwatta: "al-Muwaṭṭaʾ of Imām Mālik",
+  hakam: "Ibn ʿAbd al-Ḥakam, Futūḥ Miṣr",
 };
+
+// much of al-Ṭabarī's detail on Iraq and Persia, and some on Syria, comes through this one narrator
+export const SAYF = "Many details of this story come through one narrator, Sayf ibn ʿUmar, whom the hadith scholars consider weak.";
 
 export const TEAMS = {
   player: { name: "The Caliphate", color: "#2f9e54", css: "#45c06c" },
@@ -47,7 +51,7 @@ export const UNITS = {
   qaqa:        { name: "al-Qaʿqāʿ ibn ʿAmr", model: "qaqa", hp: 440, speed: 7.0, atk: 16, range: 2.0, cd: 1.3, armor: 3, pop: 0, kind: "cav", hero: true, aura: 14, bonus: { ele: 2 },
                  tip: "Abū Bakr said an army with al-Qaʿqāʿ in it would not be defeated (al-Ṭabarī). Deadly against elephants." },
   numan:       { name: "al-Nuʿmān ibn Muqarrin", model: "numan", hp: 430, speed: 6.9, atk: 16, range: 2.0, cd: 1.25, armor: 3, pop: 0, kind: "cav", hero: true, aura: 16,
-                 tip: "Of Muzayna. He waited to attack until the sun declined and the winds blew, as he had seen the Prophet ﷺ do (al-Bukhārī)." },
+                 tip: "Of Muzayna. He waited to attack until the sun declined and the winds blew, as he had seen the Prophet ﷺ do (al-Bukhārī, al-Ṭabarī)." },
   sad:         { name: "Saʿd ibn Abī Waqqāṣ", model: "sad", hp: 320, speed: 3.9, atk: 14, range: 16, cd: 1.5, armor: 2, pop: 0, kind: "inf", hero: true, aura: 14, ranged: true,
                  tip: "“I was the first of the Arabs to shoot an arrow in the path of Allah” (al-Bukhārī). Too ill to ride at al-Qādisiyya, he fights on foot." },
   amr:         { name: "ʿAmr ibn al-ʿĀṣ", model: "amr", hp: 430, speed: 7.0, atk: 16, range: 1.9, cd: 1.2, armor: 3, pop: 0, kind: "cav", hero: true, aura: 15,
@@ -87,7 +91,7 @@ export const BUILDINGS = {
   forge:       { name: "Forge", model: "forge", hp: 700, size: 5, cost: { w: 130, g: 40 }, time: 30, trains: ["manjaniq"], research: ["blades", "bows"], hot: "G",
                  tip: "The smiths' workshop. Better blades and bows for your soldiers, and from Damascus on, mangonels." },
   mosque:      { name: "Mosque", model: "mosque", hp: 900, size: 7, cost: { w: 100, g: 50 }, time: 35, heal: 12, trains: ["tender"], research: ["diwan", "armour"], hot: "M",
-                 tip: "Heals troops nearby and sends out tenders of the wounded. Here you can set up the Dīwān and better armour." },
+                 tip: "Heals troops nearby and sends out tenders of the wounded. Here you can organise your stores and issue better armour." },
   // enemy strongholds and posts
   ridda_fort:  { name: "Garden of Death", model: "ridda_fort", hp: 3000, size: 9, enemyHQ: true, ranged: true, atk: 8, range: 16, cd: 1.1 },
   roman_fort:  { name: "Roman fortress", model: "roman_fort", hp: 3400, size: 10, enemyHQ: true, ranged: true, atk: 9, range: 17, cd: 1 },
@@ -118,7 +122,9 @@ export const RESOURCES = {
 };
 
 export const RESEARCH = {
-  diwan:  { name: "The Dīwān", cost: { f: 150, g: 100 }, time: 30, tip: "ʿUmar's register of stipends: gatherers work 20% faster.", src: [SRC.tabari] },
+  diwan:  { name: "The Dīwān", cost: { f: 150, g: 100 }, time: 30, tip: "ʿUmar's register of stipends: gatherers work 20% faster.", src: [SRC.tabari],
+    // ʿUmar founded the Dīwān in 15 AH, or 20 AH by al-Wāqidī (al-Ṭabarī): battles before that show the same work under a plain name
+    from: "yarmuk", before: { name: "Common stores", tip: "Goods are pooled and shared out: gatherers work 20% faster." } },
   armour: { name: "Mail from al-Yaman", cost: { f: 100, g: 150 }, time: 35, tip: "+2 armour for all your soldiers." },
   blades: { name: "Blades of the smiths", cost: { w: 100, g: 120 }, time: 35, tip: "+2 attack for your spearmen, swordsmen and riders." },
   bows:   { name: "Seasoned bows", cost: { w: 120, g: 80 }, time: 30, tip: "+2 attack for your archers and watchtowers." },
@@ -188,10 +194,10 @@ export const MISSIONS = [
     id: "yamama", title: "al-Yamāma", year: "11–12 AH · 633 CE", enemy: "ridda", foe: "Banū Ḥanīfa", hq: "ridda_fort",
     banners: [["Khālid ibn al-Walīd", "Sayf Allāh", "khalid"]],
     brief: `<p>The Ridda has spread across Arabia. In al-Yamāma, Banū Ḥanīfa follow <b>Musaylima</b>, who claims prophethood, and they gather a great army at <b>ʿAqrabāʾ</b>, at the edge of their fields in Wādī Ḥanīfa.</p>
-      <p>Abū Bakr sends <b>Khālid ibn al-Walīd</b>. Before the march he commands his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places. Khālid camps on a sand ridge overlooking al-Yamāma.</p>
+      <p>ʿIkrima ibn Abī Jahl and Shuraḥbil ibn Ḥasana were sent against him first, and Shuraḥbil's force was beaten back. Now Abū Bakr sends <b>Khālid ibn al-Walīd</b>. Khālid camps on a sand ridge overlooking al-Yamāma.</p>
       <p><b>Goal:</b> break into Musaylima's walled garden and destroy it. Its gate is the weak point: when the gate was barred, al-Barāʾ ibn Mālik had himself lifted over the wall and opened it.</p>`,
     win: `<p>The walled garden where Banū Ḥanīfa made their last stand was later called the <b>Garden of Death</b>. Musaylima was killed. So many reciters of the Qurʾān were martyred that ʿUmar urged Abū Bakr to gather the Qurʾān into one book, and Zayd ibn Thābit was given the task.</p>`,
-    src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)", SRC.muwatta],
+    src: [SRC.tabari, SRC.ibnkathir, SRC.bukhari + " (Faḍāʾil al-Qurʾān)"],
     start: { f: 250, w: 250, g: 100 }, startArmy: { spearman: 6, archer: 3, cavalry: 2 }, workers: 6,
     garrison: { ridda: 16 },
     enemyArmy: { ridda: 13 }, ai: { units: ["ridda", "ridda", "ridda", "ridda", "ridda", "ridda_rider"], income: 8.6, firstWave: 210, every: 115, grow: 2 },
@@ -213,7 +219,7 @@ export const MISSIONS = [
         { name: "Wādī Ḥanīfa", at: [6, 94], gives: ["dates"], slots: 3 },
         { name: "Fields of al-Yamāma", at: [92, 20], gives: ["dates", "stores"], slots: 3 },
         { name: "The walled garden (al-Ḥadīqa)", at: [62, 58], mark: [62, 34], closed: "Musaylima's stronghold. Break in and destroy it to win the battle." },
-        { name: "Ḥajr, town of al-Yamāma", at: [96, 98], mark: [96, 88], closed: "An inhabited town. Abū Bakr ordered that such places be left unharmed." },
+        { name: "Ḥajr, town of al-Yamāma", at: [96, 98], mark: [96, 88], closed: "An inhabited town. It is no part of this battle." },
       ],
       cuts: [{ kind: "wadi", w: 22, depth: 1.4, pts: [[-40, 112], [10, 96], [52, 88], [86, 72], [100, 36], [108, -10], [112, -60]] }],
       green: [{ cut: 0, w: 30 }],
@@ -228,7 +234,7 @@ export const MISSIONS = [
     },
   },
   {
-    id: "walaja", title: "al-Walaja", year: "Ṣafar 12 AH · 633 CE", enemy: "persia", hq: "war_camp",
+    id: "walaja", sayf: true, title: "al-Walaja", year: "Ṣafar 12 AH · 633 CE", enemy: "persia", hq: "war_camp",
     banners: [["Khālid ibn al-Walīd", "commander in Iraq", "khalid"]],
     // al-Ṭabarī (from Sayf): two ambushes, under Busr ibn Abī Ruhm and Saʿīd ibn Murra al-ʿIjlī
     events: [
@@ -278,7 +284,7 @@ export const MISSIONS = [
     brief: `<p>Abū Bakr has sent four commanders into Syria, and the Romans gather a large army in Palestine to drive them out. Khālid has crossed the desert from Iraq, and the Muslim commanders join <b>ʿAmr ibn al-ʿĀṣ</b> at <b>Ajnādayn</b>, between al-Ramla and Bayt Jibrīn.</p>
       <p>The reports differ on who led the Romans. Some name al-Qubuqlār, others Theodore, the brother of Heraclius. They also differ on who had overall command of the Muslims: most say Khālid.</p>
       <p><b>Goal:</b> march north through the olive hills and destroy the Roman camp. Roman archers stand behind their infantry, so bring horsemen round to ride them down.</p>`,
-    win: `<p>The Roman commander was killed and his army broke. Among those martyred was Hishām ibn al-ʿĀṣ, ʿAmr's brother. It was the first great battle in Syria. The news reached Abū Bakr in his last illness, and he praised Allah for it. ʿUmar ibn al-Khaṭṭāb succeeded him soon after.</p>`,
+    win: `<p>The Roman commander was killed and his army broke. Among those martyred was Hishām ibn al-ʿĀṣ, ʿAmr's brother. It was one of the first great battles in Syria. Abū Bakr died about three weeks later, and ʿUmar ibn al-Khaṭṭāb succeeded him.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 7, swordsman: 3, archer: 3, cavalry: 4 }, workers: 6,
     garrison: { roman: 15, roman_archer: 9 },
@@ -312,12 +318,12 @@ export const MISSIONS = [
     },
   },
   {
-    id: "damascus", title: "Dimashq", year: "14 AH · 635 CE", enemy: "rome", hq: "roman_fort",
+    id: "damascus", sayf: true, title: "Dimashq", year: "14 AH · 635 CE", enemy: "rome", hq: "roman_fort",
     banners: [["Khālid ibn al-Walīd", "at the Eastern Gate", "khalid"], ["Abū ʿUbayda ibn al-Jarrāḥ", "at the Jābiya Gate", "abu_ubayda", { at: [-90, -10], army: { spearman: 4, archer: 3, cavalry: 2 } }]],
-    brief: `<p>After the victory at Ajnādayn the Muslim armies close on <b>Damascus</b> and lay siege to it, each commander at a gate: <b>Khālid</b> at the Eastern Gate, <b>Abū ʿUbayda</b> at the Jābiya Gate in the west, and the others at Bāb Tūmā, Bāb al-Farādīs and Bāb al-Ṣaghīr.</p>
+    brief: `<p>After Ajnādayn there is more fighting, at Fiḥl in the Jordan valley among other places. Then the Muslim armies close on <b>Damascus</b> and lay siege to it, each commander at a gate: <b>Khālid</b> at the Eastern Gate, <b>Abū ʿUbayda</b> at the Jābiya Gate in the west, and the others at Bāb Tūmā, Bāb al-Farādīs and Bāb al-Ṣaghīr.</p>
       <p>The walls are Roman stone, the Baradā runs along the north, and the orchards of the Ghūṭa surround the city. Behind the walls the garrison waits for help from Heraclius.</p>
       <p><b>Goal:</b> break through a gate and take the citadel. Arrows are useless against stone: use spears and swords on the gates, or build mangonels at a forge, as the besiegers did. Watch the towers.</p>`,
-    win: `<p>On a night when the city was celebrating, Khālid and his men crossed the moat on inflated waterskins, climbed the wall with ropes and opened the <b>Eastern Gate</b> by force. At the same hour the people of the city made peace with Abū ʿUbayda at the <b>Jābiya Gate</b>. The commanders met in the middle of the city, and the whole of it was held to the terms of the peace.</p>`,
+    win: `<p>On a night when the city was celebrating, Khālid and his men crossed the moat on inflated waterskins, climbed the wall with ropes and opened the <b>Eastern Gate</b> by force. At the same hour the people of the city made peace with Abū ʿUbayda at the <b>Jābiya Gate</b>. The commanders met in the middle of the city, and the whole of it was held to the terms of the peace.</p><p>That is the best-known account (Ibn Kathīr). Al-Balādhurī reports the reverse and calls it better established: Khālid entered by treaty and Abū ʿUbayda by force.</p>`,
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 6, swordsman: 4, archer: 2, cavalry: 2 }, workers: 6,
     garrison: { roman: 13, roman_archer: 8 },
@@ -355,9 +361,9 @@ export const MISSIONS = [
     id: "yarmuk", title: "al-Yarmūk", year: "15 AH · 636 CE", enemy: "rome", hq: "roman_fort",
     banners: [["Abū ʿUbayda ibn al-Jarrāḥ", "commander in Syria", "abu_ubayda"], ["Khālid ibn al-Walīd", "the cavalry reserve", "khalid"]],
     brief: `<p>Heraclius has sent a huge army of Romans and Armenians into Syria, with the Christian Arabs of Ghassān, Lakhm and Judhām under <b>Jabala ibn al-Ayham</b> in its vanguard (al-Balādhurī). The Muslim commanders leave Damascus and Ḥimṣ and gather at the <b>Yarmūk</b>, a tributary of the Jordan.</p>
-      <p>The Romans camp at al-Wāqūṣa, between the deep gorge of the Yarmūk and the ravine of the <b>Wādī al-Ruqqād</b>. The only way back west is the bridge at <b>ʿAyn Dhakar</b>. Abū ʿUbayda holds overall command and gives Khālid the cavalry reserve.</p>
+      <p>The Romans camp at al-Wāqūṣa, between the deep gorge of the Yarmūk and the ravine of the <b>Wādī al-Ruqqād</b>. The ravines behind them leave little room for retreat. Abū ʿUbayda holds overall command and gives Khālid the cavalry reserve.</p>
       <p><b>Goal:</b> hold your line, then destroy the Roman camp. Watch for the heavy cataphracts: meet them with spears and camels.</p>`,
-    win: `<p>On the last day Khālid's horsemen seized the bridge at ʿAyn Dhakar, and the Roman army, cut off between the gorges, was broken; many fell into the ravine. Heraclius is reported to have said as he left: <i>“Peace be upon you, Syria: what a fine land you are for the enemy.”</i> Some narrators date the battle to 13 AH.</p>`,
+    win: `<p>The Roman horsemen broke away and fled. The foot soldiers, hemmed in at al-Wāqūṣa, were driven back upon the ravine, and a great many fell into it. Heraclius is reported to have said as he left: <i>“Peace be upon you, Syria: what a fine land you are for the enemy.”</i> Some narrators date the battle to 13 AH.</p>`,
     src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 4, archer: 5, cavalry: 4 }, workers: 6,
     garrison: { roman: 14, roman_archer: 7, ghassanid: 3 },
@@ -373,8 +379,8 @@ export const MISSIONS = [
         { name: "The brink of the gorge", at: [62, 54], gives: ["high"], slots: 3 },
         { name: "The plain of al-Yarmūk", at: [24, 18], gives: ["dates", "well"], slots: 4 },
         { name: "The black stone field", at: [-14, -12], gives: ["gold"], slots: 4 },
-        { name: "The road to ʿAyn Dhakar", at: [-46, -52], gives: ["wood", "stores"], slots: 4 },
-        { name: "Beyond the bridge", at: [-98, -36], gives: ["dates", "stores"], slots: 3 },
+        { name: "The road to the west", at: [-46, -52], gives: ["wood", "stores"], slots: 4 },
+        { name: "Beyond the ravine", at: [-98, -36], gives: ["dates", "stores"], slots: 3 },
         { name: "Roman camp at al-Wāqūṣa", at: [-46, 44], mark: [-46, 28], closed: "The Roman stronghold. Destroy it to win the battle." },
       ],
       P: [64, -46], rally: [44, -24], E: [-50, 46], army: [-18, 20],
@@ -391,7 +397,7 @@ export const MISSIONS = [
     },
   },
   {
-    id: "qadisiyya", title: "al-Qādisiyya", year: "15 AH · 636 CE", enemy: "persia", hq: "persian_palace",
+    id: "qadisiyya", sayf: true, title: "al-Qādisiyya", year: "15 AH · 636 CE", enemy: "persia", hq: "persian_palace",
     banners: [["Saʿd ibn Abī Waqqāṣ", "commander in Iraq", "sad", { at: [-54, -22] }]],
     // al-Ṭabarī: on the second day al-Qaʿqāʿ came from Syria ahead of his men and sent them on in groups of ten,
     // one group after another, so that the Persians thought the reinforcements had no end
@@ -402,7 +408,7 @@ export const MISSIONS = [
     brief: `<p>Yazdagird III sends <b>Rustam</b> with the imperial army and its war elephants. The Muslims camp at al-Qādisiyya, between the desert trench of Sābūr and the river <b>al-ʿAtīq</b>. Saʿd ibn Abī Waqqāṣ, ill and unable to ride, directs the battle from the roof of <b>Qaṣr Qudays</b>.</p>
       <p>Rustam asks whether the Muslims will cross to him. Saʿd tells him to cross, and in one night the Persians dam the ʿAtīq with earth and reeds and come over. Saʿd's envoy Ribʿī ibn ʿĀmir had told Rustam: <i>“Allah has sent us to bring whoever He wills from the worship of servants to the worship of Allah.”</i></p>
       <p><b>Goal:</b> destroy Rustam's camp across the river. The elephants panic the horses: fight them with spears, and with camel riders. Hold until the second day, when al-Qaʿqāʿ ibn ʿAmr comes from al-Shām with the army of Syria, his men arriving group after group.</p>`,
-    win: `<p>The battle lasted days, through the 'Day of Armāth', the 'Day of Aghwāth' and the 'Night of Clamour'. Then Rustam was killed by the ʿAtīq and the great Persian banner, the Derafsh Kāviyān, was taken. The road to al-Madāʾin lay open.</p>`,
+    win: `<p>The battle lasted days: the 'Day of Armāth', the 'Day of Aghwāth', the 'Day of ʿImās', when Hāshim ibn ʿUtba came from Syria with more men, and then the 'Night of Clamour'. Then Rustam was killed by the ʿAtīq and the great Persian banner, the Derafsh Kāviyān, was taken. The road to al-Madāʾin lay open.</p><p>The date here is Ibn Isḥāq's. Others place the battle in 14 or 16 AH.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, archer: 5, cavalry: 3, camel_rider: 3 }, workers: 6,
     garrison: { persian: 18, persian_archer: 9, asawira: 3 },
@@ -439,13 +445,13 @@ export const MISSIONS = [
     },
   },
   {
-    id: "jalula", title: "Jalūlāʾ", year: "16 AH · 637 CE", enemy: "persia", hq: "persian_palace",
+    id: "jalula", sayf: true, title: "Jalūlāʾ", year: "16 AH · 637 CE", enemy: "persia", hq: "persian_palace",
     banners: [["Hāshim ibn ʿUtba", "commander of the army", "hashim"], ["al-Qaʿqāʿ ibn ʿAmr", "leader of the vanguard", "qaqa"]],
     events: [{ kind: "reinforce", at: 220, warn: 30, warnMsg: "Saʿd is sending more horsemen from al-Madāʾin.", msg: "Horsemen from al-Madāʾin have reached the camp.", from: [-104, 70], to: [-56, 34], army: { cavalry: 6, hamra: 4 }, groups: 3, every: 12 }],
     brief: `<p>Al-Madāʾin, the capital of the shahs, has fallen, and Yazdagird has withdrawn to Ḥulwān. His army under <b>Mihrān</b> digs in at <b>Jalūlāʾ</b>, where the roads into Persia part. ʿUmar writes to Saʿd: send <b>Hāshim ibn ʿUtba</b> with twelve thousand, and put <b>al-Qaʿqāʿ</b> over the vanguard.</p>
       <p>The Persians are behind a trench. They have scattered iron caltrops (<i>ḥasak</i>) all round it, except on the paths they use themselves. The reports speak of eighty assaults.</p>
       <p><b>Goal:</b> get past the trench and destroy the stronghold. Keep to the clear paths. The shah's old guard, the Ḥamrāʾ, now fights on your side: train them at the barracks.</p>`,
-    win: `<p>In the last assault al-Qaʿqāʿ reached the opening of the trench and had it called out that the commander was already inside. The army charged to join him, and the Persians, driven sideways, ran onto their own caltrops. He followed Mihrān as far as Khāniqīn. When the wealth of Jalūlāʾ was laid out in Madīna, ʿUmar wept, fearing that riches would set the Muslims against one another.</p>`,
+    win: `<p>In the last assault al-Qaʿqāʿ reached the opening of the trench and had it called out that the commander was already inside. The army charged to join him, and the Persians, driven sideways, ran onto their own caltrops. Al-Qaʿqāʿ pursued Mihrān, overtook him at Khāniqīn and killed him there. When the wealth of Jalūlāʾ was laid out in Madīna, ʿUmar wept, fearing that riches would set the Muslims against one another.</p>`,
     src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir],
     start: { f: 320, w: 300, g: 200 }, startArmy: { spearman: 7, swordsman: 3, archer: 5, cavalry: 4, hamra: 3 }, workers: 6,
     garrison: { persian: 20, persian_archer: 10, asawira: 4 },
@@ -485,10 +491,10 @@ export const MISSIONS = [
     events: [{ kind: "reinforce", at: 190, warn: 40, warnMsg: "ʿUmar was afraid for ʿAmr's small army and has sent help. Its banners are on the road from al-ʿArīsh.", msg: "Al-Zubayr ibn al-ʿAwwām has arrived with the reinforcements.",
       banner: ["al-Zubayr ibn al-ʿAwwām", "sent by ʿUmar", "zubayr"], from: [104, -96], to: [58, -46], army: { swordsman: 5, spearman: 4, cavalry: 4, manjaniq: 1 }, groups: 4, every: 10 }],
     brief: `<p>ʿAmr ibn al-ʿĀṣ has crossed Sinai into Egypt with only about three and a half thousand men. The Romans hold the great fortress of <b>Bābilyūn</b> on the Nile, where the river divides toward the Delta. He camps to its north, near <b>ʿAyn Shams</b>, and writes to ʿUmar for help.</p>
-      <p>ʿUmar sends <b>al-Zubayr ibn al-ʿAwwām</b>. Al-Balādhurī gives him twelve thousand men, and other reports give fewer. The fortress stands behind a ditch, its towers banded with stone and brick.</p>
+      <p>ʿUmar sends <b>al-Zubayr ibn al-ʿAwwām</b>. Al-Balādhurī gives him ten thousand men, and adds that some say twelve. The fortress stands behind a ditch, its towers banded with stone and brick.</p>
       <p><b>Goal:</b> break into the fortress and take it. Hold until al-Zubayr comes. Bring mangonels for the walls: arrows will not hurt them.</p>`,
-    win: `<p>The siege lasted about seven months. Al-Zubayr said he would give his life to Allah, set a ladder to the wall and climbed, calling the takbīr, and the army answered from below. The defenders made terms. The people of Egypt kept their lives, their goods, their churches and their land. ʿAmr's own tent, left standing by the fortress, became the heart of a new city: al-Fusṭāṭ.</p>`,
-    src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
+    win: `<p>The siege lasted about seven months. Al-Zubayr said he would give his life to Allah, set a ladder to the wall and climbed, calling the takbīr, and the army answered from below. Al-Balādhurī's main account says the fortress was taken by force and its people were then given protection; others say it fell by treaty. The people of Egypt kept their lives, their goods and their land, and paid the jizya and a land tax. ʿAmr's own tent, left standing by the fortress, became the heart of a new city: al-Fusṭāṭ.</p>`,
+    src: [SRC.hakam, SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 340, w: 320, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 3 }, workers: 6,
     garrison: { roman: 14, roman_archer: 8 },
     enemyArmy: { roman: 16, roman_archer: 8, cataphract: 3 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 11, firstWave: 220, every: 100, grow: 2.6 },
@@ -525,12 +531,12 @@ export const MISSIONS = [
     },
   },
   {
-    id: "nahawand", title: "Nahāwand", year: "21 AH · 642 CE", enemy: "persia", hq: "persian_palace",
+    id: "nahawand", sayf: true, title: "Nahāwand", year: "21 AH · 642 CE", enemy: "persia", hq: "persian_palace",
     banners: [["al-Nuʿmān ibn Muqarrin", "commander of the army", "numan"], ["al-Qaʿqāʿ ibn ʿAmr", "leader of the feint", "qaqa"]],
     brief: `<p>Yazdagird gathers the last great army of Persia at <b>Nahāwand</b>, in the mountains, under al-Fīrūzān. ʿUmar appoints <b>al-Nuʿmān ibn Muqarrin al-Muzanī</b> to command.</p>
       <p>The Persians stay behind their trench and scatter iron caltrops (<i>ḥasak</i>) before it, coming out only when they wish. The council takes Ṭulayḥa's advice: al-Qaʿqāʿ rides out, provokes them, and falls back, drawing them away from their trench. Al-Nuʿmān waits until the sun declines and the winds blow, as he had seen the Prophet ﷺ do.</p>
       <p><b>Goal:</b> destroy the Persian stronghold at Nahāwand. The trench can only be crossed at its gaps, and the caltrops slow and wound anyone who walks on them.</p>`,
-    win: `<p>Al-Nuʿmān fell early in the attack; his brother took up the banner and hid his death until the victory was won. The Persians fled into their own caltrops and down into the ravine. Al-Fīrūzān escaped toward Hamadhān, but the mountain pass was blocked by a caravan of mules carrying honey, and al-Qaʿqāʿ overtook him there. The Muslims called Nahāwand <b>Fatḥ al-Futūḥ</b>, the victory of victories.</p>`,
+    win: `<p>Al-Nuʿmān fell in the attack. His brother Nuʿaym caught up the banner and gave it to <b>Ḥudhayfa ibn al-Yamān</b>, who took command, and al-Nuʿmān's death was kept hidden until the victory was won. The Persians fled into their own caltrops and down into the ravine. Al-Fīrūzān escaped toward Hamadhān, but the mountain pass was blocked by a caravan of mules carrying honey, and al-Qaʿqāʿ overtook him there. The Muslims called Nahāwand <b>Fatḥ al-Futūḥ</b>, the victory of victories.</p>`,
     src: [SRC.tabari, SRC.bukhari + " (Kitāb al-Jizya)", SRC.ibnkathir],
     start: { f: 300, w: 300, g: 200 }, startArmy: { spearman: 8, swordsman: 3, archer: 5, cavalry: 4, camel_rider: 2 }, workers: 6,
     garrison: { persian: 17, persian_archer: 9, cataphract: 3 },
@@ -566,7 +572,7 @@ export const MISSIONS = [
 
 // places on the campaign map where the story goes on without a battle. They open once the battle named in "after" is won.
 export const STOPS = [
-  { id: "madina", title: "al-Madīna", year: "11–23 AH", text: `<p>The city of the Prophet ﷺ, and the seat of the caliphs. From here <b>Abū Bakr</b> (11–13 AH) held Arabia together and sent the first armies out, and <b>ʿUmar ibn al-Khaṭṭāb</b> (13–23 AH) directed the campaigns, chose the commanders and answered their letters.</p><p>Abū Bakr's orders to his armies: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places.</p>`, src: [SRC.muwatta + " (Kitāb al-Jihād)", SRC.tabari] },
-  { id: "madain", title: "al-Madāʾin", year: "16 AH · 637 CE", after: "qadisiyya", text: `<p>After al-Qādisiyya, Saʿd ibn Abī Waqqāṣ besieged Bahurasīr on the near bank with twenty mangonels. The Persians took the boats and withdrew across the Tigris, so Saʿd's horsemen rode into the river in flood and swam their mounts over.</p><p>They found the White Palace empty. Saʿd prayed there, and in the great hall of Khusraw the Friday prayer was held, the first in Iraq.</p>`, src: [SRC.tabari, SRC.ibnkathir] },
-  { id: "quds", title: "al-Quds", year: "15–16 AH · 637 CE", after: "yarmuk", text: `<p>The people of Īliyāʾ would give up their city only to the caliph himself, so <b>ʿUmar</b> travelled from Madīna to receive it. No battle was fought.</p><p>His written assurance gave them safety for their lives, their goods, their churches and their crosses, and said that no one would be forced in religion.</p>`, src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir] },
+  { id: "madina", title: "al-Madīna", year: "11–23 AH", text: `<p>The city of the Prophet ﷺ, and the seat of the caliphs. From here <b>Abū Bakr</b> (11–13 AH) held Arabia together and sent the first armies out, and <b>ʿUmar ibn al-Khaṭṭāb</b> (13–23 AH) directed the campaigns, chose the commanders and answered their letters.</p><p>When Abū Bakr sent the armies to Syria he walked out with Yazīd ibn Abī Sufyān and told him: do not kill women, children or the old, do not cut down fruit trees, and do not destroy inhabited places. Al-Ṭabarī reports a similar speech to the army of Usāma.</p>`, src: [SRC.muwatta + " (Kitāb al-Jihād)", SRC.tabari] },
+  { id: "madain", sayf: true, title: "al-Madāʾin", year: "16 AH · 637 CE", after: "qadisiyya", text: `<p>After al-Qādisiyya, Saʿd ibn Abī Waqqāṣ besieged Bahurasīr on the near bank with twenty mangonels. The Persians took the boats and withdrew across the Tigris, so Saʿd's horsemen rode into the river in flood and swam their mounts over.</p><p>They found the streets empty. Only the White Palace still held out; its people were called to terms and agreed to pay the jizya. Saʿd made it his quarters, and in the great hall of Khusraw the Friday prayer was held, the first in Iraq.</p>`, src: [SRC.tabari, SRC.ibnkathir] },
+  { id: "quds", sayf: true, title: "al-Quds", year: "15–17 AH · 636–638 CE", after: "yarmuk", text: `<p>The people of Īliyāʾ would give up their city only to the caliph himself, so <b>ʿUmar</b> travelled from Madīna to receive it. No battle was fought.</p><p>His written assurance gave them safety for their lives, their goods, their churches and their crosses, and said that no one would be forced in religion. In return they were to pay the jizya, as other cities did.</p>`, src: [SRC.tabari, SRC.baladhuri, SRC.ibnkathir] },
 ];

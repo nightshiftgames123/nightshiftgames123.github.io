@@ -240,7 +240,7 @@ export const MISSIONS = [
     win: `<p>The fighting went on until both sides thought patience had run out. Then the two ambushes came out and the Persians were caught between them and Khālid. Al-Andarzaghar got away into the desert and died there of thirst. Khālid told the farmers of the country they would be safe under the protection of the Muslims, and left them on their land.</p>`,
     src: [SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 260, g: 150 }, startArmy: { spearman: 7, archer: 4, cavalry: 3, camel_rider: 1 }, workers: 6,
-    garrison: { persian: 14, persian_archer: 9 },
+    garrison: { persian: 10, persian_archer: 6 },
     enemyArmy: { persian: 10, persian_archer: 5, hazar: 1 }, ai: { units: ["persian", "persian", "persian_archer"], income: 10, firstWave: 190, every: 100, grow: 2.2 },
     map: {
       land: "batiha", P: [-72, 4], rally: [-50, 0], E: [70, 0], army: [40, 0],
@@ -321,7 +321,7 @@ export const MISSIONS = [
     src: [SRC.baladhuri, SRC.tabari, SRC.ibnkathir],
     start: { f: 300, w: 300, g: 150 }, startArmy: { spearman: 6, swordsman: 4, archer: 2, cavalry: 2 }, workers: 6,
     garrison: { roman: 13, roman_archer: 8 },
-    enemyArmy: { roman: 11, roman_archer: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 10, firstWave: 200, every: 100, grow: 2 },
+    enemyArmy: { roman: 11, roman_archer: 3, cataphract: 2 }, ai: { units: ["roman", "roman", "roman_archer", "cataphract"], income: 7, firstWave: 220, every: 110, grow: 1.5 },
     map: {
       land: "ghouta",
       districts: [

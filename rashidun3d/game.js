@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261227a";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261227a";
+import { MEDALLIONS } from "./medallions.js?v=20261227b";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261227b";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -444,7 +444,7 @@ const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json?v=20261227a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261227b`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;
@@ -669,7 +669,7 @@ const projectiles = [];
 // ------------------------------------------------------------------ the campaign: veterans, spoils and the war council carry from battle to battle
 const CAMP_KEY = "rashidun3d.campaign";
 // difficulty: how fast the enemy grows and how hard its waves hit
-const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its own men see.", income: 0.5, grow: 0.5, first: 60, every: 30, start: 1.3, garrison: 0.9, more: 1.1 }, normal: { name: "Normal", tip: "The enemy sees only what its own men see, and sends riders to scout.", income: 1, grow: 1, first: 0, every: 0, start: 1, garrison: 1 }, hard: { name: "Hard", allSeeing: true, tip: "A faster, stronger enemy that sees the whole field.", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1, garrison: 1.35 } };
+const DIFF = { easy: { name: "Easy", tip: "A slower enemy. It sees only what its own men see.", income: 0.5, grow: 0.5, first: 60, every: 30, start: 1.3, garrison: 0.85, more: 1.1 }, normal: { name: "Normal", tip: "The enemy sees only what its own men see, and sends riders to scout.", income: 1, grow: 1, first: 0, every: 0, start: 1, garrison: 1 }, hard: { name: "Hard", allSeeing: true, tip: "A faster, stronger enemy that sees the whole field.", income: 1.3, grow: 1.4, first: -30, every: -12, start: 1, garrison: 1.35 } };
 const diff = () => DIFF[store.get("rashidun3d.difficulty")] || DIFF.normal;
 const loadCamp = () => { try { return Object.assign({ veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] }, JSON.parse(store.get(CAMP_KEY) || "{}")) } catch (e) { return { veterans: [], spoils: { f: 0, w: 0, g: 0 }, boons: [] } } };
 const saveCamp = (c) => store.set(CAMP_KEY, JSON.stringify(c));
@@ -875,6 +875,10 @@ function underAttack(t) {
   const what = t.cat === "building" ? `Your ${t.d.name.toLowerCase()} is` : t.type === "worker" ? "Your workers are" : "Your soldiers are";
   msg(`${what} under attack! Click to look.`, "bad", () => { cam.x = t.x; cam.z = t.z; clampCam() }); Sound.play("horn", 0.35, 1.25);
 }
+// Ladders, ropes and shields for storming a stronghold are made in camp. Until three workshops stand, our men strike the
+// stronghold, its walls and its garrison at less than their full strength.
+const WORKSHOPS = ["barracks", "range", "stable", "forge", "mosque"], READY = [0.45, 0.65, 0.85, 1];
+function siegeReady() { if (G.readyT == null || G.time - G.readyT > 1 || G.time < G.readyT) { G.readyT = G.time; G.ready = Math.min(3, new Set(ents.filter((e) => e.team === "player" && e.cat === "building" && e.built >= 1 && WORKSHOPS.includes(e.type)).map((e) => e.type)).size) } return G.ready }
 function damage(att, tgt, amount) {
   if (att.team === "player") { if (G.research.blades && att.cat === "unit" && !att.d.ranged && att.type !== "worker") amount += 2; if (G.research.bows && att.d.ranged) amount += 2 }
   if (tgt.dead) return;
@@ -885,6 +889,10 @@ function damage(att, tgt, amount) {
   if (att.type === "elephant") sfxThrottled("trumpet", att, 9, 1.4);
   // the enemy's men call out when the fighting is near what we are looking at
   if (att.team && att.team !== "player" && att.cat === "unit" && Math.random() < 0.05 && Math.hypot(att.x - cam.x, att.z - cam.z) < cam.dist * 0.7) { const hq = enemyHQ(); say(hq && Math.hypot(att.x - hq.x, att.z - hq.z) < 35 ? "home" : "fight", att.team, 7) }
+  if (att.team === "player" && (tgt.post || (tgt.cat === "building" && tgt.team === G.m.enemy && (tgt.d.wall || tgt.d.enemyHQ)))) {
+    const n = siegeReady(); mult *= READY[n];
+    if (n < 3 && G.time - (G.readyMsg ?? -99) > 45) { G.readyMsg = G.time; msg(`Our men lack ladders and shields for a siege: they strike the stronghold at ${Math.round(READY[n] * 100)}% strength. Workshops ${n} of 3.`, "bad") }
+  }
   mult *= buff(att, "dmg") || 1; if (tgt.cat === "unit") mult *= buff(tgt, "hurt") || 1;
   if (att.d.siege && tgt.cat === "unit") mult *= 0.5; if (tgt.cat === "building") mult *= buff(att, "siege") || 1;
   if (tgt.cat === "building") mult *= att.d.siege ? 2.6 : att.d.ranged ? 0.25 : att.d.kind === "ele" ? 2 : 0.6;
@@ -1250,10 +1258,23 @@ function updateEvents() {
     ev.sent++; ev.next = G.time + ev.every;
   }
 }
+// how strong a body of men is: what it can bear and what it can deal, taken together
+function strength(men, armour) { let h = 0, a = 0; for (const d of men) { h += d.hp * 9 / Math.max(2, 9 - d.armor - armour) + (d.heals || 0) * 40; a += (d.atk || 0) / (d.cd || 1) } return Math.sqrt(h * a) }
+// The enemy hears who is coming. Veterans, seasoned commanders and the council's gifts draw more men into the stronghold,
+// so the men we arrive with are never enough on their own.
+function garrisonList(m) {
+  const base = [], now = [], put = (o) => { for (const [t, n] of Object.entries(o || {})) for (let i = 0; i < n; i++) base.push(UNITS[t]) };
+  put(m.startArmy); for (const b of m.banners) { base.push(UNITS[b[2]]); put((b[3] || {}).army) }
+  for (const e of ents) if (e.team === "player" && e.cat === "unit" && e.type !== "worker") { const k = e.d.hero ? 1 + 0.08 * (levelOf(G.xp[e.type] || 0) - 1) : 1; now.push({ ...e.d, hp: UNITS[e.type].hp && e.d.hero ? UNITS[e.type].hp * k : e.d.hp, atk: e.d.hero ? UNITS[e.type].atk * k : e.d.atk }) }
+  const k = Math.max(1, strength(now, G.research.armour ? 2 : 0) / strength(base, 0)), g = Object.entries(m.garrison || {}), n = g.reduce((x, [, c]) => x + c, 0), field = Object.values(m.enemyArmy).reduce((x, c) => x + c, 0);
+  const f = n ? G.D.garrison * (1 + (k - 1) * GAR_K * (n + field) / n) : 0; G.foeK = k;
+  return g.flatMap(([t, c]) => Array(Math.max(1, Math.round(c * f))).fill(t));
+}
+const GAR_K = 0.8;
 // the garrison fights as one body near its post, and will not be drawn far from it
 function updateGarrison(dt, hq) {
   if ((G.garT = (G.garT || 0) - dt) > 0) return; G.garT = 0.7;
-  const men = own(G.m.enemy).filter((u) => u.post && !u.dead), full = Object.values(G.m.garrison || {}).reduce((x, n) => x + n, 0) * G.D.garrison;
+  const men = own(G.m.enemy).filter((u) => u.post && !u.dead), full = G.garFull || 0;
   // men come in from the country round about: one every 35 seconds, up to half as many again; none while the stronghold is under attack
   if (G.garN == null) G.garN = Math.floor(G.time / 35);
   if (full && G.time / 35 >= G.garN + 1) { G.garN++; if (men.length && men.length < full * (G.D.more || 1.5) && !(hq.hitT > 0) && !men.some((u) => u.order && u.order.type === "attack")) {
@@ -1450,9 +1471,6 @@ function layOut(mission) {
   for (const [type, x, z, n, sp] of map.groves || [["palm", P[0] - 20, P[1] + 12, 9, 7], ["tamarisk", P[0] + 6, P[1] + 24, 12, 9]]) clump(type, x, z, n, sp);
   for (const [x, z] of map.gold || [[P[0] + 24, P[1] + 12]]) { const [i, j] = freeNear(cx(x), cz(z)); spawnResource("gold_mine", wx(i), wx(j)) }
   host(mission.enemyArmy, map.army || [E[0] - 14, E[1] + 16], foe);
-  // the garrison: men who never leave the stronghold, drawn up on the side that faces our camp
-  { const list = Object.entries(mission.garrison || {}).flatMap(([t, n]) => Array(Math.max(1, Math.round(n * G.D.garrison))).fill(t)), a0 = Math.atan2(P[1] - E[1], P[0] - E[0]);
-    list.forEach((t, i) => { const row = Math.floor(i / 9), a = a0 + (i % 9 - 4) * 0.24, r = 10.5 + row * 2.2, [ii, jj] = freeNear(cx(E[0] + Math.cos(a) * r), cz(E[1] + Math.sin(a) * r), foe), u = spawnUnit(t, foe, wx(ii), wx(jj)); u.post = { x: u.x, z: u.z }; u.mesh.rotation.y = Math.atan2(P[0] - u.x, P[1] - u.z) }) }
   // scenery
   const rough = LANDP.snow || map.rocks === "basalt";
   scatter("dune_grass", rough ? 700 : 520, 0.8, 2.2, false); scatter(map.rocks === "basalt" ? "rock_b" : "rock_a", map.rocks === "basalt" ? 260 : 90, 0.15, map.rocks === "basalt" ? 0.8 : 0.55, true);
@@ -1467,6 +1485,9 @@ function layOut(mission) {
   for (const r of MAPD.ridges) { scatter("rock_a", 140, 0.6, 2.2, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.8); const T = { oak: 120, orchard: 60, olive: 90, acacia: 26, tamarisk: 30 }[LANDP.tree]; if (T) scatter(LANDP.tree, T, 0.8, 1.3, true, (x, z) => inBB(r, x, z) && nearLine(r.L, x, z).d < r.w / 2 * 0.75 && preH(x, z) < 20) }
   for (const [x0, z0, r] of map.caltrops || []) scatter("caltrop", Math.round(r * r * 1.2), 1.8, 2.6, false, (x, z) => Math.hypot(x - x0, z - z0) < r);
   for (let i = 0; i < 18; i++) { const x = rand(-HALF + 5, HALF - 5), z = rand(-HALF + 5, HALF - 5); if (Math.hypot(x - P[0], z - P[1]) > 30 && Math.hypot(x - E[0], z - E[1]) > 25 && !blocked[cz(z) * N + cx(x)] && !TFX[cz(z) * N + cx(x)] && !wetOrCut(x, z)) prop(map.rocks === "basalt" ? "rock_b" : "rock_a", x, z, { s: rand(0.8, 2), block: 2 }) }
+  // the garrison: men who never leave the stronghold, drawn up on the side that faces our camp. It comes last, so that its size changes nothing else.
+  { const list = garrisonList(mission), a0 = Math.atan2(P[1] - E[1], P[0] - E[0]); G.garFull = list.length;
+    list.forEach((t, i) => { const row = Math.floor(i / 9), a = a0 + (i % 9 - 4) * 0.24, r = 10.5 + row * 2.2, [ii, jj] = freeNear(cx(E[0] + Math.cos(a) * r), cz(E[1] + Math.sin(a) * r), foe), u = spawnUnit(t, foe, wx(ii), wx(jj)); u.post = { x: u.x, z: u.z }; u.mesh.rotation.y = Math.atan2(P[0] - u.x, P[1] - u.z) }) }
   drawMinimapBase();
   cam.x = P[0] + 8; cam.z = P[1] - 4; cam.dist = camera.aspect < 1 ? 70 : 48;
 }
@@ -1686,7 +1707,7 @@ function saveBattle() {
   });
   let bits = ""; for (let i = 0; i < FOW.seen.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) if (FOW.seen[i + k]) b |= 1 << k; bits += String.fromCharCode(b) }
   const { seen, ...ai } = G.ai;
-  store.set(SAVE_KEY, JSON.stringify({ v: 1, m: G.m.id, seed: G.seed, diff: Object.keys(DIFF).find((k) => DIFF[k] === G.D), camp: G.camp, time: r2(G.time), res: G.res, ai, seen: [...(seen || [])], research: G.research, stats: G.stats, groups: G.groups,
+  store.set(SAVE_KEY, JSON.stringify({ v: 1, gar: 1, m: G.m.id, seed: G.seed, diff: Object.keys(DIFF).find((k) => DIFF[k] === G.D), camp: G.camp, time: r2(G.time), res: G.res, ai, seen: [...(seen || [])], research: G.research, stats: G.stats, groups: G.groups,
     events: G.events.map((e) => ({ sent: e.sent, next: e.next, warned: !!e.warned })), lands: G.lands.map((d) => d.held ? 1 : d.foe ? 2 : 0), xp: G.xp, cam: { x: cam.x, z: cam.z, yaw: cam.yaw, dist: cam.dist }, next: nextId, fog: btoa(bits), E }));
 }
 // take something off the field without rubble, noise or a fallen body
@@ -1695,7 +1716,9 @@ function loadBattle(s) {
   setupMission(MISSIONS.find((m) => m.id === s.m), s);
   const laid = new Map(ents.map((e) => [e.si, e])), used = new Set(), match = new Map();
   for (const o of s.E) { const e = o.s != null && laid.get(o.s); if (e && e.type === o.t && e.team === o.m && (e.cat === "unit" || Math.hypot(e.x - o.x, e.z - o.z) < 0.1)) { used.add(e); match.set(o, e) } }
-  for (const e of [...ents]) if (!used.has(e)) quietRemove(e);
+  // a battle saved before strongholds had garrisons gets its garrison now, unless the stronghold is already under siege
+  const hq0 = s.E.find((o) => o.t === G.m.hq), guard = !s.E.some((o) => o.po) && !s.gar && hq0 && hq0.h >= BUILDINGS[G.m.hq].hp - 1 ? ents.filter((e) => e.post && !used.has(e)) : [];
+  for (const e of [...ents]) if (!used.has(e) && !guard.includes(e)) quietRemove(e);
   byId.clear();
   const fms = {};
   for (const o of s.E) {
@@ -1709,6 +1732,7 @@ function loadBattle(s) {
     if (e.d.hero && e.team === "player") { setLevel(e, levelOf(G.xp[e.type] || 0)); e.hp = o.h } if (o.l) { e.label = o.l; e.sub = o.su }
     if (o.f != null) (fms[o.f] = fms[o.f] || []).push(e);
   }
+  let free = Math.max(s.next, ...s.E.map((o) => o.i + 1)); for (const e of guard) e.id = free++;
   for (const e of ents) byId.set(e.id, e);
   nextId = Math.max(s.next, ...ents.map((e) => e.id + 1)); compDirty = true;
   G.time = s.time; G.res = s.res; G.ai = { ...s.ai, seen: new Map(s.seen) }; G.research = s.research; G.stats = s.stats; G.groups = s.groups || {};
@@ -2312,7 +2336,7 @@ function campaignScreen(pick) {
   const pos = (L) => { const [x, y] = L.pin || L.at; return `left:${(MX(x) * 100).toFixed(2)}%;top:${(MY(y) * 100).toFixed(2)}%` };
   const pins = MISSIONS.map((m, i) => { const L = LANDS[m.id], s = st(m.id); return `<button data-m="${i}" class="pin ${s} ${i === next ? "next" : ""} t-${L.tab || "d"}" style="${pos(L)}" aria-label="${m.title}, ${s === "won" ? "claimed" : s}"><i>${s === "won" ? "✓" : s === "locked" ? `<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.2" fill="currentColor"/></svg>` : i + 1}</i><b>${m.title}</b></button>` }).join("")
     + STOPS.map((t, i) => { const o = !t.after || done[t.after] || location.hash.includes("debug"); return `<button data-s="${i}" class="pin stop ${o ? "" : "locked"} t-${STOP_AT[t.id].tab}" style="${pos(STOP_AT[t.id])}" aria-label="${t.title}"><i>${t.id === "madina" ? "⌂" : "✦"}</i><b>${t.title}</b></button>` }).join("");
-  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261227a" alt="" draggable="false">${svg}${pins}</div>
+  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261227b" alt="" draggable="false">${svg}${pins}</div>
     <div id="cbar"><button id="cback" class="small">‹ Menu</button><b>The campaign</b><span id="cprog"><i style="width:${won / MISSIONS.length * 100}%"></i><em>${won} of ${MISSIONS.length} lands</em></span></div>
     <aside id="ccard"></aside></div>`, true);
   const box = $("#cmap"), world = $("#cworld"), card = $("#ccard"); let W, H, x = 0, y = 0;
@@ -2352,7 +2376,8 @@ function briefing(m) {
     ${m.banners.concat((m.events || []).filter((e) => e.banner).map((e) => e.banner)).filter((b) => levelOf((camp.xp || {})[b[2]] || 0) > 1).map((b) => `<span>${b[0]}: level ${levelOf(camp.xp[b[2]])}</span>`).join("")}
     ${camp.boons.map((k) => `<span>◆ ${BOONS[k].name}: ${BOONS[k].tip}</span>`).join("")}</div>` : "";
   showMenu(`<div class="kicker">${m.year}</div><h2>${m.title}</h2><div class="faces">${faces}</div>${m.brief}${m.map.districts ? `<p><b>The lands:</b> you can build only on land you hold. Send men to a neighbouring land, clear it of enemies, then tap its name and claim it with food. Each land sends you food, gives something of its own and has room for only a few buildings. The enemy goes after lands too, so leave men in those you want to keep.</p>
-    <p><b>The garrison:</b> a strong body of men never leaves the enemy's stronghold, and archers shoot from it. It grows slowly while you wait. The men you start with cannot take it: raise a proper army first.</p>
+    <p><b>The garrison:</b> a strong body of men never leaves the enemy's stronghold, and archers shoot from it. It grows while you wait, and the stronger the army you bring from earlier battles, the more men it calls in.</p>
+    <p><b>Before you storm it:</b> ladders, ropes and shields are made in camp. Raise three different workshops (barracks, archery range, stable, forge or mosque). Until then your men strike the stronghold, its walls and its garrison at less than their full strength.</p>
     <p><b>The commanders:</b> each has one power, on a button when he is selected. He gains levels as enemies fall near his banner, and keeps them when you win.</p>
     <p><b>The heat:</b> every five minutes the sun stands high for a while, longest in the deserts and shortest in the mountains. Men away from their own land are then slower and weaker, the enemy's too, and everyone needs more food. Attack before it, or wait until the sun declines, as al-Nuʿmān ibn Muqarrin did at Nahāwand.</p>` : ""}${bring}
     <p class="src">Sources: ${m.src.join("; ")}.</p>

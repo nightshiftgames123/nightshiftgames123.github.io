@@ -1,8 +1,8 @@
 // Banners of the Rightly Guided: Real-Time. A three.js real-time strategy game.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MEDALLIONS } from "./medallions.js?v=20261226a";
-import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261226a";
+import { MEDALLIONS } from "./medallions.js?v=20261227a";
+import { SRC, TEAMS, UNITS, BUILDINGS, RESOURCES, RESEARCH, MISSIONS, STOPS, TRADES, TRAITS } from "./data.js?v=20261227a";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -444,7 +444,7 @@ const TEAM_MAT = {};
 // Each model is glTF JSON with its geometry embedded as base64. The page's security policy may refuse to fetch a
 // data: URL, so the buffer is decoded here and the model rebuilt as a binary glTF in memory.
 async function fetchModel(n) {
-  const r = await fetch(`assets/models/${n}.json?v=20261226a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
+  const r = await fetch(`assets/models/${n}.json?v=20261227a`); if (!r.ok) throw new Error(`model ${n}: HTTP ${r.status}`);
   const json = await r.json(), uri = json.buffers[0].uri || "";
   const bin = Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
   delete json.buffers[0].uri;
@@ -1086,7 +1086,7 @@ function updateUnit(u, dt) {
     if (u.cool <= 0) {
       u.cool = u.d.cd; u.atkAnim = 0.35;
       if (u.d.ranged) shoot(u, t);
-      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (RNG() < 0.45) sfxThrottled(pick("clash1", "clash2", "clash3"), u, 0.09, 1.1); if (RNG() < 0.08) sfxNear("battle", u, 0.8) }
+      else { damage(u, t, u.d.atk); if (u.d.splash) for (const e of ents) if (e !== t && e.cat === "unit" && enemyOf(u, e) && Math.hypot(e.x - t.x, e.z - t.z) < u.d.splash) damage(u, e, u.d.atk * 0.5); if (RNG() < 0.45) sfxThrottled(pick("clash1", "clash2", "clash3", "clash4"), u, 0.09, 1.1); if (RNG() < 0.08) sfxNear("battle", u, 0.8) }
     }
     return;
   }
@@ -2149,7 +2149,9 @@ const Sound = {
       this.mGain = this.ctx.createGain(); this.mGain.gain.value = this.musicOn ? 0.7 : 0; this.mGain.connect(this.master);
       const get = (u) => fetch(u).then((r) => r.arrayBuffer()).then((a) => this.ctx.decodeAudioData(a));
       this.sprite = (await fetch("assets/sfx.json").then((r) => r.json())).sprite; this.buf = await get("assets/sfx.mp3");
-      try { this.sprite2 = (await fetch("assets/sfx2.json").then((r) => r.json())).sprite; this.buf2 = await get("assets/sfx2.mp3") } catch (e) { console.warn("sfx2 unavailable", e) }
+      try { this.sprite2 = (await fetch("assets/sfx2.json?v=20261227a").then((r) => r.json())).sprite; this.buf2 = await get("assets/sfx2.mp3?v=20261227a");
+        // some browsers leave a little silence at the start of an mp3 and some cut it: the first sound shows where the marks really begin
+        const x = this.buf2.getChannelData(0); let i = 0; while (i < 4410 && Math.abs(x[i]) < 0.02) i++; this.off2 = i < 4410 ? Math.max(0, i / this.buf2.sampleRate - 0.001) : 0 } catch (e) { console.warn("sfx2 unavailable", e) }
       try { this.sprite3 = (await fetch("assets/sfx3.json").then((r) => r.json())).sprite; this.buf3 = await get("assets/sfx3.mp3"); this.spriteV = (await fetch("assets/voices.json").then((r) => r.json())).sprite; this.bufV = await get("assets/voices.mp3") } catch (e) { console.warn("voices unavailable", e) }
       const wind = await get("assets/wind.mp3"); const ws = this.ctx.createBufferSource(), wg = this.ctx.createGain(); ws.buffer = wind; ws.loop = true; wg.gain.value = 0.25; ws.connect(wg); wg.connect(this.master); ws.start();
       this.music.campaign = { buf: await get("assets/music_campaign.mp3"), len: 22.86 }; this.music.battle = { buf: await get("assets/music_battle.mp3"), len: 14.55 };
@@ -2167,7 +2169,7 @@ const Sound = {
     if (this.buf3 && this.sprite3[n]) return this.clip(this.buf3, this.sprite3[n], vol, rate);
     // the second bank (battle, work and notices) first, then the first
     const two = this.buf2 && this.sprite2 && this.sprite2[n]; if (!two && (!this.buf || !this.sprite[n])) return;
-    const [a, l] = two ? this.sprite2[n] : this.sprite[n], off = two ? 0.025 : 0;
+    const [a, l] = two ? this.sprite2[n] : this.sprite[n], off = two ? this.off2 || 0 : 0;
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = two ? this.buf2 : this.buf; s.playbackRate.value = rate; s.connect(g); g.connect(this.master); s.start(0, a / 1000 + off, l / 1000);
   },
   clip(buf, [a, l], vol, rate) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = vol; s.buffer = buf; s.playbackRate.value = rate; s.connect(g); g.connect(this.master); s.start(0, a / 1000, l / 1000) },
@@ -2175,7 +2177,7 @@ const Sound = {
   // running water that swells as the camera nears a river
   water(level) {
     if (!this.buf2 || !this.sprite2 || !this.sprite2.river) return;
-    if (!this.riv) { const [a, l] = this.sprite2.river, s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf2; s.loop = true; s.loopStart = a / 1000 + 0.025; s.loopEnd = (a + l) / 1000 + 0.025; g.gain.value = 0; s.connect(g); g.connect(this.master); s.start(0, s.loopStart); this.riv = g }
+    if (!this.riv) { const [a, l] = this.sprite2.river, s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf2; s.loop = true; s.loopStart = a / 1000 + (this.off2 || 0); s.loopEnd = (a + l) / 1000 + (this.off2 || 0); g.gain.value = 0; s.connect(g); g.connect(this.master); s.start(0, s.loopStart); this.riv = g }
     this.riv.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5);
   },
 };
@@ -2310,7 +2312,7 @@ function campaignScreen(pick) {
   const pos = (L) => { const [x, y] = L.pin || L.at; return `left:${(MX(x) * 100).toFixed(2)}%;top:${(MY(y) * 100).toFixed(2)}%` };
   const pins = MISSIONS.map((m, i) => { const L = LANDS[m.id], s = st(m.id); return `<button data-m="${i}" class="pin ${s} ${i === next ? "next" : ""} t-${L.tab || "d"}" style="${pos(L)}" aria-label="${m.title}, ${s === "won" ? "claimed" : s}"><i>${s === "won" ? "✓" : s === "locked" ? `<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.2" fill="currentColor"/></svg>` : i + 1}</i><b>${m.title}</b></button>` }).join("")
     + STOPS.map((t, i) => { const o = !t.after || done[t.after] || location.hash.includes("debug"); return `<button data-s="${i}" class="pin stop ${o ? "" : "locked"} t-${STOP_AT[t.id].tab}" style="${pos(STOP_AT[t.id])}" aria-label="${t.title}"><i>${t.id === "madina" ? "⌂" : "✦"}</i><b>${t.title}</b></button>` }).join("");
-  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261226a" alt="" draggable="false">${svg}${pins}</div>
+  showMenu(`<div id="cmap"><div id="cworld"><img src="assets/campaign.webp?v=20261227a" alt="" draggable="false">${svg}${pins}</div>
     <div id="cbar"><button id="cback" class="small">‹ Menu</button><b>The campaign</b><span id="cprog"><i style="width:${won / MISSIONS.length * 100}%"></i><em>${won} of ${MISSIONS.length} lands</em></span></div>
     <aside id="ccard"></aside></div>`, true);
   const box = $("#cmap"), world = $("#cworld"), card = $("#ccard"); let W, H, x = 0, y = 0;
